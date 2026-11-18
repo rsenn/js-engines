@@ -37,9 +37,11 @@ test: $(OUT)/point.node $(OUT)/test_point_napi.mjs
 LOADER_SONAME ?= libquickjs.so.1.4
 $(OUT)/qjs-napi.node: $(HERE)napi-qjs-wrap.cpp
 	@mkdir -p $(OUT)
-	# cutils.c (QuickJS's own, MIT) supplies dbuf_*/unicode_* that libquickjs normally exports to modules
+	# cutils.c, libregexp.c, libunicode.c (QuickJS's own, MIT) supply dbuf_*, unicode_*, lre_* that libquickjs normally exports to modules
 	$(CC) $(FLAGS) -c $(QJS)/cutils.c -o $(OUT)/cutils.o
-	$(CXX) -std=c++17 $(FLAGS) -I$(NAPI_INC) -DQJS_LOADER -shared -Wl,-soname,$(LOADER_SONAME) $< $(OUT)/cutils.o -ldl -lm -o $@
+	$(CC) $(FLAGS) -DCONFIG_VERSION='"adapter"' -c $(QJS)/libregexp.c -o $(OUT)/libregexp.o
+	$(CC) $(FLAGS) -c $(QJS)/libunicode.c -o $(OUT)/libunicode.o
+	$(CXX) -std=c++17 $(FLAGS) -I$(NAPI_INC) -DQJS_LOADER -shared -Wl,-soname,$(LOADER_SONAME) $< $(OUT)/cutils.o $(OUT)/libregexp.o $(OUT)/libunicode.o -ldl -lm -o $@
 loader: $(OUT)/qjs-napi.node
 clean:
 	rm -f $(OUT)/qjs-napi.node $(OUT)/point.node $(OUT)/point.o $(OUT)/napi-qjs-wrap.o $(OUT)/test_point_napi.mjs

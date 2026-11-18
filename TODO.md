@@ -226,3 +226,145 @@ moved between browser and server (qjs-sound / qjs-opencv server side, WebAudio /
       nothing moved yet: root `build-*.sh` + engine submodules; `poc/`, `qjs-api-wrap/` (maybe `compat/` later); `runner/` (8.1);
       `web/` (UI + service, later). Revisit a split only for a real reason (heavy web dependency tree, or adopters of the shared
       cmake layer who want it without the explorer).
+
+## 9. Build matrix (`matrix/`, shell + make only; started 2026-11-18)
+
+Goal: `import 'stk'` / `'opencv'` / `'nanovg'` ... by bare name on Bun, Node, Deno (SpiderMonkey later) through the N-API
+adapter, with the qjs-* projects' own tests as the conformance suite.
+
+State: adapter + generated ESM shims work; 31 of 34 prebuilt modules import on bun, node and deno. Uncommitted: matrix/, shim edits.
+
+Order agreed with the user (in progress: step 4, then 5):
+1. [x] record these tasks here
+2. [x] skip imgui (broken, unmaintained, the user uses glfw + nanovg) and ffi (Bun/Deno have their own FFI) via `SKIP`;
+       labsound stays skipped (broken installed binary, not our bug)
+3. [x] `make -C matrix help` (runtimes found, modules ok/skipped with reasons), selection by `RUNTIMES=` and `MODULES=`,
+       `matrix/README.md`
+4. [~] glfw + nanovg conformance: DONE `make -C matrix test` (qjs-nanovg/test/render.js --dump on bun, node, deno is byte-identical
+       to qjsm, via matrix/run-script.mjs which provides `scriptArgs`). Open: Canvas2D layer (`lib/canvas2d.js` needs the
+       `dom` module and window/document globals), examples/planets.js, check that a window really opens on a display
+5. [~] `std`/`os` shims (matrix/shims/{std,os}.mjs; Bun needs an onLoad rewrite for `os`, it cannot override builtins) and
+       `matrix/tests/run-tests.sh <dir> test.js...` (exit code per runtime compared with qjsm) DONE; opencv tests that pass
+       on qjsm (morphology_3, rotated_rect, barcode) also pass on bun/node/deno. Open: most opencv tests fail or need
+       GUI/data even on qjsm (find out which are fixable), qjs-lws tests (need tinytest, subprocess-utils, os.exec/waitpid),
+       qjs-sound tests (location unknown, not in qjs-sound/unittests), pass/fail table in `make test`
+Later: SpiderMonkey row (port the core milestone to poc/qjs-sm.cpp), JS_LoadModule for lws.
+
+## 10. Requirements and research added 2026-11-18 (user; nothing started, step 5 of section 9 is still the active task)
+
+Guiding principle: **orthogonality / isomorphism**. A qjs-* module is written once (its C/C++ source and its QuickJS API) and
+reaches every target through an adapter, never through a hand-written per-target binding. Targets so far: QuickJS (native),
+Bun/Deno/Node (N-API adapter, done), SpiderMonkey (shim, partial), browser (open, see 10.4).
+
+10.1 Lazy vendoring of the qjs-* modules (requirement)
+- js-engines clones qjs-* modules on demand (plain `git clone`, NOT submodules) into a vendor dir under `build/`, and builds
+  them itself. Needs: a manifest (name, url, pinned ref, build options, which targets it supports), shallow clones,
+  `make vendor-<name>` / `MODULES=` driven, offline reuse, a way to point at a local checkout (`~/Sources/qjs-*`) instead.
+- Research: the qjs-* projects are cmake projects with their own vendored third-party libs (`BUILD_QUICKJS`, `BUILD_<LIB>`,
+  FindQuickJS/BuildQuickJS). How do we build them against OUR adapter headers (real quickjs.h, adapter replaces libquickjs)
+  instead of a real libquickjs? Which cmake options already exist for that, what has to be added in the qjs-* projects.
+- Research: license metadata per module/library (GPL/LGPL libs: rubberband, aubio, soundtouch, sndfile) in the manifest.
+
+10.2 Emscripten adapter in C++ instead of the web/ binding (research, then decide)
+- Idea: implement the QuickJS C API for wasm the way napi-qjs-wrap.cpp does it for N-API, with the browser's own JS engine
+  as the engine (handle table on the JS side, imports via EM_JS/embind or plain wasm imports). Then the REAL qjs-nanovg C
+  source is compiled with emscripten (nanovg GL3 -> WebGL2 via -sFULL_ES3, glfw -> -sUSE_GLFW=3 or the existing glfw shim)
+  and `qjs-nanovg/web/` (hand-written nanovg.js 27K + nanovg-web.c + compat layers) can go away: one binding less to maintain.
+- Questions: (a) wasm32 JSValue ABI (NaN boxing, 8 bytes, vs the 16-byte struct of x86_64: the box/refcount trick must be
+  re-derived for JS_PTR64 undefined); (b) sync C-calls-JS-calls-C across the wasm boundary, Asyncify cost vs
+  emscripten_set_main_loop for render loops; (c) performance of the handle table for per-frame nanovg calls (hundreds of calls
+  per frame); (d) which modules can work at all (nanovg, glfw, stk, sndobj, aubio, soundtouch, samplerate: yes in principle;
+  opencv: size; portaudio/portmidi: Web Audio/Web MIDI facades, see 8.5); (e) the same wasm runs on Bun/Deno/Node and
+  SpiderMonkey, so it is also a portable fallback target (and a sandbox, see 8.3); (f) compare with qjs-nanovg/web/ in
+  size, speed and API fidelity, and with QuickJS-in-wasm (8.9).
+- Deliverable: a recommendation (build it / keep web/ / both) with a measured PoC on qjs-nanovg's test/render.js (the
+  pixel-dump test already runs on 4 runtimes, a 5th cell "browser" would be headless chrome via the claude-in-chrome or
+  puppeteer-free playwright-less means: a plain page + console output).
+
+10.3 Does js-engines need a cmake build system? (decision to make, current: shell + make)
+- For cmake: the qjs-* projects and their vendored libs are cmake; cross toolchains and emscripten have first-class cmake
+  support; install/cpack/find_package for consumers; one config for module x target builds.
+- For make/shell: the matrix only orchestrates (clone, probe, generate shims, run tests); engines have their own build
+  systems (gn, mach, cmake); fewer dependencies, easier for the user to read.
+- Research: what the matrix really builds itself (adapter, shims, poc) versus delegates (engines, modules); whether a top-level
+  CMakeLists (ExternalProject for engines/modules, options QJS_ENGINE/target) buys anything over `make` + vendor manifest;
+  interplay with the shared cmake layer (`cmake.md`, FindQuickJS, QuickJSModule, `QJS_ENGINE` option from section 7).
+  Likely outcome to test: make stays the driver, cmake only inside vendored qjs-* projects, plus a small generated toolchain
+  file per target (emscripten, napi). Decide after 10.1 and 10.2 research.
+
+10.4 Browser delivery of qjs-* modules (requirement): amalgamated shims or bundler directives
+- The build matrix must be able to produce, per module, one of: (A) emscripten wasm + generated JS glue (10.2), (B) a pure JS
+  shim (where a JS implementation exists or is cheap: canvas2d over nanovg-web, Web MIDI facade over portmidi, WebAudio
+  facade over labsound/stk), (C) an RPC shim: generated JS stubs that call the same module on the server (API description
+  from extract-c / qjs-ffi-describe; calls are async over the network, sync API needs a worker + SharedArrayBuffer/Atomics
+  trick or must be declared async; transfer of Float32Array/ArrayBuffer by reference where possible).
+- Output forms: single amalgamated ESM per module (or per set), `importmap.json`, bundler directives (esbuild/rollup/vite
+  alias + `define` + wasm asset rules; `package.json` `exports`/`browser` field with conditions `bun|deno|node|browser`
+  so ONE bare import resolves per runtime to the right cell).
+- Selection logic: a capability table module x target (native-qjs, napi, spidermonkey, wasm, js-shim, rpc) generated from
+  probing/tests, shown by `make help` and used to pick the best available cell per target; the same conformance test
+  (section 9 steps 4-5) runs on every cell so the table is evidence, not a promise.
+- Relation to 8.x: the explorer UI loads exactly these bundles; RPC cell = the "predefined server-side features" of the abuse
+  policy (8.3).
+
+10.5 Order / next
+- Continue section 9 step 5 (std/os shims, qjs-* tests per runtime). Then research 10.2 (PoC on nanovg) and 10.1 (manifest +
+  one lazy-vendored module built against the adapter); 10.3 is decided from their results; 10.4 builds on 10.2.
+- Advisor review DONE: see 10.6 and 10.7 (adopted ordering).
+
+### 10.6 Opus advisor review of 10.1-10.4 (2026-11-18; the advisor checked quickjs.h, the adapter and qjs-nanovg's cmake in the files)
+
+10.2 Emscripten adapter
+- wasm32 has no JS_PTR64, so quickjs.h uses NaN boxing: JSValue is a uint64 (tag in the high 32 bits, pointer in the low 32).
+  The Box `{pad, rc, Body}` refcount trick carries over (`__js_rc` reads ptr-4), but the adapter must use the header macros
+  (`JS_VALUE_GET_NORM_TAG`, `JS_TAG_IS_FLOAT64`), never `switch(tag)` with `case JS_TAG_FLOAT64`: `to_napi()` cannot be
+  copied as is. Add `static_assert(sizeof(JSValue)==8)`. Keep the i64 JSValue inside wasm, cross the boundary with i32 handles
+  and f64 only (i64 becomes BigInt). Modules and adapter are built from source with one header, so the binary-ABI worry of
+  section 7 does not apply to this cell.
+- Handle table is simpler than N-API: JS objects live in a JS array and do not expire after a call, so no lazy promotion or
+  scope_end; the Box holds a slot index. Strings cost a UTF-8 copy per crossing; FinalizationRegistry may run late or never,
+  so nanovg contexts need an explicit delete/close.
+- Avoid Asyncify; keep the loop in JS (requestAnimationFrame). JSPI is the modern replacement (browser support unverified).
+- "Real nanovg source unmodified" is false: nvgjs-module.c has only NANOVG_GL2/GL3 (GLEW) paths and cmake hard-codes
+  NANOVG_GLEW=1 NANOVG_GL3_IMPLEMENTATION=1; WebGL2 needs a small NANOVG_GLES3/`__EMSCRIPTEN__` branch. Emscripten's
+  `-sUSE_GLFW=3` is partial (hints, hidden windows differ). Headless-Chrome pixels will not be byte-identical to Mesa:
+  compare against the existing web/ build in the same browser.
+- Worth it only if the same adapter also carries glfw, stk, sndobj; that requires splitting napi-qjs-wrap.cpp (~1300 lines,
+  globals g_env/g_ctx) into a backend-neutral core (box, dispatch, class table, module exports) plus backend operations.
+- QuickJS-in-wasm (8.9) is a separate cell, not a rival (real QuickJS, no adapter, but no JIT for the JS and awkward DOM).
+- Deciding PoC: stage A (about a day): point.c + wasm adapter, test_point.js under Node/Deno on the emscripten output, no GL.
+  Stage B: nanovg with a GLES3 branch on a WebGL2 context (skip glfw), ms per frame on ~1000 calls vs web/nanovg.js, wasm
+  size, lines saved.
+
+10.1 Lazy vendoring
+- The qjs-* repos have submodules themselves (qjs-sound 14, qjs-modules 9, qjs-opencv 6) and several use `git@github.com:`
+  URLs: use `url.https://github.com/.insteadOf=git@github.com:` and selective `submodule update --init --depth 1`.
+  `~/Sources/qjs-nanovg` is a symlink to `quickjs/qjs-nanovg`: dedupe local overrides by realpath. Pin SHAs
+  (`git fetch --depth 1 origin <sha>`), record `git describe --dirty` for local checkouts. Each project has its own copy of
+  FindQuickJS; an old ref may predate the seam.
+- The seam exists: `find_quickjs(<prefix>)` takes an install prefix and FindQuickJS.cmake:167 respects a preset
+  QUICKJS_LIBRARY. Provide a fake install prefix (include/quickjs/* from the exact quickjs ref, lib/libquickjs.{so,a} = the
+  adapter, SONAME libquickjs.so.1.4 for napi), `BUILD_QUICKJS=OFF`. For emscripten use BUILD_STATIC=ON BUILD_SHARED=OFF.
+  Needed in the qjs-* projects: skip find_glew()/find_glfw() under EMSCRIPTEN, BUILD_WEB=OFF, the GLES3 branch. Unknown:
+  whether configure_quickjs() needs the QJS/QJSC host executables. For the napi target nothing needs building.
+
+10.3 cmake: DECISION (proposed): make stays the driver. Hybrid with no regret: one initial-cache file per target
+(`targets/{napi,emscripten,native}.cmake`: toolchain, QUICKJS_* prefix, BUILD_STATIC/SHARED) and one make rule per module:
+`cmake -S vendor/<m> -B build/<t>/<m> -C targets/<t>.cmake && cmake --build`. The fake prefix is the only interface, so a later
+top-level CMakeLists could reuse it. An ExternalProject superbuild buys nothing now (no cpack/install use).
+
+10.4 Browser cells
+- `exports` conditions select per runtime at bundle time, not per choice (wasm/js-shim/rpc): one default per runtime plus
+  named custom conditions (`qjs-wasm`, `qjs-rpc`); Deno support of custom conditions uncertain, use import maps there.
+- RPC makes every call async = a different API, which breaks isomorphism: restrict RPC to coarse pipeline APIs, drop the
+  SharedArrayBuffer/Atomics sync emulation. Allowlist (never all extract-c stubs), per-session handle/size limits, no client
+  callbacks; native decoders (OpenCV imdecode) parse untrusted input.
+- Matrix cells need per-export granularity (js-shim covers subsets), stamps (module SHA, adapter version, ABI fingerprint:
+  sizeof(JSValue), tags, quickjs ref; loader refuses mismatches; last test run SHA and date per cell), size budgets
+  (opencv in wasm is many MB; threads/SharedArrayBuffer need COOP/COEP), and license propagation (GPL lib inside a bundle).
+
+10.7 Advisor's ordering (adopted): (1) finish section 9 step 5; (2) 10.2 stage A, point.c in wasm; (3) split napi-qjs-wrap.cpp
+into core + backend; (4) 10.2 stage B, nanovg + measure, then decide whether web/ goes; (5) 10.1 with LOCAL checkouts only
+(nanovg, stk) via prefix + initial-cache files, cloning afterwards; (6) 10.3 follows; (7) 10.4 with napi, wasm and js-shim
+cells only, RPC when the 8.8 demo needs it. Traps: RPC with sync emulation; a generic all-module wasm adapter before the
+single-module PoC; running SaaS, embedded engines and browser delivery in parallel; cloning before local checkouts work.

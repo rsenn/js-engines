@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Start a JS runtime with the QuickJS native modules importable by bare name.
+#   matrix/bin/qjs-run bun|node|deno [runtime args...]      no script => REPL
+#   matrix/bin/qjs-run bun -e "import {SineWave} from 'stk'; console.log(new SineWave().tick())"
+# Needs `make -C matrix` first (adapter + generated ESM shims in build/matrix/esm).
+set -euo pipefail
+M="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="${QJS_MATRIX_OUT:-$M/../build/matrix}"
+export QJS_ESM_DIR="$OUT/esm"
+rt="${1:?usage: qjs-run bun|node|deno|sm [args...]}"; shift
+[[ -f "$QJS_ESM_DIR/modules.txt" ]] || { echo "run 'make -C matrix' first" >&2; exit 1; }
+
+case "$rt" in
+node)
+    [[ $# -gt 0 ]] || set -- -i
+    exec node --import "$M/hooks/node-register.mjs" "$@" ;;
+bun)
+    # Bun's runtime plugins see only the entry file, so bare names go through NODE_PATH packages
+    export NODE_PATH="$OUT/node_modules${NODE_PATH:+:$NODE_PATH}"
+    if [[ $# -eq 0 ]]; then exec bun --preload "$M/hooks/bun-plugin.js" repl; fi
+    exec bun --preload "$M/hooks/bun-plugin.js" "$@" ;;
+deno)
+    if [[ $# -eq 0 ]]; then exec deno repl -A --import-map "$QJS_ESM_DIR/importmap.json"; fi
+    case "$1" in
+    -e) shift; exec deno eval --import-map "$QJS_ESM_DIR/importmap.json" "$@" ;;
+    *)  exec deno run -A --import-map "$QJS_ESM_DIR/importmap.json" "$@" ;;
+    esac ;;
+sm|spidermonkey)
+    echo "SpiderMonkey: the adapter has only the point.c-level API so far (TODO section 7); running the PoC test" >&2
+    exec make -C "$M/../poc" test ;;
+*)  echo "unknown runtime: $rt" >&2; exit 2 ;;
+esac
