@@ -1,0 +1,78 @@
+2026-11-17
+
+  * build-scripts: Added per-engine build scripts (build-spidermonkey.sh,
+    build-v8.sh, build-v8-cmake.sh, build-jsc.sh) for SpiderMonkey 45, V8,
+    and JavaScriptCore. Scripts are executable.
+
+  * build-spidermonkey.sh: Configures SpiderMonkey with clang, disables
+    ctypes/intl/tests/debugger, enables NSPR build, installs to a local
+    prefix. Uses DONT_POPULATE_VIRTUALENV=1 to bypass the broken Mozilla
+    virtualenv bootstrap (see TODO.md).
+
+  * build-v8.sh: GN + Ninja build path (falls back to build-v8-cmake.sh).
+
+  * build-v8-cmake.sh: CMake + Ninja build path for V8 monolith.
+
+  * build-jsc.sh: CMake + Ninja build path for JavaScriptCore JSCOnly port.
+
+  * qjs-api-wrap: Reviewed sketched wrapper files in ~/Desktop/qjs-api-wrap/
+    (sm-qjs-wrap.cpp, v8-qjs-wrap.cpp, jsc-qjs-wrap.cpp). These are untested
+    stubs and need a real module loader + testing before use.
+
+2026-11-17
+
+  * Initial state: Discovered three engine source trees in
+    /mnt/data/Projects/js-engines: spidermonkey/ (SM45), v8/ (V8 with
+    GN/GMake), JavaScriptCore/ (JSC, CMake-based via WebKit), plus WebKit/
+    sibling tree containing WebKitCommon.cmake.
+
+  * Tooling available: cmake 3.28.3, ninja 1.11.1, gn, clang/clang++ 22.1.8,
+    gcc 16.0.1, python2.7 2.7.5, python3 3.14.8, git 2.43.0, ccache.
+
+  * Engine state:
+    - SpiderMonkey: js/src/configure exists; no obj/ dir configured yet.
+      Configure fails at the Python virtualenv sanity check (mozbuild.base
+      import) because the Mozilla virtualenv bootstrap cannot run: pip 6.0.6
+      wheel import fails (missing requests/pip in python2.7 base image).
+    - V8: out/x64.release exists with only args.gn (empty); build/x86_64-linux-gnu
+      has a CMake cache configured with clang++ but no binaries built yet.
+    - JavaScriptCore: build/ is empty; CMake needs the WebKit tree for
+      WebKitCommon.cmake (include(WebKitCommon) at CMakeLists.txt:2).
+2026-11-17
+
+  * build-spidermonkey.sh: Rewritten. Builds the pristine mozjs-45.0.2
+    tarball (not the hand-patched ./spidermonkey) into build/spidermonkey-obj.
+    Bypasses the virtualenv, needs gnu89/gnu++11/-fPIC, --disable-jemalloc,
+    VISIBILITY_FLAGS without gcc_hidden.h, one make retry. Verified.
+
+  * build-v8.sh: Rewritten. gclient sync (root ./.gclient), GCC build with
+    sandbox/temporal/icu4x/partition_alloc/object-section gcinfo disabled.
+    Removes the googletest symlink, stashes dirty dependency checkouts.
+    Verified: d8 15.9.0 runs. build-v8-cmake.sh is obsolete (cppgc only).
+
+  * build-jsc.sh: Rewritten. JSCOnly via the WebKit tree into build/jsc
+    (the old WebKitBuild dir was configured for a moved tree). Verified.
+
+2026-11-18
+
+  * NOTES.md: Added. Knowledge base for the engine builds (flags, traps,
+    why), the wrapper compile errors, the QuickJS example modules and the API
+    surface they need, and the repo/SpiderMonkey decisions.
+
+  * qjs-api-wrap/: Copied the three wrappers and tutorials from
+    ~/Desktop/qjs-api-wrap/; added jsc.mk, v8.mk, spidermonkey.mk. None of
+    the wrappers compiles yet.
+
+  * repo: git init (main), .gitignore, submodules v8 and WebKit added and
+    pinned; scripts init submodules. SpiderMonkey moves from the 45.0.2
+    tarball to the esr153 branch of mozilla-firefox/firefox (shallow
+    submodule, clone in progress).
+
+2026-11-18
+
+  * build-spidermonkey.sh: Rewritten again for SpiderMonkey ESR 153 (mach +
+    generated mozconfig, local cbindgen, objdir build/spidermonkey-esr153-obj).
+    Verified from a clean objdir. The 45.0.2 tarball recipe moved to NOTES.md.
+
+  * qjs-api-wrap/spidermonkey.mk: Points at the ESR 153 build and sets
+    -DXP_UNIX -DXP_LINUX. sm-qjs-wrap.cpp has 9 compile errors against it.

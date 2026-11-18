@@ -1,0 +1,14 @@
+[submodule "v8"]
+	path = v8
+	url = https://github.com/v8/v8
+	ignore = dirty
+[submodule "WebKit"]
+	path = WebKit
+	url = https://github.com/WebKit/WebKit
+	ignore = dirty
+[submodule "spidermonkey"]
+	path = spidermonkey
+	url = https://github.com/mozilla-firefox/firefox
+	branch = esr153
+	shallow = true
+	ignore = dirty

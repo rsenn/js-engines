@@ -1,0 +1,170 @@
+# Knowledge base: JS engine builds and the QuickJS compatibility wrappers
+
+Everything learned so far, so it can be picked up cold. Open work is in `TODO.md`, changes in `ChangeLog`.
+Facts below were verified on this machine (Ubuntu, 8 cores, 31 GB RAM) on 2026-11-17/18 unless marked "unverified".
+
+## Goal
+
+Run native modules written against the QuickJS C API (`js_init_module*`, `JS_NewCFunction`, `JS_SetOpaque`, ...)
+on SpiderMonkey, V8 and JavaScriptCore through a compatibility layer (`qjs-api-wrap/*-qjs-wrap.cpp`).
+First test modules: `~/Sources/quickjs/examples/` (see "Test modules").
+
+## Toolchain on this host
+
+- clang/clang++ 22.1.8 (Ubuntu), gcc/g++ 16.0.1 (PPA trunk), cmake 3.28.3, ninja 1.11.1 (`/opt/depot_tools/ninja`),
+  gn (`/opt/depot_tools/gn`, a wrapper that needs the checkout's `buildtools`), python3 3.14.8 (pyenv),
+  python2.7 2.7.5 (`/usr/local/bin`, no pip, no virtualenv), rustc/cargo in `~/.cargo/bin`, autoconf2.13, gperf, ruby, perl.
+- `/opt/aarch64-linux-android-4.9/lib/python2.7` leaks into python2.7 and prints harmless `_strptime` tracebacks
+  during NSPR configure/make; ignore them.
+- `rtk` wraps shell output on this machine; if a result looks truncated or empty re-run as `rtk proxy <cmd>`.
+- `git status` in the WebKit checkout takes many minutes (9.5 GB incl. LayoutTests/JSTests); run it in the background
+  or restrict it to paths. `git status` there also refreshes the index, later calls are faster.
+
+## Build scripts (all verified, all resumable)
+
+Run from the repository root: `./build-spidermonkey.sh`, `./build-v8.sh`, `./build-jsc.sh` (`JOBS=n` to limit cores).
+Each ends with a smoke test. Outputs live under `build/` (ignored) except V8, which uses `v8/out/x64.release`.
+
+### JavaScriptCore (`build-jsc.sh`) - clang, CMake + Ninja, port JSCOnly
+
+- Builds from the `WebKit/` tree (`-S WebKit`); `Source/cmake/WebKitCommon.cmake` lives there. The old top-level
+  `JavaScriptCore/` directory is a stale standalone mirror (github.com/apple-opensource/JavaScriptCore, 2021) and is not
+  a buildable project; it is ignored by git.
+- Flags: `-DPORT=JSCOnly -DCMAKE_BUILD_TYPE=Release -DENABLE_STATIC_JSC=OFF -DDEVELOPER_MODE=OFF -DENABLE_API_TESTS=OFF`.
+  `STATIC=1` gives `libJavaScriptCore.a`.
+- Output: `build/jsc/bin/jsc`, `build/jsc/lib/libJavaScriptCore.so` (41 MB). Public C API headers:
+  `build/jsc/JavaScriptCore/Headers/JavaScriptCore/` (generated; also `WebKit/Source/JavaScriptCore/API/`).
+- Fresh configure takes ~85 s, full build is long (unmeasured, tens of minutes on 8 cores). Run `jsc` with `LD_LIBRARY_PATH=build/jsc/lib`.
+- Trap: a CMake build dir is bound to its source path. `WebKit/WebKitBuild/JSCOnly/Release` was configured from
+  `/home/roman/Sources/js-engines` (tree was moved) and fails with "source directory does not exist". Never reuse it.
+
+### V8 15.9 (`build-v8.sh`) - GCC, GN + Ninja, monolith
+
+- A bare clone is not buildable. `gclient sync --nohooks --no-history` fetches `build/`, `buildtools/`, abseil, zlib,
+  icu, libc++, perfetto ... (several GB). The gclient root is `./.gclient` (solution `v8`); `v8/.gclient` has the wrong
+  root (it would put deps in `v8/v8`). `v8/v8/` is an old nested gyp-era checkout, unused.
+- gclient refuses a dependency path that goes through a symlink: the hand-made `v8/third_party/googletest/src ->
+  /usr/src/googletest` had to be removed. gclient also refuses to rebase a dirty dependency: `third_party/icu` had
+  generated gyp makefiles and an edited `scripts/make_data_cpp.py`; the script stashes them (`git stash list` there).
+- Hooks are skipped (they download clang, sysroot, rust, cpython). Compensations: `gn gen --script-executable=python3`
+  (`.gn` points at a CIPD python that is not fetched), `use_dummy_lastchange = true`.
+- Why GCC: Chromium's `build/config/compiler` adds `-fno-lifetime-dse`, `-fdiagnostics-show-inlining-chain` and
+  `-fsanitize-ignore-for-ubsan-feature=...` unconditionally for `is_clang`; stock clang 22 rejects them
+  ("unknown argument"). Using stock clang would also need a shim for `libclang_rt.builtins.a` (Ubuntu keeps it in
+  `lib/linux/libclang_rt.builtins-x86_64.a`, GN expects `lib/<triple>/libclang_rt.builtins.a`, and `clang_version`
+  defaults to 24). Dropped in favour of GCC.
+- args.gn (see script): `is_clang=false use_sysroot=false use_custom_libcxx=false use_siso=false enable_rust=false
+  treat_warnings_as_errors=false use_dummy_lastchange=true symbol_level=0 v8_enable_sandbox=false
+  v8_enable_temporal_support=false v8_enable_ecma402_icu4x=false v8_enable_partition_alloc=false
+  cppgc_enable_object_section_gcinfo=false v8_monolithic=true v8_use_external_startup_data=false`.
+  Reasons: sandbox asserts `use_safe_libcxx`; Temporal and ICU4X need Rust crates (`enable_rust` asserts);
+  partition_alloc has a missing `<cstddef>` under GCC 16 (`internal_allocator_forward.h`); cppgc's
+  `gc_info_section` variable-template attribute is a "section type conflict" under GCC.
+- Output: `v8/out/x64.release/d8`, `obj/libv8_monolith.a`; `d8 -e 'print(version())'` prints `15.9.0 (candidate)`.
+  V8 is built with pointer compression (`V8_COMPRESS_POINTERS`, shared cage): embedders MUST compile with the same
+  `-D` defines (take them from `obj/d8.ninja`, `defines =`), `qjs-api-wrap/v8.mk` does that.
+- `v8/CMakeLists.txt` only builds cppgc (generated by `tools/cppgc/gen_cmake.py`), it cannot build V8; the old
+  `build-v8-cmake.sh` was deleted.
+- Local edits in the V8 checkout, not needed and not committed: `DEPS` (only rewrites `Var('chromium_url')` to the
+  literal URL) and `tools/cppgc/gen_cmake.py` (skips `FormatCMake`). Untracked: `CMakeLists.txt`, `GNUMakefile`,
+  `gcc-RelWithDebInfo/`.
+
+### SpiderMonkey ESR 153 (`build-spidermonkey.sh`) - clang, mach + mozconfig (verified, clean rebuild ~7 min)
+
+- Source: submodule `spidermonkey` = github.com/mozilla-firefox/firefox, branch `esr153` (Firefox 153.8.0), shallow
+  (`.gitmodules`: `shallow = true`). Clone with `git clone --depth 1 --branch esr153 --single-branch` (about 470k
+  files in the checkout); `git submodule add --depth 1 -b esr153` FAILED ("origin/esr153 is not a commit"), so clone
+  first and then `git submodule add <url> spidermonkey` to adopt it.
+- Built through `./mach build` with a generated mozconfig (`build/spidermonkey.mozconfig`): `CC=clang CXX=clang++`,
+  `--enable-project=js --enable-optimize --disable-debug --disable-tests`, `MOZ_OBJDIR=build/spidermonkey-esr153-obj`.
+  `--without-wasm-sandboxed-libraries` is not a valid option for the js project (configure: "Unknown option").
+- `MOZBUILD_STATE_PATH=build/mozbuild-state` keeps mach's virtualenvs/toolchain state out of `~/.mozbuild`.
+- configure needs `cbindgen`; the script `cargo install cbindgen --locked --root build/tools` when none is on PATH
+  and passes `CBINDGEN`. rustc/cargo 1.99.1 from rustup were fine. No `mach bootstrap` needed.
+- mach prints only warnings/errors when it detects an AI agent, so a failed configure shows just "Fix above errors":
+  run `./mach --no-interactive configure` with `MOZCONFIG` and `MOZBUILD_STATE_PATH` set to see the cause.
+- Use a dedicated objdir name per SpiderMonkey version: the first objdir was shared with the 45.0.2 build and kept its
+  stale files (`libmozjs-45.so`, nspr).
+- Output: `build/spidermonkey-esr153-obj/dist/bin/js` (274 MB, statically linked engine), `dist/bin/libmozjs-153.so`
+  (268 MB), `js/src/build/libjs_static.a`; headers in `dist/include`. `js -e 'print(1+1)'` works.
+- Embedders need the platform defines `-DXP_UNIX -DXP_LINUX` (otherwise `mozilla/UniquePtrExtensions.h`: "Unsupported
+  OS?"); `qjs-api-wrap/spidermonkey.mk` sets them.
+
+### SpiderMonkey 45.0.2 (HISTORICAL, replaced by ESR 153; tarball logic removed from the script)
+
+- Source: `mozjs-45.0.2.tar.bz2` (97508152 bytes, sha256 `570530b1e551bf4a459d7cae875f33f99d5ef0c29ccc7742a1b6f588e5eadbee`),
+  from `https://archive.mozilla.org/pub/spidermonkey/releases/45.0.2/`. The archive's releases end at 45.0.2.
+- The tree the user had compiled by hand was patched (Wasm.h, jsobj.h, ParseNode, libffi, editline, ...) and its edits
+  were NOT needed: the pristine tarball builds with the flags below. That tree was deleted on request.
+- Mozilla virtualenv bootstrap cannot run (pip 6.0.6 wheels, python2.7 without pip). Bypass: `DONT_POPULATE_VIRTUALENV=1`
+  plus a `PYTHONPATH` with the directories the `virtualenv_packages.txt` `.pth` entries would add (python/mozbuild,
+  mach, which, jsmin, blessings, configobj, mock, futures, psutil, pystache, pyyaml/lib, requests, redo,
+  other-licenses/ply, build, config, layout/tools/reftest, xpcom/typelib/xpt/tools, dom/bindings(+parser), tools/docs,
+  every `testing/mozbase/*`), and `buildconfig.py` copied into `<objdir>/build` (the virtualenv would do that).
+- clang 22 rejects the 2015 code and the old autoconf tests: use `CFLAGS="-std=gnu89 -w -fPIC"`,
+  `CXXFLAGS="-std=gnu++11 -w -fPIC"`; `-fPIC` is needed to link `libmozjs-45.so`.
+- configure: `--disable-debug --enable-optimize --disable-tests --disable-ctypes --without-intl-api --disable-jemalloc
+  --enable-nspr-build`. `--with-system-icu` is dropped (ICU 74 is too new). `--disable-jemalloc` because mozjemalloc
+  needs `<sys/sysctl.h>`, which modern glibc no longer ships.
+- make: pass `VISIBILITY_FLAGS="-I<obj>/dist/system_wrappers"`: the default adds `-include config/gcc_hidden.h`, which
+  hides the declarations of libc (`ceil floor calloc ...`) and fails at link ("hidden symbol not defined locally").
+- The first make pass races `selfhosted.out.h` against the compile; a second `make` finishes (the script retries once).
+- Output: `build/spidermonkey-obj/js/src/shell/js` (also `dist/bin/js`), `js/src/libjs_static.a`,
+  `js/src/libmozjs-45.so`. `js -e` works; `version()` returns 0 unless set.
+- SM 45 API: `JSAutoCompartment`, `JS::CompartmentOptions`, `JS_NewGlobalObject`; there is no `js/Realm.h`.
+
+## Wrappers in `qjs-api-wrap/` (copied from `~/Desktop/qjs-api-wrap/`, unchanged)
+
+Makefiles: `jsc.mk`, `v8.mk`, `spidermonkey.mk` (`make -f X.mk check` = syntax only, no target = shared library into
+`build/qjs-api-wrap/`). Tutorials (`quickjs_to_*_wrapper_tutorial.md`) describe the intended design. State 2026-11-18, none compiles:
+
+| Wrapper | Errors |
+|---|---|
+| `jsc-qjs-wrap.cpp` | typo `JSEvaluatedScript` -> `JSEvaluateScript` (line 288); otherwise the only error |
+| `v8-qjs-wrap.cpp` | `FunctionCallbackInfo::Data()` is now `DataV2()`; `External::New/Value` need an `ExternalPointerTypeTag`; `Isolate` without `v8::` (lines 357-372); `Local<Data>` to `Local<Value>` conversion (line 372) |
+| `sm-qjs-wrap.cpp` | against ESR 153 (9 errors): `JSAtom` typedef redefinition (line 22), `JS::NewContext`/`JS::DestroyContext` do not exist (121, 131: the context API is `JS_NewContext`/`JS_DestroyContext`), `JS_GetRuntime` language-linkage clash (135), `JS::Object` is not a type (200-244: use `JSObject*`/`JS::RootedObject`), `JS::Evaluate` needs `js/CompilationAndEvaluation.h` (255) |
+
+Design facts from reading `jsc-qjs-wrap.cpp`: the wrapper declares the QuickJS types itself inside the `.cpp`
+(`JSValue` is a struct holding a `JSValueRef`; `JS_EXCEPTION` is the sentinel `0xDEADBEEF`; `JS_NULL` and
+`JS_UNDEFINED` are both `{NULL}`, which cannot tell them apart); there is NO public header, so a module compiled against
+`quickjs.h` cannot link against it yet. No wrapper has a test.
+
+## Test modules: `~/Sources/quickjs/examples/` (QuickJS git `3343b0c`, 2026-11-14)
+
+- `fib.c` -> `fib.so`: one function. `test_fib.js` imports it: `import { fib } from "./fib.so"`.
+- `point.c` -> `point.so`: a class `Point` with accessors and a method; `test_point.js` subclasses it
+  (`class ColorPoint extends Point`), so the constructor must honour `new_target.prototype`.
+- `hello.js`, `hello_module.js` (+ `fib_module.js`, `message.json`): plain JS/JSON modules, no native code.
+- Built with `-DJS_SHARED_LIBRARY` the entry point is `js_init_module` (otherwise `js_init_module_<name>`);
+  `#include "../quickjs.h"`.
+
+QuickJS API surface the two native examples need (the minimum for the wrappers, in order of first use):
+
+- Values: `JSValue JS_EXCEPTION JS_UNDEFINED`, `JS_IsException`, `JS_FreeValue`, `JS_NewInt32`, `JS_NewFloat64`,
+  `JS_ToInt32`.
+- Functions: `JS_CFUNC_DEF`, `JSCFunctionListEntry`, `JS_NewCFunction2(.., JS_CFUNC_constructor, 0)`,
+  `JS_SetPropertyFunctionList`, `JS_CGETSET_MAGIC_DEF` (getter/setter with a `magic` int).
+- Modules: `JSModuleDef`, `JS_NewCModule`, `JS_AddModuleExport`, `JS_AddModuleExportList`, `JS_SetModuleExport`,
+  `JS_SetModuleExportList`. The importing side needs ES-module loading of `./x.so` (dlopen of `js_init_module`).
+- Classes: `JSClassID`, `JS_NewClassID`, `JSClassDef` (name + `finalizer`), `JS_NewClass`, `JS_GetRuntime`,
+  `JS_NewObject`, `JS_NewObjectProtoClass`, `JS_GetPropertyStr`, `JS_SetConstructor`, `JS_SetClassProto`,
+  `JS_SetOpaque`, `JS_GetOpaque`, `JS_GetOpaque2` (throws a TypeError when the class does not match).
+- Memory: `js_mallocz`, `js_free`, `js_free_rt` (finalizer runs with a runtime, not a context).
+- Semantics to honour: finalizer gets a possibly NULL opaque; the constructor must create the object from
+  `new_target`'s prototype so subclassing works; getter/setter pairs share one C function through `magic`.
+
+## Decisions and open questions
+
+- Repository: `git init` in the project root; engines vendored as submodules, not staged:
+  `v8` (github.com/v8/v8 @ `87b0595e60b`, an ancestor of origin/main), `WebKit` (github.com/WebKit/WebKit @
+  `c275395462b`, a current ref), `spidermonkey` (esr153 @ `7a005ddca7c`, see next). Submodule `ignore = dirty`. `.gitignore` covers
+  `build/`, `.gclient*`, `.gcs_entries`, `.cipd/`, `du.txt`, the tarball and the stale `JavaScriptCore/`.
+  Upstream: bare repo `/var/lib/git/js-engines.git` (other repos there are `*.git`, mode 2775), then `origin`, push `main`.
+  No source patches were needed for any engine, hence no `.diff` files; the build scripts only use flags.
+- SpiderMonkey: 45.0.2 is the last tarball on archive.mozilla.org, newer versions exist only in VCS. Decided and done
+  2026-11-18: `github.com/mozilla-firefox/firefox` branch `esr153` as a shallow submodule (other branches there:
+  `release`, `main`, `esr140`, `esr128`, `esr115`). The modern API matches `sm-qjs-wrap.cpp` better (`js/Realm.h`).
+- Not yet checked: whether WebKit's working tree has local edits (its `git status` was still running); the build used the
+  tree as it was, and no WebKit patch was needed.
+- Not yet done: public `quickjs.h`-compatible header for the wrappers, a loader for `.so` modules, tests with the
+  examples above, ASan/valgrind run.

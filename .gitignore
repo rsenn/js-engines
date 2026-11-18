@@ -1,0 +1,14 @@
+# build output and generated state
+/build/
+/.gclient
+/.gclient_entries
+/.gclient_previous_sync_commits
+/.gcs_entries
+/.cipd/
+/du.txt
+
+# SpiderMonkey tarball: downloaded and checksummed by build-spidermonkey.sh
+/mozjs-45.0.2.tar.bz2
+
+# old standalone apple-opensource JSC mirror, not used by any build
+/JavaScriptCore/
