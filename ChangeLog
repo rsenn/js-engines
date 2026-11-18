@@ -76,3 +76,12 @@
 
   * qjs-api-wrap/spidermonkey.mk: Points at the ESR 153 build and sets
     -DXP_UNIX -DXP_LINUX. sm-qjs-wrap.cpp has 9 compile errors against it.
+
+2026-11-18
+
+  * Verified the pushed repository from a fresh clone (git clone of
+    /var/lib/git/js-engines.git, then ./build-spidermonkey.sh, ./build-jsc.sh,
+    ./build-v8.sh unattended, submodules fetched by the scripts): all three
+    exit 0 and their smoke tests pass (SpiderMonkey ESR 153 js shell,
+    jsc, d8 15.9.0).  The WebKit submodule clone needs ~1.5 h (13 GB pack,
+    long delta resolution); V8 + deps and its build take another ~1 h.
