@@ -83,7 +83,33 @@ js-engines provides the shared cmake infrastructure (see `~/Sources/rsenn/skills
 - [ ] CI that publishes prebuilt per-engine SDKs (WebKit clone is 13 GB, V8 ~1 h): adopters should not have to build engines.
 - [ ] Host executable per engine: `.so`/`.js` module loader (TODO section 2), Promise jobs, event loop (qjs-lws), `console`.
 - [ ] Audit first: per project, the `quickjs.h` symbols/macros and internals used (46-70 internal-looking uses each, plus `cutils.h`,
-      `js-utils.h`, `js-typedarray.h`); coverage report vs. what the compat layer implements (tool-registry scanners).
+      `js-utils.h`, `js-typedarray.h`); coverage report vs. what the compat layer implements. Tools (JS, run on qjsm): `nm-symbols.js`
+      on built `.so` modules = exact imported `JS_*` symbols, same on our shim = implemented list (diff = work left);
+      `source-scanner.js` / `extract-c.js` / `extract-structs.js` (`~/Sources/quickjs/qjs-modules/utilities/`, see tool-registry) for
+      sources and internals use.
+- [x] Symbol audit tool: `tools/qjs-symbol-audit.sh` (nm on built modules in `/usr/local/lib/x86_64-linux-gnu/quickjs/` vs what the shims export).
+      Result 2026-11-18 for labsound, stk, lws, opencv, sndobj, portmidi: 91 public functions imported, 59 not yet in the shims (44
+      exported: 32 of the 91). Only non-quickjs.h symbol: `js_std_loop` (lws). Missing per module: labsound 28, stk 24, lws 50, opencv 41,
+      sndobj 22, portmidi 29.
+- [ ] Core milestone: the 16 functions all six modules import (JS_ValueToAtom/NewAtom/FreeAtom, JS_GetPropertyInternal, JS_NewArray,
+      Get/SetPropertyUint32, JS_NewStringLen, JS_ToInt64, JS_ToBool, JS_IsFunction, JS_CallConstructor, JS_NewArrayBuffer(Copy),
+      JS_GetArrayBuffer, JS_GetTypedArrayBuffer) + 4 used by five (JS_Invoke, JS_DeleteProperty, JS_DefinePropertyValue(Str)), in
+      BOTH the N-API and the SpiderMonkey shim; then sndobj/stk first (fewest missing), then labsound, portmidi, opencv, lws.
+- [ ] N-API loader addon: carries the shim, exports its JS_* symbols globally, `dlopen()`s an unmodified prebuilt QuickJS module `.so`
+      (only exports js_init_module) and calls it: existing installs run on Bun/Deno without a rebuild. Check the modules were built
+      against the same quickjs.h JSValue layout as the shim.
+- [ ] Binary-adapter conditions (the same prebuilt module `.so` loads on any runtime that has the shim; no per-runtime rebuild, still one
+      build per OS/CPU): (1) ABI, not just API: inline code baked into the modules (JS_DupValue/FreeValue refcount at ptr-4, JS_NewInt32
+      tags) so the shim must match the JSValue layout, tag numbers and refcount position of the quickjs.h the modules were built with:
+      static_assert the constants against quickjs.h, refuse modules from another layout; (2) scan sources + disassembly for code that
+      dereferences JSObject/JSString/... through the pointer (nm cannot see it; would crash on a shim handle); (3) run each module's own
+      tests on every runtime (GC timing differs from refcounting).
+- [ ] Distribution model (user insight 2026-11-18, "real leverage"): few people will build qjs-modules; ship prebuilt module binaries (one
+      per OS/CPU) plus the adapter. Bun/Deno: N-API is ABI-stable, so ONE prebuilt adapter `.node` per platform serves both, nothing to
+      compile (npm packages with per-platform optionalDependencies like esbuild/sharp/@napi-rs). SpiderMonkey/embedded: adopter compiles
+      only the small adapter against their engine (prebuilt engine SDKs help). Obligations: per-module license metadata + SBOM (some
+      bindings wrap GPL/LGPL libs, e.g. rubberband, aubio, soundtouch, sndfile: may need separate downloads); checksums, signed
+      releases, reproducible builds (same evidence as the qjs-lws security item).
 - [ ] Benchmark before committing, three DSP patterns on QuickJS / SpiderMonkey / V8 / JSC (STK-style classes):
       (a) JS -> native `tick()` per sample, (b) JS subclass overriding `tick()` called from native per sample (upcall),
       (c) DSP kernel written in JS over a Float32Array per block (pure JIT). The heavy work is native, the JIT only helps JS glue.
@@ -137,6 +163,32 @@ moved between browser and server (qjs-sound / qjs-opencv server side, WebAudio /
         `statechange`). PortMIDI is poll based (`Pm_Poll`/`Pm_Read`): needs a timer/event-loop pump (same host event loop as qjs-lws);
         convert PortMIDI ms timestamps to `performance.now()` terms. No hardware in a sandbox: use PortMIDI virtual ports and forward
         browser MIDI events over a WebSocket (isomorphic MIDI demo).
+      - Graphics/UI: qjs-nanovg (also emscripten-built: `qjs-nanovg/web/` has nanovg-web.c, glfw.js shim, asyncify.js, compat-diff.js,
+        binding_coverage.js; server side `lib/canvas2d.js` = Canvas2D shim) -> same scene in browser and headless on the server,
+        pixel diff like the audio offline diff, plus server-side canvas rendering streamed to the browser (frame-time metric).
+        Sandbox needs headless GL (Mesa llvmpipe/OSMesa or EGL without display; qjs-glfw needs a window or xvfb). qjs-imgui over a
+        WebSocket (draw lists on the server, drawn in the browser) is a later idea.
+- [ ] 8.7 Analysis panes instead of a disassembly view, from the existing tools (JS, run on qjsm, so runner/backend can be JS):
+      API surface per engine (`runtime-diff.js`, `list-exports.js`, `api-surface.sh`, `describe*.js`; `describe-browser.js` runs in
+      the browser), AST (`parse-ast.js`), import graph (`resolve-imports.js`), dead code (`deadwood.js`, `unused-functions.js`),
+      formatting (`highlight.js`, `jsonpp.js`); later a binding-stub pane from `qjs-ffi/tools/gen-bindings`.
+- [ ] 8.8 Real use-case demo (user 2026-11-18: "real leverage when the demo shows networked CV + DSP"). Two production systems already use the
+      stack: `~/Sources/wild-beauty` (Bun server; browser has opencv.js `lib/opencv-5.0.js` + wand/lasso tools; server runs
+      `qjsm opencv-imgproc.js` as a SUBPROCESS, spec `docs/opencv-imgproc.md`; `docs/FIELD.md` plans field records/species maps, auto-ID
+      explicitly out of scope there) and `~/Sources/glassloom` (browser audio workstation on AudioWorklets; `qjsm tonnetz/cli.js` blocked
+      by the labsound compressor assertion, see qjs-sound BUGS). Order: (1) wand split: live preview in browser opencv.js, final cutout
+      on the server with qjs-opencv loaded IN-PROCESS on Bun through the adapter (drops the subprocess): latency/bytes per placement;
+      (2) glassloom render parity: same patch via browser OfflineAudioContext vs server labsound, waveform diff (needs the compressor fix);
+      (3) showpiece "identify in the field": phone does cheap CV/DSP preprocessing (opencv.js features, worklet spectral peaks), server
+      matches against a database, result on the field map; needs a product decision (wild-beauty rules out auto-ID for now) and the
+      data rules of FIELD.md item 6. In all: the explorer shows the same pipeline with the split point moved + ms and bytes per placement.
+      KILLER USE-CASE (user 2026-11-18): CV + DSP in the browser, a deep learning model on the server. Server side exists: qjs-opencv
+      `opencv.so` links OpenCV 5.0 dnn (libopencv_dnn.so.501, readNetFromONNX/blobFromImage; CPU only, no CUDA linked). Phone sends a compact
+      tensor (opencv.js crop/normalize, worklet spectral peaks/mel), server runs the ONNX model, returns labels/mask/vector path; explorer
+      shows ms + bytes + phone CPU per placement. First models: segmentation (wild-beauty cutout spec lists an ONNX method), then
+      classification. Watch: OpenCV DNN covers only a subset of ONNX ops (check per model; audio models may need onnxruntime = another
+      binding); GPU path and cost for a public SaaS; user-uploaded ONNX models = attack surface (8.3), start with curated models only;
+      "features instead of raw media" is not a privacy guarantee. Engine speed matters little here (native inference), reach matters.
 - [x] 8.6 Decision (user + Claude, 2026-11-18): ONE repo, no second project. js-engines is both the build repo and the explorer.
       Submodules stay opt-in (build-*.sh init only the engine they need), so UI/runner work never fetches WebKit. Layout to grow into,
       nothing moved yet: root `build-*.sh` + engine submodules; `poc/`, `qjs-api-wrap/` (maybe `compat/` later); `runner/` (8.1);
