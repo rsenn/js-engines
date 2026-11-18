@@ -3,6 +3,20 @@
 #include "js/Realm.h"
 #include "js/Conversions.h"
 #include "js/TypeDecls.h"
+#include "js/Context.h"
+#include "js/CompilationAndEvaluation.h"
+#include "js/CompileOptions.h"
+#include "js/SourceText.h"
+#include "js/RootingAPI.h"
+#include "js/PropertyAndElement.h"
+#include "js/Value.h"
+
+/* SpiderMonkey owns the names JSContext, JSRuntime and JSAtom; the QuickJS
+   API surface below reuses them, so rename the QuickJS-side types */
+using SMContext = ::JSContext;
+#define JSContext QJSContext
+#define JSRuntime QJSRuntime
+#define JSAtom QJSAtom
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -75,7 +89,7 @@ static inline JS::Value to_sm(JSContext *ctx, JSValue val) {
 }
 
 static inline JSValue to_qjs(JSContext *ctx, JS::Handle<JS::Value> val) {
-    auto *persistent = new JS::PersistentRooted<JS::Value>(reinterpret_cast<JSContext*>(ctx->cx), val);
+    auto *persistent = new JS::PersistentRooted<JS::Value>(reinterpret_cast<SMContext*>(ctx->cx), val);
     JSValue js_val;
     js_val.ptr = persistent;
     js_val.tag = 0;
@@ -118,7 +132,7 @@ JSContext *JS_NewContext(JSRuntime *rt) {
     // In SpiderMonkey, JSContext is created via JS::NewContext
     // Requires a JSRuntime handle underlying context
     // (Simplified structural initialization layout for modern SM API)
-    ctx->cx = (JSContext*)JS::NewContext(1024 * 1024); 
+    ctx->cx = (JSContext*)JS_NewContext(JS::DefaultHeapMaxBytes); 
     ctx->rt = rt;
     ctx->opaque = nullptr;
     ctx->has_exception = false;
@@ -128,7 +142,7 @@ JSContext *JS_NewContext(JSRuntime *rt) {
 
 void JS_FreeContext(JSContext *ctx) {
     if (!ctx) return;
-    JS::DestroyContext(reinterpret_cast<::JSContext*>(ctx->cx));
+    JS_DestroyContext(reinterpret_cast<SMContext*>(ctx->cx));
     delete ctx;
 }
 
@@ -143,7 +157,7 @@ JSRuntime *JS_GetRuntime(JSContext *ctx) {
 JSValue JS_DupValue(JSContext *ctx, JSValueConst v) {
     if (!v.ptr || v.ptr == JS_EXCEPTION.ptr) return v;
     auto *orig = static_cast<JS::PersistentRooted<JS::Value>*>(v.ptr);
-    JS::Rooted<JS::Value> val(reinterpret_cast<::JSContext*>(ctx->cx), orig->get());
+    JS::Rooted<JS::Value> val(reinterpret_cast<SMContext*>(ctx->cx), orig->get());
     return to_qjs(ctx, val);
 }
 
@@ -158,17 +172,17 @@ void JS_FreeValue(JSContext *ctx, JSValue v) {
  * ------------------------------------------------------------------------- */
 
 JSValue JS_NewInt32(JSContext *ctx, int32_t val) {
-    JS::Rooted<JS::Value> sm_val(reinterpret_cast<::JSContext*>(ctx->cx), JS::Int32Value(val));
+    JS::Rooted<JS::Value> sm_val(reinterpret_cast<SMContext*>(ctx->cx), JS::Int32Value(val));
     return to_qjs(ctx, sm_val);
 }
 
 JSValue JS_NewFloat64(JSContext *ctx, double d) {
-    JS::Rooted<JS::Value> sm_val(reinterpret_cast<::JSContext*>(ctx->cx), JS::DoubleValue(d));
+    JS::Rooted<JS::Value> sm_val(reinterpret_cast<SMContext*>(ctx->cx), JS::DoubleValue(d));
     return to_qjs(ctx, sm_val);
 }
 
 JSValue JS_NewString(JSContext *ctx, const char *str) {
-    ::JSContext *cx = reinterpret_cast<::JSContext*>(ctx->cx);
+    SMContext *cx = reinterpret_cast<SMContext*>(ctx->cx);
     JSString *js_str = JS_NewStringCopyZ(cx, str);
     JS::Rooted<JS::Value> sm_val(cx, JS::StringValue(js_str));
     return to_qjs(ctx, sm_val);
@@ -194,10 +208,10 @@ bool JS_IsException(JSValueConst v) {
  * C Function Binding Bridge
  * ------------------------------------------------------------------------- */
 
-static bool sm_cfunc_dispatcher(::JSContext *cx, unsigned argc, JS::Value *vp) {
+static bool sm_cfunc_dispatcher(SMContext *cx, unsigned argc, JS::Value *vp) {
     JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
     // Retrieve native function payload stored via private slots
-    JS::Rooted<JS::Object> callee(cx, &args.callee());
+    JS::Rooted<JSObject*> callee(cx, &args.callee());
     // Extract private wrapper pointer...
     
     // Stub bridge execution back into QuickJS function signature layout
@@ -205,7 +219,7 @@ static bool sm_cfunc_dispatcher(::JSContext *cx, unsigned argc, JS::Value *vp) {
 }
 
 JSValue JS_NewCFunction(JSContext *ctx, JSCFunction *func, const char *name, int length) {
-    ::JSContext *cx = reinterpret_cast<::JSContext*>(ctx->cx);
+    SMContext *cx = reinterpret_cast<SMContext*>(ctx->cx);
     JSFunction *fn = JS_NewFunction(cx, sm_cfunc_dispatcher, length, 0, name);
     JS::Rooted<JS::Value> val(cx, JS::ObjectValue(*JS_GetFunctionObject(fn)));
     return to_qjs(ctx, val);
@@ -216,11 +230,11 @@ JSValue JS_NewCFunction(JSContext *ctx, JSCFunction *func, const char *name, int
  * ------------------------------------------------------------------------- */
 
 JSValue JS_GetPropertyStr(JSContext *ctx, JSValueConst this_obj, const char *prop) {
-    ::JSContext *cx = reinterpret_cast<::JSContext*>(ctx->cx);
+    SMContext *cx = reinterpret_cast<SMContext*>(ctx->cx);
     JS::Rooted<JS::Value> obj_val(cx, to_sm(ctx, this_obj));
     if (!obj_val.isObject()) return JS_UNDEFINED;
 
-    JS::Rooted<JS::Object> obj(cx, &obj_val.toObject());
+    JS::Rooted<JSObject*> obj(cx, &obj_val.toObject());
     JS::Rooted<JS::Value> rval(cx);
     
     JS_GetProperty(cx, obj, prop, &rval);
@@ -228,11 +242,11 @@ JSValue JS_GetPropertyStr(JSContext *ctx, JSValueConst this_obj, const char *pro
 }
 
 int JS_SetPropertyStr(JSContext *ctx, JSValueConst this_obj, const char *prop, JSValue val) {
-    ::JSContext *cx = reinterpret_cast<::JSContext*>(ctx->cx);
+    SMContext *cx = reinterpret_cast<SMContext*>(ctx->cx);
     JS::Rooted<JS::Value> obj_val(cx, to_sm(ctx, this_obj));
     if (!obj_val.isObject()) return -1;
 
-    JS::Rooted<JS::Object> obj(cx, &obj_val.toObject());
+    JS::Rooted<JSObject*> obj(cx, &obj_val.toObject());
     JS::Rooted<JS::Value> sm_val(cx, to_sm(ctx, val));
 
     JS_SetProperty(cx, obj, prop, sm_val);
@@ -240,19 +254,21 @@ int JS_SetPropertyStr(JSContext *ctx, JSValueConst this_obj, const char *prop, J
 }
 
 JSValue JS_GetGlobalObject(JSContext *ctx) {
-    ::JSContext *cx = reinterpret_cast<::JSContext*>(ctx->cx);
-    JS::Rooted<JS::Object> global(cx, JS::CurrentGlobalOrNull(cx));
+    SMContext *cx = reinterpret_cast<SMContext*>(ctx->cx);
+    JS::Rooted<JSObject*> global(cx, JS::CurrentGlobalOrNull(cx));
     JS::Rooted<JS::Value> val(cx, JS::ObjectValue(*global));
     return to_qjs(ctx, val);
 }
 
 JSValue JS_Eval(JSContext *ctx, const char *input, size_t input_len, const char *filename, int eval_flags) {
-    ::JSContext *cx = reinterpret_cast<::JSContext*>(ctx->cx);
+    SMContext *cx = reinterpret_cast<SMContext*>(ctx->cx);
     JS::CompileOptions options(cx);
     options.setFileAndLine(filename, 1);
 
     JS::Rooted<JS::Value> rval(cx);
-    bool ok = JS::Evaluate(cx, options, input, input_len, &rval);
+    JS::SourceText<mozilla::Utf8Unit> src;
+    bool ok = src.init(cx, input, input_len, JS::SourceOwnership::Borrowed) &&
+              JS::Evaluate(cx, options, src, &rval);
     if (!ok) {
         ctx->has_exception = true;
         return JS_EXCEPTION;
@@ -277,7 +293,7 @@ int JS_NewClass(JSRuntime *rt, JSClassID class_id, const JSClassDef *class_def) 
 }
 
 JSValue JS_NewObjectClass(JSContext *ctx, int class_id) {
-    ::JSContext *cx = reinterpret_cast<::JSContext*>(ctx->cx);
+    SMContext *cx = reinterpret_cast<SMContext*>(ctx->cx);
     // Create plain objects with reserved slots for opaque pointers
     JS::Rooted<JSObject*> obj(cx, JS_NewPlainObject(cx));
     JS::Rooted<JS::Value> val(cx, JS::ObjectValue(*obj));

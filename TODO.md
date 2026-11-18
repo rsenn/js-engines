@@ -25,12 +25,9 @@ All scripts build vanilla sources out-of-tree and end with a smoke test. Re-runn
 - [ ] Handle symbol resolution for QuickJS C API functions called by native modules (e.g. `JS_NewCFunction`, `JS_NewClass`, `JS_SetOpaque`, etc.).
 
 ## 3. Compatibility API Wrappers (`./qjs-api-wrap/`, copied from `~/Desktop/qjs-api-wrap/`)
-Experiment makefiles: `make -C qjs-api-wrap -f {jsc,v8,spidermonkey}.mk [check]`. State on 2026-11-18, none compiles yet:
-- jsc: 1 error, typo `JSEvaluatedScript` -> `JSEvaluateScript` (jsc-qjs-wrap.cpp:288).
-- v8 (15.9): `FunctionCallbackInfo::Data()` -> `DataV2()`, `External::New/Value()` now take an `ExternalPointerTypeTag`,
-  `Isolate` needs `v8::` (lines 357-372), `Local<Data>` vs `Local<Value>` conversion (line 372).
-- spidermonkey (ESR 153): 9 errors (`JS::NewContext`/`DestroyContext`/`Object`/`Evaluate` misuse, `JSAtom` typedef clash,
-  `JS_GetRuntime` linkage); details in `NOTES.md`.
+Experiment makefiles: `make -C qjs-api-wrap -f {jsc,v8,spidermonkey}.mk [check]`. State on 2026-11-18: all three compile.
+- jsc and spidermonkey link a `.so` (SM also needs `libjsrust.a`); v8 builds `qjs-v8.o` only, because the GCC-built
+  `libv8_monolith.a` is not PIC (TPOFF32 TLS). Rebuilding V8 with PIC is a ~1 h job, postponed.
 - No wrapper has a test yet (no header with the QuickJS API, no sample native module); "works" is unverified.
 
 - [ ] **SpiderMonkey Wrapper (`sm-qjs-wrap.cpp`)**:

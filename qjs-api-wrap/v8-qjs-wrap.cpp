@@ -223,8 +223,8 @@ bool JS_IsException(JSValueConst v) {
 
 static void v8_cfunc_dispatcher(const v8::FunctionCallbackInfo<v8::Value>& info) {
     v8::Isolate *isolate = info.GetIsolate();
-    v8::Local<v8::External> data_obj = info.Data().As<v8::External>();
-    V8CFuncData *data = static_cast<V8CFuncData*>(data_obj->Value());
+    v8::Local<v8::External> data_obj = info.DataV2().As<v8::External>();
+    V8CFuncData *data = static_cast<V8CFuncData*>(data_obj->Value(v8::kExternalPointerTypeTagDefault));
 
     JSContext *ctx = data->ctx;
     int argc = info.Length();
@@ -250,7 +250,7 @@ JSValue JS_NewCFunction(JSContext *ctx, JSCFunction *func, const char *name, int
     v8::Local<v8::Context> context = ctx->context.Get(isolate);
 
     V8CFuncData *data = new V8CFuncData{ ctx, func };
-    v8::Local<v8::External> external_data = v8::External::New(isolate, data);
+    v8::Local<v8::External> external_data = v8::External::New(isolate, data, v8::kExternalPointerTypeTagDefault);
 
     v8::Local<v8::FunctionTemplate> tpl = v8::FunctionTemplate::New(isolate, v8_cfunc_dispatcher, external_data);
     v8::Local<v8::Function> fn = tpl->GetFunction(context).ToLocalChecked();
@@ -354,24 +354,24 @@ JSValue JS_NewObjectClass(JSContext *ctx, int class_id) {
 void JS_SetOpaque(JSValue obj, void *opaque) {
     // Unpack V8 object from persistent handle and store opaque pointer in internal field 0
     auto *persistent = static_cast<v8::Persistent<v8::Value>*>(obj.ptr);
-    v8::Local<v8::Value> val = persistent->Get(Isolate::GetCurrent()); // Simplified scope reference
+    v8::Local<v8::Value> val = persistent->Get(v8::Isolate::GetCurrent()); // Simplified scope reference
     if (val->IsObject()) {
         v8::Local<v8::Object> obj_ref = val.As<v8::Object>();
         if (obj_ref->InternalFieldCount() > 0) {
-            obj_ref->SetInternalField(0, v8::External::New(Isolate::GetCurrent(), opaque));
+            obj_ref->SetInternalField(0, v8::External::New(v8::Isolate::GetCurrent(), opaque, v8::kExternalPointerTypeTagDefault));
         }
     }
 }
 
 void *JS_GetOpaque(JSValueConst obj, JSClassID class_id) {
     auto *persistent = static_cast<v8::Persistent<v8::Value>*>(obj.ptr);
-    v8::Local<v8::Value> val = persistent->Get(Isolate::GetCurrent());
+    v8::Local<v8::Value> val = persistent->Get(v8::Isolate::GetCurrent());
     if (val->IsObject()) {
         v8::Local<v8::Object> obj_ref = val.As<v8::Object>();
         if (obj_ref->InternalFieldCount() > 0) {
-            v8::Local<v8::Value> ext = obj_ref->GetInternalField(0);
+            v8::Local<v8::Value> ext = obj_ref->GetInternalField(0).As<v8::Value>();
             if (ext->IsExternal()) {
-                return ext.As<v8::External>()->Value();
+                return ext.As<v8::External>()->Value(v8::kExternalPointerTypeTagDefault);
             }
         }
     }

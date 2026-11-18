@@ -6,7 +6,7 @@ SMOBJ  := $(ROOT)/build/spidermonkey-esr153-obj
 OUT    := $(ROOT)/build/qjs-api-wrap
 CXX    := clang++
 CXXFLAGS := -std=gnu++20 -O1 -g -fPIC -fno-rtti -fno-exceptions -w -DXP_UNIX -DXP_LINUX -I$(SMOBJ)/dist/include
-LDFLAGS  := -shared $(SMOBJ)/js/src/build/libjs_static.a -lz -lpthread -ldl -lm
+LDFLAGS  := -shared $(SMOBJ)/js/src/build/libjs_static.a $(SMOBJ)/x86_64-unknown-linux-gnu/release/libjsrust.a -lz -lpthread -ldl -lm
 
 all: $(OUT)/libqjs-sm.so
 check:

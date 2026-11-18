@@ -285,7 +285,7 @@ JSValue JS_Eval(JSContext *ctx, const char *input, size_t input_len, const char 
     JSStringRef jsSourceURL = JSStringCreateWithUTF8CString(filename);
     JSValueRef exception = NULL;
 
-    JSValueRef result = JSEvaluatedScript(ctx->ctx, jsScript, NULL, jsSourceURL, 1, &exception);
+    JSValueRef result = JSEvaluateScript(ctx->ctx, jsScript, NULL, jsSourceURL, 1, &exception);
 
     JSStringRelease(jsScript);
     JSStringRelease(jsSourceURL);

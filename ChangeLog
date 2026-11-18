@@ -85,3 +85,10 @@
     exit 0 and their smoke tests pass (SpiderMonkey ESR 153 js shell,
     jsc, d8 15.9.0).  The WebKit submodule clone needs ~1.5 h (13 GB pack,
     long delta resolution); V8 + deps and its build take another ~1 h.
+
+2026-11-18  wrappers
+  fixed the compile errors: jsc (JSEvaluateScript typo), v8 15.9 (DataV2,
+  ExternalPointerTypeTag, v8::Isolate), spidermonkey esr153 (renamed the
+  QuickJS-side JSContext/JSRuntime/JSAtom, JS_NewContext, SourceText Evaluate).
+  jsc and spidermonkey now link a .so; v8 builds an object only because the
+  GCC monolith is not PIC.  nothing is tested at runtime yet.
