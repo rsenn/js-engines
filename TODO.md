@@ -91,13 +91,26 @@ js-engines provides the shared cmake infrastructure (see `~/Sources/rsenn/skills
       Result 2026-11-18 for labsound, stk, lws, opencv, sndobj, portmidi: 91 public functions imported, 59 not yet in the shims (44
       exported: 32 of the 91). Only non-quickjs.h symbol: `js_std_loop` (lws). Missing per module: labsound 28, stk 24, lws 50, opencv 41,
       sndobj 22, portmidi 29.
-- [ ] Core milestone: the 16 functions all six modules import (JS_ValueToAtom/NewAtom/FreeAtom, JS_GetPropertyInternal, JS_NewArray,
-      Get/SetPropertyUint32, JS_NewStringLen, JS_ToInt64, JS_ToBool, JS_IsFunction, JS_CallConstructor, JS_NewArrayBuffer(Copy),
-      JS_GetArrayBuffer, JS_GetTypedArrayBuffer) + 4 used by five (JS_Invoke, JS_DeleteProperty, JS_DefinePropertyValue(Str)), in
-      BOTH the N-API and the SpiderMonkey shim; then sndobj/stk first (fewest missing), then labsound, portmidi, opencv, lws.
-- [ ] N-API loader addon: carries the shim, exports its JS_* symbols globally, `dlopen()`s an unmodified prebuilt QuickJS module `.so`
-      (only exports js_init_module) and calls it: existing installs run on Bun/Deno without a rebuild. Check the modules were built
-      against the same quickjs.h JSValue layout as the shim.
+- [x] Core milestone done 2026-11-18 in the N-API shim (not yet in the SpiderMonkey shim): the 16 functions + ~45 more (atoms, properties,
+      arrays, ArrayBuffer/TypedArray, Call/CallConstructor/Invoke, BigInt64, promise capability, CFunctionData, module export lists,
+      dbuf_*/unicode_* via cutils.c). `tools/qjs-symbol-audit.sh` against `qjs-napi.node`: stk, sndobj, portmidi, opencv, labsound have 0
+      missing; lws misses JS_LoadModule, JS_PromiseState, JS_PromiseResult (N-API cannot read a promise's state; js_std_loop/JS_ExecutePendingJob
+      are stubs because Bun/Deno own the loop).
+- [x] N-API loader addon done: `qjs-napi.node` (`make -f qjs-api-wrap/napi.mk loader`): `load(path)` dlopen()s an UNMODIFIED prebuilt module.
+      Tricks: promote itself to RTLD_GLOBAL (Bun/Deno dlopen RTLD_LOCAL); built with SONAME libquickjs.so.1.4 so glibc reuses it for the
+      modules' DT_NEEDED (real QuickJS never loads; an unimplemented function fails at dlopen with "undefined symbol", not a crash).
+- [x] Conformance test `tests/adapter/run.sh`: same prebuilt stk.so + opencv.so on QuickJS (reference), Bun and Deno give identical JSON.
+- [x] DEEP LEARNING PROVEN (2026-11-18): an ONNX segmentation model (u2netp.onnx, qjs-opencv/models) runs through OpenCV 5 DNN in the unmodified
+      opencv.so on QuickJS, Bun and Deno with identical results (circle saliency inside 0.999998 vs outside 0.000006), in tests/adapter/run.sh.
+      Other local models to try: mobile_sam (encoder + mask decoders), yolov8n (~/Sources/plot-cv/models), inpainting (lama, migan).
+      Second ONNX path for Bun: onnxruntime-node (N-API addon, unverified on Bun/Deno) or a qjs-onnxruntime binding (runs on QuickJS and,
+      through the adapter, on all three); OpenCV DNN covers only a subset of ONNX ops.
+- [ ] Same milestone in the SpiderMonkey shim (poc/qjs-sm.cpp): port the new functions; loader = the PoC host.
+- Findings to pass on: (1) qjs-opencv `js_barcode_detector.cpp:274-275` exports one value under two names with a single reference (needs
+      JS_DupValue; the shim tolerates it); (2) the installed `labsound.so` does not load even on plain qjsm (undefined `lab::IIRFilterNode`
+      symbols: stale/inconsistent build); (3) `cv.Scalar` is not subclassable on QuickJS ("parent prototype must be an object").
+      Runtime quirks: Bun ignores the object a native constructor returns (constructors are therefore JS wrapper functions);
+      Deno's napi_get_new_target gives undefined, not NULL.
 - [ ] Binary-adapter conditions (the same prebuilt module `.so` loads on any runtime that has the shim; no per-runtime rebuild, still one
       build per OS/CPU): (1) ABI, not just API: inline code baked into the modules (JS_DupValue/FreeValue refcount at ptr-4, JS_NewInt32
       tags) so the shim must match the JSValue layout, tag numbers and refcount position of the quickjs.h the modules were built with:
@@ -147,8 +160,20 @@ moved between browser and server (qjs-sound / qjs-opencv server side, WebAudio /
       SpiderMonkey profiling hooks, QuickJS none -> measure at the compat-shim boundary (JS time vs native time, call counts), which
       is also the DSP benchmark of section 6/7.
 - [ ] 8.2 Engine registry: id, version, how to run; start with QuickJS, SpiderMonkey, Bun, Deno (binaries exist); prebuilt engine images.
-- [ ] 8.3 Sandbox (the main risk): throwaway per-run sandbox (nsjail like Compiler Explorer, gVisor or Firecracker), limits on time,
-      memory, processes, network, files; rate limiting/auth for abuse; native OpenCV/lws widen the attack surface.
+- [ ] 8.3 Abuse policy + sandbox (user decision 2026-11-18): user-defined SERVER snippets only run after strong identification (strict OAuth +
+      other measures) or even a reviewed subscription; everyone else only gets PREDEFINED server-side features through generic secure
+      routers. Tier 0 (anonymous): no server code; declarative routers (name, input schema, size/rate limits, curated models only,
+      capability = only the actions it names, input validated before it reaches native code, audit log). Tier 1 (identified/reviewed):
+      user snippets, STILL sandboxed (review is a layer, not a replacement): throwaway per-run sandbox (nsjail like Compiler Explorer,
+      gVisor or Firecracker), limits on time/memory/processes/network/files; revoking a subscription stops its snippets at once.
+      Native OpenCV/lws parsing of untrusted data widens the attack surface.
+      Refinement (user, same day): trying things out and profiling does NOT need custom server code. Tier 0 routers take parameters or a
+      declarative pipeline (stages, order, where each runs), not code. Custom server code only on request; the requester explains what
+      for (that explanation is the review input).
+      Long-term sandbox idea (user): WebAssembly. Untrusted Tier 1 snippets as QuickJS-in-wasm under a server wasm runtime (wasmtime/
+      wasmer/WAMR): memory-safe, no kernel attack surface, hard memory limit + fuel/epoch compute limit, WASI capabilities (no network/
+      files unless granted), cheap throwaway instance per run; compute/memory will keep growing so the overhead shrinks in relevance.
+      Watch SIMD/threads and DL inference (wasi-nn). Native adapter path stays for trusted, curated routers.
 - [ ] 8.4 Web UI: lean editor (CodeMirror), engine picker, side-by-side panes, flame graph + metrics table, permalinks (short links),
       embed mode; server runs on qjs-lws itself (dogfooding).
 - [ ] 8.5 Isomorphic demos + placement metric (where is it faster, incl. WebSocket transfer cost). qjs-sound's `labsound` binding is
@@ -189,6 +214,13 @@ moved between browser and server (qjs-sound / qjs-opencv server side, WebAudio /
       classification. Watch: OpenCV DNN covers only a subset of ONNX ops (check per model; audio models may need onnxruntime = another
       binding); GPU path and cost for a public SaaS; user-uploaded ONNX models = attack surface (8.3), start with curated models only;
       "features instead of raw media" is not a privacy guarantee. Engine speed matters little here (native inference), reach matters.
+- [ ] 8.9 "Server in the browser" (user 2026-11-18): the whole QuickJS stack compiled to wasm, run in a Web Worker as a virtual server.
+      Third placement next to browser main thread and real server (measures wasm vs native on the same pipeline); no server cost or
+      abuse risk for Tier 0 (runs in the visitor's own browser sandbox), offline, shareable. Caveats: QuickJS in wasm has no JIT, native
+      libs (OpenCV/LabSound/STK/SndObj) run near native with SIMD; no dlopen in plain wasm, so modules are linked per bundle (the
+      binary-adapter idea does not apply; Emscripten MAIN_MODULE/SIDE_MODULE is the later option); qjs-lws cannot open sockets in a
+      browser: loopback transport (MessageChannel) behind the same router interface. Start from the qjs-sound Emscripten PoC (STK, SndObj),
+      opencv.js and the existing `wasm.so` module.
 - [x] 8.6 Decision (user + Claude, 2026-11-18): ONE repo, no second project. js-engines is both the build repo and the explorer.
       Submodules stay opt-in (build-*.sh init only the engine they need), so UI/runner work never fetches WebKit. Layout to grow into,
       nothing moved yet: root `build-*.sh` + engine submodules; `poc/`, `qjs-api-wrap/` (maybe `compat/` later); `runner/` (8.1);

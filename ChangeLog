@@ -105,3 +105,8 @@
 2026-11-18  napi
   qjs-api-wrap/napi-qjs-wrap.cpp, napi.mk, quickjs_to_napi_wrapper_tutorial.md: the QuickJS C API on Node-API, unmodified point.c
   and test_point.js pass on Bun and Deno (Bun/Deno ignore constructor return values; Deno returns undefined for new.target).
+
+2026-11-18  adapter
+  napi shim: core milestone (~60 QuickJS functions), loader qjs-napi.node (RTLD_GLOBAL promotion + SONAME libquickjs.so.1.4), constructors as JS wrappers
+  (Bun ignores native constructor results), tests/adapter: prebuilt stk.so + opencv.so give identical results on qjsm, Bun and Deno.
+  tools/qjs-symbol-audit.sh now compares against libquickjs exports and the adapter.

@@ -81,3 +81,23 @@ default: the include dir of a `node` on `PATH`; or `npm i node-api-headers`). Th
   `napi_get_typedarray_info` for zero-copy buffers (needed by `qjs-sound`, `qjs-opencv`),
   an event-loop story for `qjs-lws` (`libuv` on Node-API runtimes), a coverage report against
   the `qjs-*` sources, and `npm` prebuilds per platform.
+
+## 6. The loader: prebuilt modules, no recompiling (`qjs-napi.node`)
+
+`make -f napi.mk loader` builds the same shim with no module linked in. `load(path)` `dlopen()`s an
+unmodified, prebuilt QuickJS module (it only exports `js_init_module`) and returns its exports:
+
+    const { load } = require("./qjs-napi.node");
+    const cv = load("/usr/local/lib/x86_64-linux-gnu/quickjs/opencv.so");   // 1259 exports
+
+Two linking facts make it work: Bun and Deno `dlopen` the addon `RTLD_LOCAL`, so the loader promotes its own
+mapping to `RTLD_GLOBAL` (`RTLD_NOLOAD`) before it loads a module; and it is built with SONAME `libquickjs.so.1.4`,
+so the module's `DT_NEEDED` is satisfied by the loader and the real QuickJS never loads. A function the shim does not
+implement then fails at `dlopen()` with `undefined symbol: JS_...` instead of binding to the real QuickJS and crashing.
+`tools/qjs-symbol-audit.sh` lists what a module needs that the loader lacks. `tests/adapter/run.sh` runs the same
+script against `stk.so` and `opencv.so` on QuickJS, Bun and Deno and compares the results (identical).
+
+Things learned on the way: a module can use `JS_SetClassProto` and keep using its own handle (the API takes a
+reference, so the shim must keep it); a module can export one value under two names with one reference (the shim adds
+the missing reference); Bun ignores the object a native constructor returns, so constructors are JS wrapper functions
+that call the native function with `new.target` and return its result.

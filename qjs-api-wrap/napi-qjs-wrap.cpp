@@ -16,7 +16,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <dlfcn.h>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "quickjs.h"
 
@@ -26,7 +28,7 @@
 
 /* ------------------------------------------------------------------ types */
 
-enum { SCOPED, PERSIST, STRING, FINAL };
+enum { SCOPED, PERSIST, STRING, FINAL, BIGINT };
 
 struct Body {
     int kind;
@@ -36,12 +38,13 @@ struct Body {
     size_t idx;              /* SCOPED: slot in g_scoped */
     JSClassID fin_id;        /* FINAL: what the class finalizer may look at */
     void *fin_opaque;
+    int64_t big;             /* BIGINT: 64-bit range only */
 };
 struct Box { int32_t pad; int32_t rc; Body b; };     /* b at offset 8 */
 
 struct Wrap { JSClassID id; void *opaque; };         /* napi_wrap payload */
-struct ClassInfo { std::string name; JSClassFinalizer *fin; napi_ref proto; };
-struct FnRec { void *fp; int cproto; int length; int magic; };
+struct ClassInfo { std::string name; JSClassFinalizer *fin; JSValue proto; };   /* proto: owned reference, like QuickJS class_proto[] */
+struct FnRec { void *fp; int cproto; int length; int magic; std::vector<JSValue> data; bool wrapped = false; };   /* cproto 100: JS_NewCFunctionData; wrapped: called through the JS constructor wrapper, new_target is argv[0] */
 
 struct JSRuntime { void *opaque; };
 struct JSContext { JSRuntime *rt; };
@@ -54,7 +57,7 @@ struct JSModuleDef {
 static napi_env g_env;
 static JSRuntime g_rt;
 static JSContext g_ctx = { &g_rt };
-static std::vector<ClassInfo> g_classes(1);
+static std::vector<ClassInfo> g_classes(1, ClassInfo{"", nullptr, JS_UNDEFINED});
 static std::vector<Box *> g_scoped;
 static JSClassID g_next_class_id = 1;
 static napi_value g_ctor_this;     /* `this` of the constructor call in progress, until a class object claims it */
@@ -101,6 +104,13 @@ static JSValue from_napi(napi_env env, napi_value v) {
         box_of(JS_VALUE_GET_PTR(s))->b.str.resize(n);
         return s;
     }
+    case napi_bigint: {
+        int64_t i; bool lossless;
+        napi_get_value_bigint_int64(env, v, &i, &lossless);
+        JSValue b = box_new(JS_TAG_BIG_INT, BIGINT, nullptr);
+        box_of(JS_VALUE_GET_PTR(b))->b.big = i;
+        return b;
+    }
     case napi_object:
     case napi_function:
     case napi_external:  return box_new(JS_TAG_OBJECT, SCOPED, v);
@@ -120,6 +130,9 @@ static napi_value to_napi(napi_env env, JSValueConst v) {
         napi_create_string_utf8(env, b->b.str.data(), b->b.str.size(), &r);
         break;
     }
+    case JS_TAG_BIG_INT:
+        napi_create_bigint_int64(env, box_of(JS_VALUE_GET_PTR(v))->b.big, &r);
+        break;
     case JS_TAG_OBJECT: {
         Box *b = box_of(JS_VALUE_GET_PTR(v));
         if (b->b.kind == PERSIST) napi_get_reference_value(env, b->b.ref, &r);
@@ -164,9 +177,9 @@ static napi_value js_global_fn(napi_env env, const char *obj, const char *fn, na
     return f;
 }
 
-/* Object.defineProperty(obj, name, {value|get|set, writable, enumerable, configurable}) */
-static void define_prop(napi_env env, napi_value obj, const char *name, napi_value value,
-                        napi_value get, napi_value set, int qjs_flags) {
+/* Object.defineProperty(obj, key, {value|get|set, writable, enumerable, configurable}) */
+static void define_prop_key(napi_env env, napi_value obj, napi_value key, napi_value value,
+                            napi_value get, napi_value set, int qjs_flags) {
     napi_value d, t, f, recv, args[3];
     napi_create_object(env, &d);
     auto flag = [&](const char *k, bool on) { napi_get_boolean(env, on, &t); napi_set_named_property(env, d, k, t); };
@@ -179,11 +192,18 @@ static void define_prop(napi_env env, napi_value obj, const char *name, napi_val
         napi_set_named_property(env, d, "value", value);
         flag("writable", qjs_flags & JS_PROP_WRITABLE);
     }
-    napi_create_string_utf8(env, name, NAPI_AUTO_LENGTH, &args[1]);
     args[0] = obj;
+    args[1] = key;
     args[2] = d;
     f = js_global_fn(env, "Object", "defineProperty", &recv);
     napi_call_function(env, recv, f, 3, args, &t);
+}
+
+static void define_prop(napi_env env, napi_value obj, const char *name, napi_value value,
+                        napi_value get, napi_value set, int qjs_flags) {
+    napi_value key;
+    napi_create_string_utf8(env, name, NAPI_AUTO_LENGTH, &key);
+    define_prop_key(env, obj, key, value, get, set, qjs_flags);
 }
 
 /* ------------------------------------------------------ runtime / context */
@@ -229,13 +249,14 @@ extern "C" JSClassID JS_NewClassID(JSClassID *pid) {
 
 extern "C" int JS_NewClass(JSRuntime *, JSClassID id, const JSClassDef *def) {
     if (g_classes.size() <= id) g_classes.resize(id + 1);
-    g_classes[id] = ClassInfo{def->class_name, def->finalizer, nullptr};
+    g_classes[id] = ClassInfo{def->class_name, def->finalizer, JS_UNDEFINED};
     return 0;
 }
 
 extern "C" void JS_SetClassProto(JSContext *, JSClassID id, JSValue obj) {
-    napi_create_reference(g_env, to_napi(g_env, obj), 1, &g_classes[id].proto);
-    JS_FreeValue(&g_ctx, obj);
+    if (g_classes.size() <= id) g_classes.resize(id + 1, ClassInfo{"", nullptr, JS_UNDEFINED});
+    JS_FreeValue(&g_ctx, g_classes[id].proto);
+    g_classes[id].proto = obj;            /* takes the reference; callers keep using their own handle */
 }
 
 /* runs when the GC collects the object; no napi calls are allowed in here, so
@@ -309,12 +330,18 @@ extern "C" void *JS_GetOpaque2(JSContext *ctx, JSValueConst obj, JSClassID id) {
 static napi_value dispatch(napi_env env, napi_callback_info info) {
     g_env = env;
     enum { MAXARGS = 32 };
-    size_t argc = MAXARGS;
-    napi_value argv[MAXARGS], thisv, nt;
+    size_t argc = MAXARGS + 1;
+    napi_value argv_all[MAXARGS + 1], thisv, nt = nullptr;
     void *data;
-    napi_get_cb_info(env, info, &argc, argv, &thisv, &data);
-    napi_get_new_target(env, info, &nt);
+    napi_get_cb_info(env, info, &argc, argv_all, &thisv, &data);
     FnRec *r = (FnRec *)data;
+    napi_value *argv = argv_all;
+    if (r->wrapped) {                       /* constructor wrapper: argv[0] is new.target (undefined for a plain call) */
+        if (argc) { nt = argv_all[0]; argv++; argc--; }
+    } else {
+        napi_get_new_target(env, info, &nt);
+    }
+    if (argc > MAXARGS) argc = MAXARGS;
     /* not constructing: Node/Bun give NULL, Deno gives a handle to undefined */
     bool constructing = false;
     if (nt) { napi_valuetype t; napi_typeof(env, nt, &t); constructing = t != napi_undefined; }
@@ -337,6 +364,23 @@ static napi_value dispatch(napi_env env, napi_callback_info info) {
     case JS_CFUNC_constructor_or_func:
         if (!constructing && r->cproto == JS_CFUNC_constructor) { res = JS_ThrowTypeError(&g_ctx, "must be called with new"); break; }
         res = f.generic(&g_ctx, jthis, argc, jargv); break;
+    case JS_CFUNC_constructor_magic:
+    case JS_CFUNC_constructor_or_func_magic:
+        if (!constructing && r->cproto == JS_CFUNC_constructor_magic) { res = JS_ThrowTypeError(&g_ctx, "must be called with new"); break; }
+        res = f.generic_magic(&g_ctx, jthis, argc, jargv, r->magic); break;
+    case JS_CFUNC_f_f: {
+        double a; JS_ToFloat64(&g_ctx, &a, jargv[0]);
+        res = JS_NewFloat64(&g_ctx, f.f_f(a)); break;
+    }
+    case JS_CFUNC_f_f_f: {
+        double a, b; JS_ToFloat64(&g_ctx, &a, jargv[0]); JS_ToFloat64(&g_ctx, &b, jargv[1]);
+        res = JS_NewFloat64(&g_ctx, f.f_f_f(a, b)); break;
+    }
+    case 100: {
+        typedef JSValue DataFn(JSContext *, JSValueConst, int, JSValueConst *, int, JSValue *);
+        res = ((DataFn *)r->fp)(&g_ctx, jthis, argc, jargv, r->magic, r->data.data());
+        break;
+    }
     case JS_CFUNC_getter:        res = f.getter(&g_ctx, jthis); break;
     case JS_CFUNC_setter:        res = f.setter(&g_ctx, jthis, jargv[0]); break;
     case JS_CFUNC_getter_magic:  res = f.getter_magic(&g_ctx, jthis, r->magic); break;
@@ -359,11 +403,40 @@ static napi_value dispatch(napi_env env, napi_callback_info info) {
     return out;
 }
 
+/* A constructor is a plain JS function that calls the native one with new.target and returns its
+   result: Bun (JavaScriptCore) ignores the object a native constructor returns, Deno (V8) does not,
+   a JS function's return value is honored by both. */
 static napi_value make_fn(napi_env env, void *fp, const char *name, int length, int cproto, int magic) {
-    FnRec *r = new FnRec{fp, cproto, length, magic};     /* lives as long as the module */
-    napi_value fn;
+    FnRec *r = new FnRec{fp, cproto, length, magic, {}};
+    bool ctor = cproto == JS_CFUNC_constructor || cproto == JS_CFUNC_constructor_magic ||
+                cproto == JS_CFUNC_constructor_or_func || cproto == JS_CFUNC_constructor_or_func_magic;
+    r->wrapped = ctor;
+    napi_value fn;                                        /* lives as long as the module */
     napi_create_function(env, name, NAPI_AUTO_LENGTH, dispatch, r, &fn);
-    return fn;
+    if (!ctor) return fn;
+
+    static napi_ref factory;
+    napi_value f, w, g, FunctionCtor, args[2];
+    if (!factory) {
+        napi_get_global(env, &g);
+        napi_get_named_property(env, g, "Function", &FunctionCtor);
+        napi_create_string_utf8(env, "n", NAPI_AUTO_LENGTH, &args[0]);
+        napi_create_string_utf8(env, "return function(...a){return n.call(this,new.target,...a)}", NAPI_AUTO_LENGTH, &args[1]);
+        napi_new_instance(env, FunctionCtor, 2, args, &f);
+        napi_create_reference(env, f, 1, &factory);
+    } else {
+        napi_get_reference_value(env, factory, &f);
+    }
+    napi_value inner;
+    napi_value undef; napi_get_undefined(env, &undef);
+    if (napi_call_function(env, undef, f, 1, &fn, &inner) != napi_ok) return fn;
+    w = inner;
+    napi_value nm, ln;
+    napi_create_string_utf8(env, name, NAPI_AUTO_LENGTH, &nm);
+    napi_create_int32(env, length, &ln);
+    define_prop(env, w, "name", nm, nullptr, nullptr, JS_PROP_CONFIGURABLE);
+    define_prop(env, w, "length", ln, nullptr, nullptr, JS_PROP_CONFIGURABLE);
+    return w;
 }
 
 extern "C" JSValue JS_NewCFunction2(JSContext *, JSCFunction *func, const char *name, int length,
@@ -371,19 +444,15 @@ extern "C" JSValue JS_NewCFunction2(JSContext *, JSCFunction *func, const char *
     return from_napi(g_env, make_fn(g_env, (void *)func, name, length, cproto, magic));
 }
 
-extern "C" int JS_SetPropertyFunctionList(JSContext *, JSValueConst objv,
-                                          const JSCFunctionListEntry *tab, int len) {
-    napi_env env = g_env;
-    napi_value obj = to_napi(env, objv), v;
+static napi_value make_fn(napi_env env, void *fp, const char *name, int length, int cproto, int magic);
+
+/* a data entry of a function list as a value; false for accessors (they need the property) */
+static bool value_from_entry(napi_env env, const JSCFunctionListEntry *e, napi_value *out);
+
+static int apply_list(napi_env env, napi_value obj, const JSCFunctionListEntry *tab, int len) {
     for (int i = 0; i < len; i++) {
         const JSCFunctionListEntry *e = &tab[i];
-        switch (e->def_type) {
-        case JS_DEF_CFUNC:
-            v = make_fn(env, (void *)e->u.func.cfunc.generic, e->name, e->u.func.length, e->u.func.cproto, e->magic);
-            define_prop(env, obj, e->name, v, nullptr, nullptr, e->prop_flags);
-            break;
-        case JS_DEF_CGETSET:
-        case JS_DEF_CGETSET_MAGIC: {
+        if (e->def_type == JS_DEF_CGETSET || e->def_type == JS_DEF_CGETSET_MAGIC) {
             bool mg = e->def_type == JS_DEF_CGETSET_MAGIC;
             napi_value g = nullptr, s = nullptr;
             if (e->u.getset.get.generic)
@@ -391,18 +460,43 @@ extern "C" int JS_SetPropertyFunctionList(JSContext *, JSValueConst objv,
             if (e->u.getset.set.generic)
                 s = make_fn(env, (void *)e->u.getset.set.generic, e->name, 1, mg ? JS_CFUNC_setter_magic : JS_CFUNC_setter, e->magic);
             define_prop(env, obj, e->name, nullptr, g, s, e->prop_flags);
-            break;
+            continue;
         }
-        case JS_DEF_PROP_INT32:
-            napi_create_int32(env, e->u.i32, &v);
-            define_prop(env, obj, e->name, v, nullptr, nullptr, e->prop_flags);
-            break;
-        default:
+        napi_value v;
+        if (e->def_type == JS_DEF_ALIAS) {
+            napi_value key;
+            napi_create_string_utf8(env, e->u.alias.name, NAPI_AUTO_LENGTH, &key);
+            if (napi_get_property(env, obj, key, &v) != napi_ok) return -1;
+        } else if (!value_from_entry(env, e, &v)) {
             JS_ThrowInternalError(&g_ctx, "function list entry type %d not implemented", e->def_type);
             return -1;
         }
+        define_prop(env, obj, e->name, v, nullptr, nullptr, e->prop_flags);
     }
     return 0;
+}
+
+static bool value_from_entry(napi_env env, const JSCFunctionListEntry *e, napi_value *out) {
+    switch (e->def_type) {
+    case JS_DEF_CFUNC:
+        *out = make_fn(env, (void *)e->u.func.cfunc.generic, e->name, e->u.func.length, e->u.func.cproto, e->magic);
+        return true;
+    case JS_DEF_PROP_INT32:     napi_create_int32(env, e->u.i32, out); return true;
+    case JS_DEF_PROP_INT64:     napi_create_double(env, (double)e->u.i64, out); return true;
+    case JS_DEF_PROP_DOUBLE:    napi_create_double(env, e->u.f64, out); return true;
+    case JS_DEF_PROP_UNDEFINED: napi_get_undefined(env, out); return true;
+    case JS_DEF_PROP_STRING:    napi_create_string_utf8(env, e->u.str, NAPI_AUTO_LENGTH, out); return true;
+    case JS_DEF_PROP_BOOL:      napi_get_boolean(env, e->u.i32 != 0, out); return true;
+    case JS_DEF_OBJECT:
+        napi_create_object(env, out);
+        return apply_list(env, *out, e->u.prop_list.tab, e->u.prop_list.len) == 0;
+    default:                    return false;
+    }
+}
+
+extern "C" int JS_SetPropertyFunctionList(JSContext *, JSValueConst objv,
+                                          const JSCFunctionListEntry *tab, int len) {
+    return apply_list(g_env, to_napi(g_env, objv), tab, len);
 }
 
 extern "C" int JS_SetConstructor(JSContext *, JSValueConst func, JSValueConst proto) {
@@ -476,6 +570,417 @@ extern "C" const char *JS_ToCStringLen2(JSContext *, size_t *plen, JSValueConst 
 }
 extern "C" void JS_FreeCString(JSContext *, const char *p) { free((void *)p); }
 
+/* ------------------------------------------------------------------ atoms */
+
+/* a JSAtom is an index into a table of interned keys (string or array index) */
+struct AtomEnt { bool is_num; std::string s; uint32_t n; };
+static std::vector<AtomEnt> g_atoms(1);                     /* 0 = JS_ATOM_NULL */
+static std::unordered_map<std::string, JSAtom> g_atom_str;
+static std::unordered_map<uint32_t, JSAtom> g_atom_num;
+
+static JSAtom atom_str(const char *p, size_t n) {
+    std::string k(p, n);
+    auto it = g_atom_str.find(k);
+    if (it != g_atom_str.end()) return it->second;
+    g_atoms.push_back(AtomEnt{false, k, 0});
+    return g_atom_str[k] = (JSAtom)(g_atoms.size() - 1);
+}
+static JSAtom atom_num(uint32_t n) {
+    auto it = g_atom_num.find(n);
+    if (it != g_atom_num.end()) return it->second;
+    g_atoms.push_back(AtomEnt{true, std::string(), n});
+    return g_atom_num[n] = (JSAtom)(g_atoms.size() - 1);
+}
+static napi_value atom_key(napi_env env, JSAtom a) {
+    napi_value k;
+    const AtomEnt &e = g_atoms[a < g_atoms.size() ? a : 0];
+    if (e.is_num) napi_create_uint32(env, e.n, &k);
+    else napi_create_string_utf8(env, e.s.data(), e.s.size(), &k);
+    return k;
+}
+
+extern "C" JSAtom JS_NewAtomLen(JSContext *, const char *s, size_t n) { return atom_str(s, n); }
+extern "C" JSAtom JS_NewAtom(JSContext *, const char *s) { return atom_str(s, strlen(s)); }
+extern "C" JSAtom JS_NewAtomUInt32(JSContext *, uint32_t n) { return atom_num(n); }
+extern "C" void JS_FreeAtom(JSContext *, JSAtom) {}              /* the table lives as long as the module */
+extern "C" JSAtom JS_ValueToAtom(JSContext *ctx, JSValueConst v) {
+    if (JS_VALUE_GET_TAG(v) == JS_TAG_INT && JS_VALUE_GET_INT(v) >= 0) return atom_num(JS_VALUE_GET_INT(v));
+    if (JS_VALUE_GET_TAG(v) == JS_TAG_STRING) {
+        Box *b = box_of(JS_VALUE_GET_PTR(v));
+        return atom_str(b->b.str.data(), b->b.str.size());
+    }
+    size_t n;
+    const char *c = JS_ToCStringLen2(ctx, &n, v, 0);
+    if (!c) return 0;
+    JSAtom a = atom_str(c, n);
+    free((void *)c);
+    return a;
+}
+extern "C" const char *JS_AtomToCStringLen(JSContext *, size_t *plen, JSAtom a) {
+    const AtomEnt &e = g_atoms[a < g_atoms.size() ? a : 0];
+    std::string t = e.is_num ? std::to_string(e.n) : e.s;
+    if (plen) *plen = t.size();
+    return strdup(t.c_str());
+}
+
+/* -------------------------------------------------- property access, calls */
+
+/* the napi object for a value; primitives become wrapper objects like in JS */
+static bool obj_of(napi_env env, JSValueConst v, napi_value *out) {
+    napi_value n = to_napi(env, v);
+    napi_valuetype t; napi_typeof(env, n, &t);
+    if (t == napi_object || t == napi_function) { *out = n; return true; }
+    return napi_coerce_to_object(env, n, out) == napi_ok;
+}
+
+/* a failed napi call: the exception is pending, or make one */
+static JSValue fail(napi_env env, const char *msg) {
+    bool pending; napi_is_exception_pending(env, &pending);
+    if (!pending) napi_throw_error(env, nullptr, msg);
+    return JS_EXCEPTION;
+}
+
+extern "C" JSValue JS_GetPropertyInternal(JSContext *, JSValueConst obj, JSAtom prop, JSValueConst, JS_BOOL) {
+    napi_value o, r;
+    if (!obj_of(g_env, obj, &o) || napi_get_property(g_env, o, atom_key(g_env, prop), &r) != napi_ok)
+        return fail(g_env, "cannot read property");
+    return from_napi(g_env, r);
+}
+
+extern "C" int JS_SetPropertyInternal(JSContext *, JSValueConst obj, JSAtom prop, JSValue val, JSValueConst, int) {
+    napi_value o;
+    bool ok = obj_of(g_env, obj, &o) && napi_set_property(g_env, o, atom_key(g_env, prop), to_napi(g_env, val)) == napi_ok;
+    JS_FreeValue(&g_ctx, val);
+    return ok ? 1 : -1;
+}
+
+extern "C" JSValue JS_GetPropertyUint32(JSContext *, JSValueConst obj, uint32_t idx) {
+    napi_value o, r;
+    if (!obj_of(g_env, obj, &o) || napi_get_element(g_env, o, idx, &r) != napi_ok) return fail(g_env, "cannot read element");
+    return from_napi(g_env, r);
+}
+
+extern "C" int JS_SetPropertyUint32(JSContext *, JSValueConst obj, uint32_t idx, JSValue val) {
+    napi_value o;
+    bool ok = obj_of(g_env, obj, &o) && napi_set_element(g_env, o, idx, to_napi(g_env, val)) == napi_ok;
+    JS_FreeValue(&g_ctx, val);
+    return ok ? 1 : -1;
+}
+
+extern "C" int JS_HasProperty(JSContext *, JSValueConst obj, JSAtom prop) {
+    napi_value o; bool has = false;
+    if (!obj_of(g_env, obj, &o) || napi_has_property(g_env, o, atom_key(g_env, prop), &has) != napi_ok) return -1;
+    return has;
+}
+
+extern "C" int JS_DeleteProperty(JSContext *, JSValueConst obj, JSAtom prop, int) {
+    napi_value o; bool r = false;
+    if (!obj_of(g_env, obj, &o) || napi_delete_property(g_env, o, atom_key(g_env, prop), &r) != napi_ok) return -1;
+    return r;
+}
+
+static int define_value(JSValueConst obj, napi_value key, JSValue val, int flags) {
+    napi_value o;
+    bool ok = obj_of(g_env, obj, &o);
+    if (ok) define_prop_key(g_env, o, key, to_napi(g_env, val), nullptr, nullptr, flags);
+    JS_FreeValue(&g_ctx, val);
+    bool pending; napi_is_exception_pending(g_env, &pending);
+    return ok && !pending ? 1 : -1;
+}
+extern "C" int JS_DefinePropertyValue(JSContext *, JSValueConst obj, JSAtom prop, JSValue val, int flags) {
+    return define_value(obj, atom_key(g_env, prop), val, flags);
+}
+extern "C" int JS_DefinePropertyValueStr(JSContext *, JSValueConst obj, const char *prop, JSValue val, int flags) {
+    napi_value k; napi_create_string_utf8(g_env, prop, NAPI_AUTO_LENGTH, &k);
+    return define_value(obj, k, val, flags);
+}
+extern "C" int JS_DefinePropertyValueUint32(JSContext *, JSValueConst obj, uint32_t idx, JSValue val, int flags) {
+    napi_value k; napi_create_uint32(g_env, idx, &k);
+    return define_value(obj, k, val, flags);
+}
+
+extern "C" JSValue JS_NewArray(JSContext *) {
+    napi_value a; napi_create_array(g_env, &a);
+    return from_napi(g_env, a);
+}
+extern "C" int JS_IsArray(JSContext *, JSValueConst v) {
+    bool r = false;
+    if (JS_VALUE_GET_TAG(v) == JS_TAG_OBJECT) napi_is_array(g_env, to_napi(g_env, v), &r);
+    return r;
+}
+extern "C" JSValue JS_NewStringLen(JSContext *, const char *s, size_t n) {
+    napi_value v; napi_create_string_utf8(g_env, s, n, &v);
+    return from_napi(g_env, v);
+}
+extern "C" JS_BOOL JS_IsFunction(JSContext *, JSValueConst v) {
+    if (JS_VALUE_GET_TAG(v) != JS_TAG_OBJECT) return 0;
+    napi_valuetype t; napi_typeof(g_env, to_napi(g_env, v), &t);
+    return t == napi_function;
+}
+
+extern "C" int JS_ToBool(JSContext *, JSValueConst v) {
+    switch (JS_VALUE_GET_TAG(v)) {
+    case JS_TAG_INT:     return JS_VALUE_GET_INT(v) != 0;
+    case JS_TAG_BOOL:    return JS_VALUE_GET_BOOL(v);
+    case JS_TAG_NULL:
+    case JS_TAG_UNDEFINED: return 0;
+    case JS_TAG_FLOAT64: return JS_VALUE_GET_FLOAT64(v) != 0 && !std::isnan(JS_VALUE_GET_FLOAT64(v));
+    default: {
+        napi_value b; bool r = false;
+        if (napi_coerce_to_bool(g_env, to_napi(g_env, v), &b) != napi_ok) return -1;
+        napi_get_value_bool(g_env, b, &r);
+        return r;
+    }
+    }
+}
+
+extern "C" int JS_ToInt64(JSContext *, int64_t *pres, JSValueConst v) {
+    bool ok; double d = to_double(v, &ok);
+    if (!ok) return -1;
+    *pres = std::isnan(d) ? 0 : d >= 9223372036854775807.0 ? INT64_MAX : d <= -9223372036854775808.0 ? INT64_MIN : (int64_t)d;
+    return 0;
+}
+extern "C" int JS_ToInt64Ext(JSContext *c, int64_t *pres, JSValueConst v) { return JS_ToInt64(c, pres, v); }
+
+static JSValue call_result(napi_status st, napi_value r) {
+    return st == napi_ok ? from_napi(g_env, r) : fail(g_env, "call failed");
+}
+extern "C" JSValue JS_Call(JSContext *, JSValueConst fn, JSValueConst thisv, int argc, JSValueConst *argv) {
+    std::vector<napi_value> a(argc ? argc : 1);
+    for (int i = 0; i < argc; i++) a[i] = to_napi(g_env, argv[i]);
+    napi_value r;
+    return call_result(napi_call_function(g_env, to_napi(g_env, thisv), to_napi(g_env, fn), argc, a.data(), &r), r);
+}
+extern "C" JSValue JS_CallConstructor(JSContext *, JSValueConst fn, int argc, JSValueConst *argv) {
+    std::vector<napi_value> a(argc ? argc : 1);
+    for (int i = 0; i < argc; i++) a[i] = to_napi(g_env, argv[i]);
+    napi_value r;
+    return call_result(napi_new_instance(g_env, to_napi(g_env, fn), argc, a.data(), &r), r);
+}
+extern "C" JSValue JS_Invoke(JSContext *c, JSValueConst thisv, JSAtom atom, int argc, JSValueConst *argv) {
+    JSValue fn = JS_GetPropertyInternal(c, thisv, atom, thisv, 0);
+    if (JS_IsException(fn)) return fn;
+    JSValue r = JS_Call(c, fn, thisv, argc, argv);
+    JS_FreeValue(c, fn);
+    return r;
+}
+extern "C" int JS_IsInstanceOf(JSContext *, JSValueConst v, JSValueConst ctor) {
+    bool r = false;
+    return napi_instanceof(g_env, to_napi(g_env, v), to_napi(g_env, ctor), &r) == napi_ok ? r : -1;
+}
+
+/* Object.create / getPrototypeOf / setPrototypeOf */
+static JSValue object_fn1(const char *fn, JSValueConst a, JSValueConst b, int n) {
+    napi_value recv, args[2] = { to_napi(g_env, a), n > 1 ? to_napi(g_env, b) : nullptr }, r;
+    napi_value f = js_global_fn(g_env, "Object", fn, &recv);
+    return call_result(napi_call_function(g_env, recv, f, n, args, &r), r);
+}
+extern "C" JSValue JS_NewObjectProto(JSContext *, JSValueConst proto) { return object_fn1("create", proto, JS_UNDEFINED, 1); }
+extern "C" JSValue JS_GetPrototype(JSContext *, JSValueConst v) { return object_fn1("getPrototypeOf", v, JS_UNDEFINED, 1); }
+extern "C" int JS_SetPrototype(JSContext *, JSValueConst v, JSValueConst proto) {
+    JSValue r = object_fn1("setPrototypeOf", v, proto, 2);
+    if (JS_IsException(r)) return -1;
+    JS_FreeValue(&g_ctx, r);
+    return 1;
+}
+
+extern "C" JSValue JS_GetClassProto(JSContext *c, JSClassID id) {
+    if (id >= g_classes.size()) return JS_UNDEFINED;
+    return JS_DupValue(c, g_classes[id].proto);
+}
+extern "C" JSValue JS_NewObjectClass(JSContext *c, int id) {
+    JSValue p = JS_GetClassProto(c, id);
+    JSValue o = JS_NewObjectProtoClass(c, p, id);
+    JS_FreeValue(c, p);
+    return o;
+}
+extern "C" JSClassID JS_GetClassID(JSValue v) {
+    if (Wrap *w = unwrap(v)) return w->id;
+    return 0;
+}
+
+/* ------------------------------------------------- memory, errors, contexts */
+
+extern "C" void *js_malloc(JSContext *, size_t n) { return malloc(n ? n : 1); }
+extern "C" void *js_realloc(JSContext *, void *p, size_t n) { return realloc(p, n ? n : 1); }
+extern "C" char *js_strdup(JSContext *, const char *s) { return strdup(s); }
+extern "C" char *js_strndup(JSContext *, const char *s, size_t n) { return strndup(s, n); }
+extern "C" JSValue JS_ThrowOutOfMemory(JSContext *) { napi_throw_error(g_env, nullptr, "out of memory"); return JS_EXCEPTION; }
+extern "C" JSContext *JS_DupContext(JSContext *c) { return c; }
+extern "C" JS_BOOL JS_HasException(JSContext *) { bool p; napi_is_exception_pending(g_env, &p); return p; }
+extern "C" JSValue JS_NewError(JSContext *) {
+    napi_value m, e; napi_create_string_utf8(g_env, "", 0, &m);
+    napi_create_error(g_env, nullptr, m, &e);
+    return from_napi(g_env, e);
+}
+extern "C" JSValue JS_Throw(JSContext *, JSValue obj) {
+    napi_throw(g_env, to_napi(g_env, obj));
+    JS_FreeValue(&g_ctx, obj);
+    return JS_EXCEPTION;
+}
+
+/* ---------------------------------------------------- ArrayBuffer, TypedArray */
+
+struct ExtBuf { JSFreeArrayBufferDataFunc *fn; void *opaque; };
+static void ext_buf_free(napi_env, void *data, void *hint) {
+    ExtBuf *e = (ExtBuf *)hint;
+    if (e->fn) e->fn(&g_rt, e->opaque, data);
+    delete e;
+}
+
+extern "C" JSValue JS_NewArrayBufferCopy(JSContext *, const uint8_t *buf, size_t len) {
+    napi_value ab; void *data;
+    if (napi_create_arraybuffer(g_env, len, &data, &ab) != napi_ok) return fail(g_env, "cannot allocate ArrayBuffer");
+    if (len) memcpy(data, buf, len);
+    return from_napi(g_env, ab);
+}
+
+extern "C" JSValue JS_NewArrayBuffer(JSContext *c, uint8_t *buf, size_t len, JSFreeArrayBufferDataFunc *fn,
+                                     void *opaque, JS_BOOL) {
+    napi_value ab;
+    ExtBuf *e = new ExtBuf{fn, opaque};
+    /* zero-copy when the runtime allows external buffers; else copy and release the original now */
+    if (napi_create_external_arraybuffer(g_env, buf, len, ext_buf_free, e, &ab) == napi_ok) return from_napi(g_env, ab);
+    delete e;
+    JSValue r = JS_NewArrayBufferCopy(c, buf, len);
+    if (fn) fn(&g_rt, opaque, buf);
+    return r;
+}
+
+extern "C" uint8_t *JS_GetArrayBuffer(JSContext *ctx, size_t *psize, JSValueConst obj) {
+    void *data = nullptr; size_t len = 0;
+    if (JS_VALUE_GET_TAG(obj) != JS_TAG_OBJECT ||
+        napi_get_arraybuffer_info(g_env, to_napi(g_env, obj), &data, &len) != napi_ok) {
+        napi_value ex; napi_get_and_clear_last_exception(g_env, &ex);
+        JS_ThrowTypeError(ctx, "not an ArrayBuffer");
+        return nullptr;
+    }
+    *psize = len;
+    return (uint8_t *)data;
+}
+
+extern "C" JSValue JS_GetTypedArrayBuffer(JSContext *ctx, JSValueConst obj, size_t *poff, size_t *plen, size_t *pbpe) {
+    napi_typedarray_type t; size_t length, off; void *data; napi_value ab;
+    if (JS_VALUE_GET_TAG(obj) != JS_TAG_OBJECT ||
+        napi_get_typedarray_info(g_env, to_napi(g_env, obj), &t, &length, &data, &ab, &off) != napi_ok) {
+        napi_value ex; napi_get_and_clear_last_exception(g_env, &ex);
+        return JS_ThrowTypeError(ctx, "not a TypedArray");
+    }
+    size_t bpe = 1;
+    switch (t) {
+    case napi_int16_array: case napi_uint16_array: bpe = 2; break;
+    case napi_int32_array: case napi_uint32_array: case napi_float32_array: bpe = 4; break;
+    case napi_float64_array: case napi_bigint64_array: case napi_biguint64_array: bpe = 8; break;
+    default: break;
+    }
+    if (poff) *poff = off;
+    if (plen) *plen = length * bpe;
+    if (pbpe) *pbpe = bpe;
+    return from_napi(g_env, ab);
+}
+
+
+/* -------------------------------------------- globals, promises, bigint, misc */
+
+extern "C" JSValue JS_GetGlobalObject(JSContext *) {
+    napi_value g; napi_get_global(g_env, &g);
+    return from_napi(g_env, g);
+}
+extern "C" void JS_FreeContext(JSContext *) {}                  /* one context for the life of the module */
+extern "C" void JS_MarkValue(JSRuntime *, JSValueConst, JS_MarkFunc *) {}   /* no cycle collector here */
+extern "C" int JS_ExecutePendingJob(JSRuntime *, JSContext **) { return 0; } /* the runtime drains its own microtasks */
+extern "C" void js_std_loop(JSContext *) {}                     /* ditto: Bun/Deno own the event loop */
+
+extern "C" JSValue JS_NewBigUint64(JSContext *, uint64_t v) {
+    napi_value b; napi_create_bigint_uint64(g_env, v, &b);
+    return from_napi(g_env, b);          /* kept as int64: values above 2^63 wrap (TODO) */
+}
+extern "C" JSValue JS_NewBigInt64(JSContext *, int64_t v) {
+    napi_value b; napi_create_bigint_int64(g_env, v, &b);
+    return from_napi(g_env, b);
+}
+extern "C" int JS_ToBigInt64(JSContext *ctx, int64_t *pres, JSValueConst v) {
+    if (JS_VALUE_GET_TAG(v) == JS_TAG_BIG_INT) { *pres = box_of(JS_VALUE_GET_PTR(v))->b.big; return 0; }
+    bool lossless; napi_value b = to_napi(g_env, v);
+    napi_valuetype t; napi_typeof(g_env, b, &t);
+    if (t != napi_bigint) { JS_ThrowTypeError(ctx, "not a BigInt"); return -1; }
+    napi_get_value_bigint_int64(g_env, b, pres, &lossless);
+    return 0;
+}
+
+extern "C" JSValue JS_ThrowSyntaxError(JSContext *, const char *fmt, ...) {
+    char buf[256];
+    va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof buf, fmt, ap); va_end(ap);
+    napi_value g, ctor, m, e;
+    napi_get_global(g_env, &g);
+    napi_get_named_property(g_env, g, "SyntaxError", &ctor);
+    napi_create_string_utf8(g_env, buf, NAPI_AUTO_LENGTH, &m);
+    if (napi_new_instance(g_env, ctor, 1, &m, &e) == napi_ok) napi_throw(g_env, e);
+    return JS_EXCEPTION;
+}
+
+extern "C" JSValue JS_NewCFunctionData(JSContext *, JSCFunctionData *func, int length, int magic, int data_len, JSValueConst *data) {
+    FnRec *r = new FnRec{(void *)func, 100, length, magic, {}};
+    for (int i = 0; i < data_len; i++) r->data.push_back(JS_DupValue(&g_ctx, data[i]));   /* kept alive: scope_end makes them persistent */
+    napi_value fn;
+    napi_create_function(g_env, nullptr, 0, dispatch, r, &fn);
+    return from_napi(g_env, fn);
+}
+
+struct Settle { napi_deferred d; bool resolve; };
+static napi_value settle_cb(napi_env env, napi_callback_info info) {
+    size_t argc = 1; napi_value argv[1], undef; void *data;
+    napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
+    Settle *s = (Settle *)data;
+    napi_get_undefined(env, &undef);
+    if (s->d) {
+        if (s->resolve) napi_resolve_deferred(env, s->d, argc ? argv[0] : undef);
+        else napi_reject_deferred(env, s->d, argc ? argv[0] : undef);
+        s->d = nullptr;
+    }
+    return undef;
+}
+extern "C" JSValue JS_NewPromiseCapability(JSContext *, JSValue *resolving_funcs) {
+    napi_deferred d; napi_value p, fr, fj;
+    if (napi_create_promise(g_env, &d, &p) != napi_ok) return JS_EXCEPTION;
+    Settle *res = new Settle{d, true}, *rej = new Settle{d, false};      /* both settle the same deferred, once */
+    napi_create_function(g_env, "resolve", NAPI_AUTO_LENGTH, settle_cb, res, &fr);
+    napi_create_function(g_env, "reject", NAPI_AUTO_LENGTH, settle_cb, rej, &fj);
+    resolving_funcs[0] = from_napi(g_env, fr);
+    resolving_funcs[1] = from_napi(g_env, fj);
+    return from_napi(g_env, p);
+}
+
+extern "C" int JS_GetOwnPropertyNames(JSContext *, JSPropertyEnum **ptab, uint32_t *plen, JSValueConst obj, int flags) {
+    napi_value o, recv, arr, key;
+    if (!obj_of(g_env, obj, &o)) return -1;
+    napi_value f = js_global_fn(g_env, "Object", "getOwnPropertyNames", &recv);
+    if (napi_call_function(g_env, recv, f, 1, &o, &arr) != napi_ok) return -1;
+    uint32_t n; napi_get_array_length(g_env, arr, &n);
+    JSPropertyEnum *tab = (JSPropertyEnum *)calloc(n ? n : 1, sizeof *tab);
+    uint32_t k = 0;
+    napi_value g, ObjP, pie;                      /* Object.prototype.propertyIsEnumerable */
+    napi_get_global(g_env, &g);
+    napi_get_named_property(g_env, g, "Object", &ObjP);
+    napi_get_named_property(g_env, ObjP, "prototype", &ObjP);
+    napi_get_named_property(g_env, ObjP, "propertyIsEnumerable", &pie);
+    for (uint32_t i = 0; i < n && (flags & JS_GPN_STRING_MASK); i++) {      /* symbol keys: not supported yet */
+        napi_get_element(g_env, arr, i, &key);
+        size_t len; napi_get_value_string_utf8(g_env, key, nullptr, 0, &len);
+        std::string sk(len + 1, 0);
+        napi_get_value_string_utf8(g_env, key, &sk[0], len + 1, &len);
+        napi_value r; bool is_enum = true;
+        if (napi_call_function(g_env, o, pie, 1, &key, &r) == napi_ok) napi_get_value_bool(g_env, r, &is_enum);
+        if ((flags & JS_GPN_ENUM_ONLY) && !is_enum) continue;
+        tab[k].is_enumerable = is_enum;
+        tab[k].atom = atom_str(sk.data(), len);
+        k++;
+    }
+    *ptab = tab;
+    *plen = k;
+    return 0;
+}
+
 /* ---------------------------------------------------------------- modules */
 
 extern "C" JSModuleDef *JS_NewCModule(JSContext *, const char *name, JSModuleInitFunc *init) {
@@ -489,12 +994,93 @@ extern "C" int JS_AddModuleExport(JSContext *, JSModuleDef *m, const char *name)
     return 0;
 }
 extern "C" int JS_SetModuleExport(JSContext *, JSModuleDef *m, const char *name, JSValue val) {
+    /* the API takes ownership of val.  Some modules (qjs-opencv js_barcode_detector.cpp:274) export one
+       value under two names with a single reference, which real QuickJS survives; give such a value the
+       second reference it is missing, or freeing the exports twice frees the box twice */
+    if (JS_VALUE_HAS_REF_COUNT(val))
+        for (auto &o : m->exports)
+            if (o.first != name && JS_VALUE_HAS_REF_COUNT(o.second) && JS_VALUE_GET_PTR(o.second) == JS_VALUE_GET_PTR(val))
+                JS_DupValue(&g_ctx, val);
     for (auto &e : m->exports)
         if (e.first == name) { JS_FreeValue(&g_ctx, e.second); e.second = val; return 0; }
     JS_FreeValue(&g_ctx, val);
     return -1;
 }
+extern "C" int JS_AddModuleExportList(JSContext *c, JSModuleDef *m, const JSCFunctionListEntry *tab, int len) {
+    for (int i = 0; i < len; i++) JS_AddModuleExport(c, m, tab[i].name);
+    return 0;
+}
+extern "C" int JS_SetModuleExportList(JSContext *c, JSModuleDef *m, const JSCFunctionListEntry *tab, int len) {
+    for (int i = 0; i < len; i++) {
+        napi_value v;
+        if (!value_from_entry(g_env, &tab[i], &v)) return -1;
+        JS_SetModuleExport(c, m, tab[i].name, from_napi(g_env, v));
+    }
+    return 0;
+}
 
+#ifdef QJS_LOADER
+/* Loader mode: no module is linked in.  load(path) dlopen()s an unmodified, prebuilt QuickJS module
+   (it only exports js_init_module and leaves JS_* undefined) and returns its exports.
+   Two linking facts make this work:
+   - the shim must be visible to the module's symbol lookup: Bun/Deno dlopen the .node RTLD_LOCAL, so
+     we promote our own mapping to RTLD_GLOBAL first (RTLD_NOLOAD);
+   - the module has DT_NEEDED libquickjs.so.N: this library is built with that SONAME, so glibc
+     reuses it and the real QuickJS is never loaded; a JS_* function we do not implement then
+     fails at dlopen() with "undefined symbol", instead of binding to the real QuickJS and crashing. */
+static napi_value js_load(napi_env env, napi_callback_info info) {
+    g_env = env;
+    size_t argc = 2; napi_value argv[2];
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    char path[4096], name[256] = "";
+    size_t n;
+    if (argc < 1 || napi_get_value_string_utf8(env, argv[0], path, sizeof path, &n) != napi_ok) {
+        napi_throw_type_error(env, nullptr, "load(path [, name]): path must be a string");
+        return nullptr;
+    }
+    static bool promoted;
+    if (!promoted) {
+        Dl_info di;
+        if (dladdr((void *)&js_load, &di)) dlopen(di.dli_fname, RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD);
+        promoted = true;
+    }
+    if (argc > 1 && napi_get_value_string_utf8(env, argv[1], name, sizeof name, &n) == napi_ok) {}
+    else {
+        const char *b = strrchr(path, '/'); b = b ? b + 1 : path;
+        strncpy(name, b, sizeof name - 1);
+        if (char *dot = strrchr(name, '.')) *dot = 0;
+    }
+    void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!h) { napi_throw_error(env, nullptr, dlerror()); return nullptr; }
+    JSModuleDef *(*init)(JSContext *, const char *) = (JSModuleDef *(*)(JSContext *, const char *))dlsym(h, "js_init_module");
+    if (!init) { napi_throw_error(env, nullptr, "no js_init_module in module"); return nullptr; }
+
+    size_t mark = g_scoped.size();
+    napi_value exports;
+    napi_create_object(env, &exports);
+    JSModuleDef *m = init(&g_ctx, name);
+    if (!m || m->init(&g_ctx, m) < 0) {
+        fail(env, "module init failed");
+        scope_end(env, mark);
+        return nullptr;
+    }
+    for (auto &e : m->exports) {
+        napi_set_named_property(env, exports, e.first.c_str(), to_napi(env, e.second));
+        JS_FreeValue(&g_ctx, e.second);
+    }
+    delete m;
+    scope_end(env, mark);
+    return exports;
+}
+
+extern "C" napi_value napi_register_module_v1(napi_env env, napi_value exports) {
+    g_env = env;
+    napi_value fn;
+    napi_create_function(env, "load", NAPI_AUTO_LENGTH, js_load, nullptr, &fn);
+    napi_set_named_property(env, exports, "load", fn);
+    return exports;
+}
+#else
 /* the module entry every QuickJS C module has */
 extern "C" JSModuleDef *js_init_module(JSContext *ctx, const char *module_name);
 
@@ -516,3 +1102,4 @@ extern "C" napi_value napi_register_module_v1(napi_env env, napi_value exports) 
     scope_end(env, mark);
     return exports;
 }
+#endif
