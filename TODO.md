@@ -100,6 +100,45 @@ js-engines provides the shared cmake infrastructure (see `~/Sources/rsenn/skills
       call). PoC like `poc/`: unmodified point.c + test_point.js; check handles/scopes, `napi_wrap` opaque, `new_target` subclassing,
       typed arrays/Buffers zero-copy. qjs-lws fits the libuv loop, qjs-opencv returns Buffers. npm prebuilds per platform.
 - Open: Deno/Bun also have FFI (`Deno.dlopen`, `bun:ffi`), a C-ABI route without N-API; not planned, mentioned for completeness.
-- Order: audit -> `QJS_ENGINE` + SpiderMonkey with host event loop (lws pump + Promise jobs after every callback) -> qjs-lws pilot
-  (req/s benchmark: JS handler on QuickJS vs SM/V8) -> qjs-sound -> qjs-opencv -> V8/JSC.
+- qjs-lws is the exception (user, 2026-11-18): low-level C module mirroring libwebsockets' C API, with a WHATWG- and Bun-compatible JS
+  layer on top. Bun/Deno already ship WebSocket/fetch/Bun.serve, so no Bun/Deno/N-API backend is needed for it; its reach is the other
+  direction: Bun-style handlers on QuickJS for embedded/audited deployments. Pitch: tiny, auditable libwebsockets C core.
+- [ ] lws: conformance suite run against qjs-lws and Bun/Deno (and WPT where applicable): publish pass rate = evidence of compat.
+- [ ] lws security evidence: fuzz harness (OSS-Fuzz), ASan/UBSan CI, reproducible builds, SBOM, short threat model.
+- [ ] Demo: browser (webcam/mic) -> WebSocket -> server qjs-opencv / qjs-sound -> back; same JS on both sides.
+- Order (revised): audit -> `QJS_ENGINE`/N-API for qjs-opencv and qjs-sound (the real gap-fillers on every runtime) -> opencv.js
+  tutorials run unchanged + benchmark vs opencv.wasm -> qjs-sound (block API) -> embedded engines (SpiderMonkey/V8/JSC) last.
 - Engine API drift: pin the compat layer per engine version (ESR major, V8 milestone).
+
+## 8. Product idea: "js-engines" as an explorer + SaaS (decided by the user 2026-11-18, design only)
+A Compiler-Explorer-like tool for JS runtimes, a bit like jsfiddle but server-oriented (could supplement jsfiddle-style sites as their
+server-side processing part, plus a tiny browser-side IDE). Instead of a disassembly view: profiling, call trace, performance metrics.
+Runtimes selectable per pane: QuickJS and N-API based ones (Bun, Deno), SpiderMonkey, "more would be cool" (candidates: Moddable XS,
+JerryScript, Duktape, Hermes, Boa, LibJS). Demos: isomorphic web apps on a multimedia stack (WebAudio + OpenCV) whose processing can be
+moved between browser and server (qjs-sound / qjs-opencv server side, WebAudio / opencv.js browser side).
+- [ ] 8.1 Runner CLI first (no UI): `run --engine=<id> script.js --profile --json` -> stdout, timing, profile, trace in ONE format
+      (Chrome .cpuprofile or speedscope JSON). Per-engine profiling: V8/Deno CPU profiler + DevTools protocol, JSC/Bun Web Inspector,
+      SpiderMonkey profiling hooks, QuickJS none -> measure at the compat-shim boundary (JS time vs native time, call counts), which
+      is also the DSP benchmark of section 6/7.
+- [ ] 8.2 Engine registry: id, version, how to run; start with QuickJS, SpiderMonkey, Bun, Deno (binaries exist); prebuilt engine images.
+- [ ] 8.3 Sandbox (the main risk): throwaway per-run sandbox (nsjail like Compiler Explorer, gVisor or Firecracker), limits on time,
+      memory, processes, network, files; rate limiting/auth for abuse; native OpenCV/lws widen the attack surface.
+- [ ] 8.4 Web UI: lean editor (CodeMirror), engine picker, side-by-side panes, flame graph + metrics table, permalinks (short links),
+      embed mode; server runs on qjs-lws itself (dogfooding).
+- [ ] 8.5 Isomorphic demos + placement metric (where is it faster, incl. WebSocket transfer cost). qjs-sound's `labsound` binding is
+      already Web Audio shaped (AudioContext, OfflineAudioContext, main nodes, AudioParam; same script runs in the browser; checked
+      against the Web Audio test suite). opencv.js compat of qjs-opencv exists.
+      - Offline render diff: same graph rendered by browser Web Audio and by server LabSound `OfflineAudioContext` (no audio device,
+        deterministic, works in a sandbox); compare waveforms/numbers = visible conformance check.
+      - Gap: no AudioWorklet/ScriptProcessorNode seen in quickjs-labsound.cpp. A worklet facade (`process(inputs, outputs, params)`
+        per 128-frame block over Float32Arrays) is the block-API pattern where JIT engines win and what isomorphic custom DSP needs.
+      - Web MIDI: needs a JS facade over qjs-sound's `portmidi` module (`navigator.requestMIDIAccess({sysex})`, `MIDIAccess` with
+        `inputs`/`outputs` maps, `MIDIInput.onmidimessage` with Uint8Array `data` + `timeStamp`, `MIDIOutput.send(data, timestamp)`,
+        `statechange`). PortMIDI is poll based (`Pm_Poll`/`Pm_Read`): needs a timer/event-loop pump (same host event loop as qjs-lws);
+        convert PortMIDI ms timestamps to `performance.now()` terms. No hardware in a sandbox: use PortMIDI virtual ports and forward
+        browser MIDI events over a WebSocket (isomorphic MIDI demo).
+- [x] 8.6 Decision (user + Claude, 2026-11-18): ONE repo, no second project. js-engines is both the build repo and the explorer.
+      Submodules stay opt-in (build-*.sh init only the engine they need), so UI/runner work never fetches WebKit. Layout to grow into,
+      nothing moved yet: root `build-*.sh` + engine submodules; `poc/`, `qjs-api-wrap/` (maybe `compat/` later); `runner/` (8.1);
+      `web/` (UI + service, later). Revisit a split only for a real reason (heavy web dependency tree, or adopters of the shared
+      cmake layer who want it without the explorer).
