@@ -1,7 +1,8 @@
 # Experiment: sm-qjs-wrap.cpp against the SpiderMonkey (Firefox ESR 153) built by ../build-spidermonkey.sh
 #   make -f spidermonkey.mk check   syntax-only compile
 #   make -f spidermonkey.mk         build libqjs-sm.so (static libjs linked in)
-ROOT   := $(abspath ..)
+HERE   := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ROOT   := $(abspath $(HERE)..)
 SMOBJ  := $(ROOT)/build/spidermonkey-esr153-obj
 OUT    := $(ROOT)/build/qjs-api-wrap
 CXX    := clang++
@@ -10,8 +11,8 @@ LDFLAGS  := -shared $(SMOBJ)/js/src/build/libjs_static.a $(SMOBJ)/x86_64-unknown
 
 all: $(OUT)/libqjs-sm.so
 check:
-	$(CXX) $(CXXFLAGS) -fsyntax-only sm-qjs-wrap.cpp
-$(OUT)/libqjs-sm.so: sm-qjs-wrap.cpp
+	$(CXX) $(CXXFLAGS) -fsyntax-only $(HERE)sm-qjs-wrap.cpp
+$(OUT)/libqjs-sm.so: $(HERE)sm-qjs-wrap.cpp
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
 clean:

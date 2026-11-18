@@ -92,3 +92,9 @@
   QuickJS-side JSContext/JSRuntime/JSAtom, JS_NewContext, SourceText Evaluate).
   jsc and spidermonkey now link a .so; v8 builds an object only because the
   GCC monolith is not PIC.  nothing is tested at runtime yet.
+
+2026-11-18  poc
+  poc/: unmodified QuickJS point.c + test_point.js pass on SpiderMonkey ESR 153 through a
+  quickjs.h-compatible shim (qjs-sm.cpp, ~45 functions).  build-v8.sh: added
+  v8_monolithic_for_shared_library=true (PIC-linkable monolith; rebuild pending).
+  TODO.md section 6 records the project plan.

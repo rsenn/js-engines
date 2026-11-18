@@ -1,7 +1,8 @@
 # Experiment: jsc-qjs-wrap.cpp against the JavaScriptCore built by ../build-jsc.sh
 #   make -f jsc.mk check   syntax-only compile
 #   make -f jsc.mk         build libqjs-jsc.so, linked against libJavaScriptCore
-ROOT   := $(abspath ..)
+HERE   := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ROOT   := $(abspath $(HERE)..)
 JSC    := $(ROOT)/build/jsc
 OUT    := $(ROOT)/build/qjs-api-wrap
 CXX    := clang++
@@ -10,8 +11,8 @@ LDFLAGS  := -shared -L$(JSC)/lib -lJavaScriptCore -Wl,-rpath,$(JSC)/lib
 
 all: $(OUT)/libqjs-jsc.so
 check:
-	$(CXX) $(CXXFLAGS) -fsyntax-only jsc-qjs-wrap.cpp
-$(OUT)/libqjs-jsc.so: jsc-qjs-wrap.cpp
+	$(CXX) $(CXXFLAGS) -fsyntax-only $(HERE)jsc-qjs-wrap.cpp
+$(OUT)/libqjs-jsc.so: $(HERE)jsc-qjs-wrap.cpp
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
 clean:

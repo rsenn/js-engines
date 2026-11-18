@@ -71,6 +71,10 @@ GN="${V8_DIR}/buildtools/linux64/gn/gn"
 [[ -x "${GN}" ]] || GN="${V8_DIR}/buildtools/linux64/gn"
 [[ -x "${GN}" ]] || GN="$(command -v gn)"
 
+# v8_monolithic_for_shared_library defines V8_TLS_USED_IN_LIBRARY: TLS goes
+# through a call instead of local-exec, so libv8_monolith.a can be linked into
+# a .so (the compat library).  Embedders must pass the same define.
+#
 # Chromium's patched-clang flags (-fno-lifetime-dse, ...) are rejected by
 # stock clang, so V8 is built with GCC (a supported V8 configuration).
 mkdir -p "${OUT}"
@@ -92,6 +96,7 @@ v8_enable_ecma402_icu4x = false
 v8_enable_partition_alloc = false
 cppgc_enable_object_section_gcinfo = false
 v8_monolithic = true
+v8_monolithic_for_shared_library = true
 v8_use_external_startup_data = false
 EOF
 
