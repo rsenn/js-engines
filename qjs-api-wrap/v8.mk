@@ -14,14 +14,12 @@ CXXFLAGS := -std=gnu++20 -O1 -g -fPIC -fno-rtti -fno-exceptions -Wno-narrowing \
             -I$(V8)/include $(V8DEFS)
 LDFLAGS  := -shared -Wl,--whole-archive $(V8OUT)/obj/libv8_monolith.a -Wl,--no-whole-archive -lpthread -ldl
 
-# libv8_monolith.a is not PIC (GCC, initial-exec TLS), so it cannot go into a
-# shared object; the wrapper is built as an object until V8 is rebuilt with PIC
-all: $(OUT)/qjs-v8.o
+all: $(OUT)/libqjs-v8.so
 check:
 	$(CXX) $(CXXFLAGS) -fsyntax-only $(HERE)v8-qjs-wrap.cpp
-$(OUT)/qjs-v8.o: $(HERE)v8-qjs-wrap.cpp
+$(OUT)/libqjs-v8.so: $(HERE)v8-qjs-wrap.cpp
 	@mkdir -p $(OUT)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
 clean:
-	rm -f $(OUT)/qjs-v8.o
+	rm -f $(OUT)/libqjs-v8.so
 .PHONY: all check clean

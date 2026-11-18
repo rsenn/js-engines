@@ -98,3 +98,10 @@
   quickjs.h-compatible shim (qjs-sm.cpp, ~45 functions).  build-v8.sh: added
   v8_monolithic_for_shared_library=true (PIC-linkable monolith; rebuild pending).
   TODO.md section 6 records the project plan.
+
+2026-11-18  v8 pic
+  build-v8.sh with v8_monolithic_for_shared_library rebuilt (1540 steps, d8 ok); qjs-api-wrap/v8.mk links libqjs-v8.so again.
+
+2026-11-18  napi
+  qjs-api-wrap/napi-qjs-wrap.cpp, napi.mk, quickjs_to_napi_wrapper_tutorial.md: the QuickJS C API on Node-API, unmodified point.c
+  and test_point.js pass on Bun and Deno (Bun/Deno ignore constructor return values; Deno returns undefined for new.target).
