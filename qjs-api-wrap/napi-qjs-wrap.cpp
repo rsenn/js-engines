@@ -44,7 +44,7 @@ struct Body {
 struct Box { int32_t pad; int32_t rc; Body b; };     /* b at offset 8 */
 
 struct Wrap { JSClassID id; void *opaque; };         /* napi_wrap payload */
-struct ClassInfo { std::string name; JSClassFinalizer *fin; JSValue proto; };   /* proto: owned reference, like QuickJS class_proto[] */
+struct ClassInfo { std::string name; JSClassFinalizer *fin; JSValue proto; JSClassCall *call = nullptr; };   /* proto: owned reference, like QuickJS class_proto[] */
 struct FnRec { void *fp; int cproto; int length; int magic; std::vector<JSValue> data; bool wrapped = false; };   /* cproto 100: JS_NewCFunctionData; wrapped: called through the JS constructor wrapper, new_target is argv[0] */
 
 struct JSRuntime { void *opaque; };
@@ -251,7 +251,7 @@ extern "C" JSClassID JS_NewClassID(JSClassID *pid) {
 
 extern "C" int JS_NewClass(JSRuntime *, JSClassID id, const JSClassDef *def) {
     if (g_classes.size() <= id) g_classes.resize(id + 1);
-    g_classes[id] = ClassInfo{def->class_name, def->finalizer, JS_UNDEFINED};
+    g_classes[id] = ClassInfo{def->class_name, def->finalizer, JS_UNDEFINED, def->call};
     return 0;
 }
 
@@ -276,9 +276,72 @@ static void wrap_finalize(napi_env, void *data, void *) {
     delete w;
 }
 
+
+/* a class with a `call` hook has callable instances (qjs-modules Predicate): the object is a JS function that hands
+   (itself, this, new.target, args) to this native, which calls the class hook */
+static napi_value class_call(napi_env env, napi_callback_info info) {
+    g_env = env;
+    size_t argc = 4;
+    napi_value a[4], thisv;
+    void *data;
+    napi_get_cb_info(env, info, &argc, a, &thisv, &data);
+    JSClassCall *call = g_classes[(size_t)data].call;
+    uint32_t n = 0;
+    napi_get_array_length(env, a[3], &n);
+    if (n > 32) n = 32;
+    size_t mark = g_scoped.size();
+    JSValue argv[32];
+    for (uint32_t i = 0; i < n; i++) {
+        napi_value e;
+        napi_get_element(env, a[3], i, &e);
+        argv[i] = from_napi(env, e);
+    }
+    napi_valuetype t;
+    napi_typeof(env, a[2], &t);
+    bool constructing = t != napi_undefined;
+    JSValue self = from_napi(env, a[0]), jthis = from_napi(env, constructing ? a[2] : a[1]);
+    JSValue r = call(&g_ctx, self, jthis, (int)n, argv, constructing ? JS_CALL_FLAG_CONSTRUCTOR : 0);
+    napi_value out;
+    bool pending;
+    napi_is_exception_pending(env, &pending);
+    if (JS_IsException(r) || pending) out = nullptr;
+    else out = to_napi(env, r);
+    JS_FreeValue(&g_ctx, r);
+    for (uint32_t i = 0; i < n; i++) JS_FreeValue(&g_ctx, argv[i]);
+    JS_FreeValue(&g_ctx, self);
+    JS_FreeValue(&g_ctx, jthis);
+    scope_end(env, mark);
+    return out;
+}
+
+static napi_value make_callable(napi_env env, JSClassID id) {
+    static napi_ref factory;
+    napi_value g, Fn, args[2], f, h, r;
+    if (!factory) {
+        napi_get_global(env, &g);
+        napi_get_named_property(env, g, "Function", &Fn);
+        napi_create_string_utf8(env, "h", NAPI_AUTO_LENGTH, &args[0]);
+        napi_create_string_utf8(env, "const f = function(...a) { return h(f, this, new.target, a); }; return f;", NAPI_AUTO_LENGTH, &args[1]);
+        napi_new_instance(env, Fn, 2, args, &f);
+        napi_create_reference(env, f, 1, &factory);
+    }
+    napi_get_reference_value(env, factory, &f);
+    napi_create_function(env, "call", NAPI_AUTO_LENGTH, class_call, (void *)(size_t)id, &h);
+    napi_get_undefined(env, &g);
+    napi_call_function(env, g, f, 1, &h, &r);
+    return r;
+}
+
 extern "C" JSValue JS_NewObjectProtoClass(JSContext *, JSValueConst proto, JSClassID id) {
     napi_env env = g_env;
     napi_value recv, res, arg = to_napi(env, proto);
+    if (id < g_classes.size() && g_classes[id].call) {
+        res = make_callable(env, id);
+        napi_value sp = js_global_fn(env, "Object", "setPrototypeOf", &recv), sa[2] = { res, arg }, ignored;
+        napi_call_function(env, recv, sp, 2, sa, &ignored);
+        napi_wrap(env, res, new Wrap{id, nullptr}, wrap_finalize, nullptr, nullptr);
+        return from_napi(env, res);
+    }
     /* Bun and Deno ignore the object a constructor returns and keep the `this` they made
        (its prototype is new_target.prototype), so a class object built with that same
        prototype inside a constructor call has to BE that `this` */
@@ -746,6 +809,7 @@ extern "C" int JS_ToInt64(JSContext *, int64_t *pres, JSValueConst v) {
 extern "C" int JS_ToInt64Ext(JSContext *c, int64_t *pres, JSValueConst v) { return JS_ToInt64(c, pres, v); }
 
 static JSValue call_result(napi_status st, napi_value r) {
+    if (st != napi_ok && getenv("QJS_ADAPTER_DEBUG")) { fprintf(stderr, "[adapter] napi status %d in call\n", (int)st); if (getenv("QJS_ADAPTER_ABORT")) abort(); }
     return st == napi_ok ? from_napi(g_env, r) : fail(g_env, "call failed");
 }
 extern "C" JSValue JS_Call(JSContext *, JSValueConst fn, JSValueConst thisv, int argc, JSValueConst *argv) {
@@ -797,9 +861,27 @@ extern "C" JSValue JS_NewObjectClass(JSContext *c, int id) {
     JS_FreeValue(c, p);
     return o;
 }
+/* a builtin object has no Wrap: give each builtin kind (by Object.prototype.toString tag) its own stable id, above every
+   id JS_NewClassID hands out, so callers that probe `new ArrayBuffer(0)` and compare ids tell kinds apart. Non-objects: 0. */
 extern "C" JSClassID JS_GetClassID(JSValue v) {
+    if (JS_VALUE_GET_TAG(v) != JS_TAG_OBJECT) return 0;
     if (Wrap *w = unwrap(v)) return w->id;
-    return 0;
+    static std::unordered_map<std::string, JSClassID> kinds;
+    napi_env env = g_env;
+    napi_value recv, res, a = to_napi(env, v), f = js_global_fn(env, "Object", "prototype", &recv);
+    napi_value ts, g, op;
+    napi_get_global(env, &g);
+    napi_get_named_property(env, g, "Object", &op);
+    napi_get_named_property(env, op, "prototype", &op);
+    napi_get_named_property(env, op, "toString", &ts);
+    (void)f;
+    if (napi_call_function(env, a, ts, 0, nullptr, &res) != napi_ok) return 0;
+    char buf[64];
+    size_t n = 0;
+    napi_get_value_string_utf8(env, res, buf, sizeof buf, &n);
+    auto it = kinds.find(buf);
+    if (it != kinds.end()) return it->second;
+    return kinds[buf] = 0x10000 + (JSClassID)kinds.size();
 }
 
 /* ------------------------------------------------- memory, errors, contexts */
@@ -962,7 +1044,10 @@ static PromiseRec *promise_rec(JSValueConst v) {
 }
 extern "C" JSPromiseStateEnum JS_PromiseState(JSContext *, JSValueConst v) {
     PromiseRec *r = promise_rec(v);
-    return r ? (JSPromiseStateEnum)r->state : JS_PROMISE_PENDING;
+    if (r) return (JSPromiseStateEnum)r->state;
+    bool is = false;                      /* a promise made by JS itself: state unknown, QuickJS gives -1 for non-promises */
+    if (JS_VALUE_GET_TAG(v) == JS_TAG_OBJECT) napi_is_promise(g_env, to_napi(g_env, v), &is);
+    return is ? JS_PROMISE_PENDING : (JSPromiseStateEnum)-1;
 }
 extern "C" JSValue JS_PromiseResult(JSContext *, JSValueConst v) {
     PromiseRec *r = promise_rec(v);

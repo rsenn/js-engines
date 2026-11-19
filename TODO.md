@@ -176,6 +176,10 @@ moved between browser and server (qjs-sound / qjs-opencv server side, WebAudio /
       Watch SIMD/threads and DL inference (wasi-nn). Native adapter path stays for trusted, curated routers.
 - [ ] 8.4 Web UI: lean editor (CodeMirror), engine picker, side-by-side panes, flame graph + metrics table, permalinks (short links),
       embed mode; server runs on qjs-lws itself (dogfooding).
+      LAYOUT (user, 2026-11-18): three panes from the left: project/examples tree | edit pane with code | output window
+      (analysis tabs profile/call trace/metrics/diff on the output side; runtime picker + Run/Share in a top bar).
+      Landscape research (godbolt class, fiddles, engineering tools, with feature sets and what to copy): `docs/landscape.md`.
+      Reuse instead of writing: speedscope/Firefox Profiler formats for the profile pane; godbolt-style API + short links.
 - [ ] 8.5 Isomorphic demos + placement metric (where is it faster, incl. WebSocket transfer cost). qjs-sound's `labsound` binding is
       already Web Audio shaped (AudioContext, OfflineAudioContext, main nodes, AudioParam; same script runs in the browser; checked
       against the Web Audio test suite). opencv.js compat of qjs-opencv exists.
@@ -237,7 +241,7 @@ State: adapter + generated ESM shims work; 31 of 34 prebuilt modules import on b
 Order agreed with the user (in progress: step 4, then 5):
 1. [x] record these tasks here
 2. [x] skip imgui (broken, unmaintained, the user uses glfw + nanovg) and ffi (Bun/Deno have their own FFI) via `SKIP`;
-       labsound stays skipped (broken installed binary, not our bug)
+       labsound was skipped while its installed binary was broken; fixed 2026-11-19, now imports on bun, node and deno
 3. [x] `make -C matrix help` (runtimes found, modules ok/skipped with reasons), selection by `RUNTIMES=` and `MODULES=`,
        `matrix/README.md`
 4. [~] glfw + nanovg conformance: DONE `make -C matrix test` (qjs-nanovg/test/render.js --dump on bun, node, deno is byte-identical
@@ -368,3 +372,286 @@ into core + backend; (4) 10.2 stage B, nanovg + measure, then decide whether web
 (nanovg, stk) via prefix + initial-cache files, cloning afterwards; (6) 10.3 follows; (7) 10.4 with napi, wasm and js-shim
 cells only, RPC when the 8.8 demo needs it. Traps: RPC with sync emulation; a generic all-module wasm adapter before the
 single-module PoC; running SaaS, embedded engines and browser delivery in parallel; cloning before local checkouts work.
+
+## 11. HTTP API, `js-engines` CLI, hosted deployment service (user idea 2026-11-18, nothing started)
+
+- Public HTTP API (godbolt-style, see docs/landscape.md): run/compile a snippet on a chosen runtime, list runtimes/modules/
+  capability cells (10.4 table), fetch results (output, profile, call trace, metrics), short links. Same API drives the web UI
+  (8.4) and the CLI, so UI, CLI and scripts are three clients of one contract. Abuse policy 8.3 applies to the run endpoints.
+- `js-engines` CLI (qjs-* style, JS): sweeps through runtimes and APIs like `qjs-ffi-describe.sh` does
+  (`~/Sources/quickjs/qjs-ffi/tools/describe.sh -d qjsm,node --flat <mod>`: describe a module's API on several runtimes and
+  diff). Planned verbs: `describe <module>` (exports per runtime, diff), `run --engine=<id> script.js` (8.1),
+  `check` / `test` (the matrix conformance, section 9), `install`/`deploy` (below), `status` (what this machine can run).
+  Output formats: table, JSON, `--dts` where describe.js supports it. Reuse describe.js/describe-browser.js, do not rewrite.
+- Hosted service with an install script and a database, which deploys a built matrix: the server knows, per OS/CPU, the
+  prebuilt artifacts (adapter `qjs-napi.node`, module binaries, wasm builds, JS shims) with checksums/signatures, licence
+  metadata and the ABI stamp (10.6: module SHA, adapter version, `sizeof(JSValue)`, quickjs ref); `curl .../install.sh | sh`
+  (or `js-engines install --modules stk,opencv --runtimes bun,deno`) detects runtimes, downloads the matching cells, writes the
+  shims/importmap/node_modules layout that `matrix/` generates today, and reports the capability table. Database: artifacts
+  (id, target triple, sha256, size, licence, stamp), recipes (how a cell is built), test results per cell (SHA + date).
+- Open questions: who builds the artifacts (CI per target, see remote-targets/release-management skills); signing and
+  supply-chain trust (the installer runs native code; verify checksums and signatures, no unauthenticated pipe-to-shell
+  without a printed hash); `install.sh` must be POSIX sh, readable, and offer `--dry-run`; hosting (qjs-lws dogfooding, 8.4);
+  per-user private matrices (lock file, like a package-lock); relation to the cmake sidecars and prebuilt `.so` layout of
+  qjs-* (`QUICKJS_MODULE_PATH`).
+- Order: after section 9 step 5 and the 10.7 ordering steps 1-5; the CLI `describe`/`check`/`status` verbs need only what exists
+  today and could come first.
+
+## 12. Direction from the user, 2026-11-18 (after the spreadsheet): tests per matrix cell, module selection, SpiderMonkey as REPL PoC
+
+Principles
+- Bun, Deno, Node keep their own REPLs, inspectors and debuggers; users will not trade them for one behind a compatibility
+  layer. The adapter there is for running qjs-* native modules, not for replacing tooling.
+- SpiderMonkey's CLI REPL is very limited, so SpiderMonkey + adapter is a **PoC**: run qjs-modules and the `repl` module from
+  there (a better REPL/shell for SpiderMonkey as the showcase). Needs the core API milestone ported to the SM shim (section 7).
+
+Next two priorities (in this order)
+1. [ ] Sweep the "imports, untested" cells with the existing unit tests of the qjs-* projects (use the local checkouts
+       `~/Sources/quickjs/qjs-*` for now, vendored clones later, 10.1) and record gaps in the spreadsheet where no unit tests
+       exist. Aim: a test from somewhere for EVERY cell of the matrix. Candidate suites to adopt: opencv.js tests and OpenCV's
+       examples, Bun.serve examples and tests (for qjs-lws, Bun-style API), qjs-modules tests, qjs-sound tests, WPT subsets
+       (qjs-lws has tests/wpt). Spreadsheet gets a tests column/sheet (test source, count, pass/fail per runtime).
+2. [ ] Integrate the test matrix into the build files (`make -C matrix test` runs every registered suite per runtime; results
+       feed `tools/matrix-sheet.mjs` so the sheet is generated from measured data, not hand-edited scores).
+
+Module selection (restrict what the matrix exposes)
+- Not every qjs-modules module belongs: some are non-standard/"private" and may collide with names on other runtimes.
+  quickjs-native-bindings has rules: which APIs are private, which mirror Bun/Node or Browser/WHATWG. qjs-modules also has
+  meta-APIs (lib/dom.js, utilities/) that use the others. Decide per module: expose / expose under a prefix / do not expose,
+  record it in a manifest the matrix reads (SKIP today is only imgui ffi).
+- DB APIs are explicitly kept, but overlap exists (qjs-modules already provides `bun:sqlite` on qjsm): on Bun that name is
+  Bun's own, so the matrix must not shadow it; decide the mapping per runtime (use native when present).
+- Collisions to check: bare names (`fs`, `path`, `os`, `std`, `sockets`, `child_process`, `process`, `inspect`, ...) against
+  Node builtins (Bun/Node resolve some before NODE_PATH, see the `os` workaround), Deno's `node:` prefixes, browser globals.
+
+### 12.1 Idea (user, 2026-11-18): "WebContainers for QuickJS", a simulated server in a client-side sandbox
+
+- StackBlitz runs Node in the tab (WASM + virtual FS + network shim, no server execution). Our QuickJS runtime is much leaner and
+  better suited to WASM than Node, so the same model works for us: the user's fiddle (including its "server" part) runs as QuickJS
+  compiled to wasm in the browser, with a virtual FS and a simulated network (a service-worker/MessageChannel shim that routes
+  `fetch`/WebSocket between the "client" and the "server" inside the sandbox).
+- Consequence: **we never execute user fiddles on our side**. The hosted part shrinks to static files (wasm, JS shims), the
+  registry/API (11), shared links and the DB of artifacts; no per-user containers, no abuse surface for user code (revisit 8.3:
+  predefined server-side features remain only for what cannot run in a browser, e.g. a big DL model).
+- Module cells for this (all in the "Browser: wasm" column of the spreadsheet): opencv = existing OpenCV WASM builds (opencv.js)
+  as the engine behind the qjs-opencv API (check how API-compatible; else compile qjs-opencv itself); sndobj, stk, aubio, rubberband,
+  soundtouch, samplerate, sndfile = compiled to wasm with emscripten; portaudio/portmidi = shims on WebAudio/WebMIDI; labsound =
+  native WebAudio; nanovg/glfw = web/ binding or the emscripten adapter (10.2); lws = the simulated network shim (server role inside
+  the sandbox, client role through native fetch/WebSocket).
+- Same deliverable also works headless (Node/Bun/Deno run the wasm) = a fifth conformance cell for the test matrix (section 12).
+- Research to add: COOP/COEP and SharedArrayBuffer needs (threads, Atomics sync calls), wasm size budgets and lazy loading per
+  module, persistence of the virtual FS (IndexedDB/OPFS), how the simulated network maps lws/Bun.serve semantics (ports, TLS),
+  precedent: WebContainers (closed source, licensing), Wasmer/WASIX, `quickjs-emscripten`, QuickJS-NG wasm builds, jco/componentize-js.
+
+### 12.2 labsound in the browser (user, 2026-11-18)
+- labsound is NOT compiled to wasm: it is already WebAudio-shaped (AudioContext, OfflineAudioContext, nodes, AudioParam), so in the
+  browser the same script runs on the browser's native WebAudio ("Browser: JS shim / Web API" cell, green; "Browser: wasm" cell
+  has no colour, reason "not wasm"). Same principle for portaudio/portmidi (WebAudio/WebMIDI facades). Only fix needed there:
+  differences between LabSound and the browser's WebAudio API surface, found by running one script on both (qjs-sound owns that).
+- The installed labsound.so was broken (undefined `lab::IIRFilterNode`); FIXED 2026-11-19: the user rebuilt it, it imports on qjsm, bun, node, deno (19 exports); next: its tests
+
+### 12.3 opencv.js / opencv.wasm and the production models (measured 2026-11-18)
+Question (user): can opencv.js/wasm run the server models (MobileSAM, MI-GAN)? Test: npm `@techstark/opencv-js` 5.0.0-release.1
+(stock build, single thread: `USE_PTHREADS=0`) under Node against the real models in `~/.local/share/opencv-imgproc/models/`.
+- `readNetFromONNX` is in the opencv.js whitelist (local tree `~/Sources/opencv`, 5.0.0-671: `dnn_Net` = setInput, forward,
+  setPreferableBackend, getUnconnectedOutLayersNames; free functions readNetFromTensorflow/ONNX/TFLite, readNet, blobFromImage).
+- **All four models load**: u2netp 109 ms, MobileSAM encoder 351 ms, MobileSAM decoder (sam_mask_decoder_multi) 185 ms, MI-GAN
+  pipeline v2 239 ms. So the dnn engine itself is not the blocker.
+- u2netp forward 320x320: **wasm 9056 ms vs native qjs-opencv 218 ms (about 40x)**; same inside/outside saliency (0.999998 /
+  0.000005), total 15473.5 vs 15771.9 (versions differ: 5.0.0 release vs the local 5.1-dev; not investigated). Threads/SIMD builds
+  not measured.
+- MobileSAM encoder (native, 8 cores, 1024x1024 float HWC): load 195 ms, forward 757 ms. In opencv.js it does NOT run as the
+  production code uses it: the encoder wants a raw float tensor `[H,W,3]` and the decoder named multi-inputs with int64 labels;
+  opencv.js has no `Mat.reshape` (`m.reshape is not a function`), no n-d Mat constructor (`Missing field "width"`), no `cv.CV_64S`,
+  no `Net.getLayerNames/getLayer/dump`, no `setPreferableTarget`, no `imwrite`. An NCHW blobFromImage input throws a native
+  exception (NaryEltwise shape mismatch).
+- Conclusion: models load, pipeline code (`qjs-opencv/tools/opencv-imgproc.js`) cannot run unchanged on stock opencv.js. A custom
+  emscripten build of our own qjs-opencv C++ (or a whitelist extended with reshape, n-d ctor, CV_64S, setInput by name) would
+  close the gap; speed needs threads+SIMD (COOP/COEP) and is still far behind native, so the server keeps running these models
+  natively (as the user said); wasm is for the in-browser cell and small models (u2netp, YuNet).
+
+### 12.4 Target platforms (user, 2026-11-18): aarch64 Termux and Raspberry Pi 4
+The wanted stacks and deployments are **aarch64 Termux (Android, bionic)** and **Raspberry Pi 4 (aarch64 Linux, glibc)**.
+- Consequences to check (unverified): the adapter's JSValue box trick relies on the 16-byte struct (64-bit pointers): same on
+  aarch64, so the same adapter source applies, built per target; a prebuilt `qjs-napi.node` per triple (aarch64-linux-gnu,
+  aarch64-linux-android); Bun/Deno availability: Pi 4 (64-bit OS) has both for linux-arm64, Termux has Node (pkg) but Bun and
+  Deno are not officially supported on Android, so the Termux cells may be Node + QuickJS native only (or glibc-runner);
+  prebuilt module `.so` per triple (qjs-sound libs: portaudio/ALSA on Pi, OpenSL/AAudio on Termux, no X11 for glfw: nanovg needs
+  EGL/GLES there); performance targets: DSP and CV on a Pi 4 is where QuickJS's small footprint matters most.
+- The matrix and the spreadsheet get a Targets sheet (host x86_64 now; Pi 4, Termux next); remote-targets skill has sites for
+  Pi/Android (build and test there before promising a cell). Add `aarch64` conformance runs to section 12 when the first
+  prebuilt artifacts exist.
+
+### 12.5 Bundles per target (user, 2026-11-18)
+Wanted on EACH target platform (Pi 4 aarch64-linux-gnu, Termux aarch64-linux-android, and x86_64 host): a **qjsm bundle, a Bun bundle
+and a SpiderMonkey bundle**, each with the adapter and the module set that works there (the hosted installer, section 11, delivers
+them). Open items: Bun on Termux/Android is not officially supported (check glibc-runner/proot or a bionic build; otherwise the Bun
+cell on Termux stays red with the reason); SpiderMonkey needs its own aarch64 build (`build-spidermonkey.sh`, long: cross or
+native on the Pi, remote-targets skill) and the core API shim milestone first (section 7); qjsm is the easy one (qjs-* cmake
+already cross-builds). Bundle = runtime binary + adapter `qjs-napi.node`/SM shim + module `.so`s + generated shims/importmap +
+version stamp (10.6) + licence notices; checksummed, one archive per triple.
+
+### 12.6 Resolution policy (user, 2026-11-18): who wins a bare module name on Bun/Deno/Node, SpiderMonkey, browser wasm (NOT implemented yet)
+Order for `import 'NAME'` on every non-QuickJS runtime:
+1. **The runtime's own module wins.** Our `sqlite` and `ffi` are never used for the bare names (`ffi`, `bun:ffi`, `bun:sqlite` stay Bun's
+   internals; Deno/Node keep theirs). They are reachable only explicitly: `qjs:ffi` / `qjsm:ffi`, `qjs:sqlite` / `qjsm:sqlite`
+   (Node: resolve hook; Deno: import-map entries; Bun: `Bun.plugin` `build.module()` virtual modules, which work for non-builtin names).
+2. **A JS port in `qjs-modules/lib/` is preferred over the native module through the adapter**: on a JIT engine JS is faster than
+   an adapter call into a native `.so` (the native `list`/`queue` only pays off on QuickJS). The adapter is used only where no JS
+   port exists (opencv, stk, nanovg, glfw, labsound, sndfile ...). Same for SpiderMonkey and browser wasm cells.
+3. Otherwise the adapter native module under the bare name.
+- Found so far in `qjs-modules/lib/`: `predicate.js` (a JS Predicate class, 55 lines), `pointer.js`, `tree_walker.js`, `simple-queue.js`,
+  `lexer/*.js` + `lexers.js`, `bun/sqlite.js` (bun:sqlite over the native sqlite). **Verify per module that the JS port has the same
+  API as the native one** (predicate.js looks like a smaller class, not a full port) before letting it shadow the native module, and
+  run the SAME unit test (tests/unittests/test-*.js) against the JS port. Consequence for the sweep: failing adapter tests of
+  list/queue/predicate/pointer/tree_walker matter less once the JS port is the resolved cell; the spreadsheet gets a "resolves to"
+  note per module/runtime (builtin | JS port | adapter | explicit only).
+- Implementation sketch: manifest `matrix/resolve.tsv` (module, policy builtin|js-port|adapter|explicit-only, js-port path); the
+  Makefile generates node hook map, Deno import map and Bun virtual-module registrations from it.
+
+### 12.7 Local sub-agent harness (user, 2026-11-19; usage learned from the qjs-lws session, not yet used here)
+- Idea: use `ollama-repl` / `ollama-repl-ctl` with the local **freellmapi** gateway (`~/Sources/freellmapi`, `localhost:3001`, pro
+  subscription) as sub-agents, driven like Claude Code sessions, for bulk mechanical jobs of this project (per-function comments,
+  test-sweep triage, spreadsheet fill-in, module API diffs).
+- The user asked whether that is OK with Anthropic's policy. The lost session only gave a general "your own tools are fine" answer, no
+  citation. Open: the user checks the current terms himself if it matters.
+- **Install status (2026-11-19): DONE.** qjs-lws installed the new build to `/usr/local/bin/`: `ollama-repl`, `ollama-repl-ctl` and
+  `lib/*.js` (26 files). Version = qjs-lws commit fb78c9f + uncommitted changes of 2026-11-19 (freellm provider, gateway queries, TUI),
+  no version number. Its smoke test (`--provider freellm --model auto:fast --failsafe`, piped) answered via the gateway.
+- **Start** (needs a TTY or a pipe; give it a tmux pane or pipe stdin):
+  UPDATE 2026-11-19 (qjs-lws, later build): `--provider freellm` now reads ONLY `FREELLMAPI_URL` (default `http://localhost:3001/v1`) and
+  `FREELLMAPI_KEY` (else `OPENAI_API_KEY`), no longer `OPENAI_API_URL`. So: `FREELLMAPI_KEY=<unified key> ollama-repl ...` set for the
+  command only (never write the key into the repo). The earlier `OPENAI_API_URL` recipe was for the first build. Approvals are now a
+  numbered question (`send y` / `send n` still work; ctl shows kind `choose`). New: `/proxy [probe|exit]`, `/remote-control`, `/rename`.
+  `ollama-repl --provider freellm --model auto:fast --root /mnt/data/Projects/js-engines --listen --name je1 --yes [--no-system] [--no-tui]`.
+  VERIFIED: `--provider freellm` gives the extended stats (`/last`, `/usage`, route line, rate limit); the user's `--provider freellmapi`
+  is rejected by the installed build ("must be ollama, gemini, openai, freellm or bridge").
+  Models: `auto:fast`, `auto:smart`, `auto:<profile>`, or an id from `/gateway models`. Other providers: ollama, gemini, openai, bridge.
+  Flags: `--yes` (run_command without asking; without it approvals block and ctl exits 3), `--max-rounds N` (40), `--temperature T`
+  (0.2), `--stream`, `--failsafe` (no tools), `--num-ctx N` (ollama only).
+- **Update 2026-11-19 (second round, 28 lib files incl. modes.js, paths.js; qjs-lws fb78c9f + uncommitted):** `--mode plan|auto|manual|edits`
+  (default edits; `--yes` = auto; `/mode NAME`, Shift-Tab in the TUI). plan = read-only tools, answers with a plan. manual = every file
+  change asks y/N with a diff and BLOCKS under ctl (exit 3): unattended runs use `auto` or `edits`. `--verbose` / `/verbose on|off`
+  shows reasoning, full tool results and all gateway headers. `/cd` takes `~`, quotes, `-`. `/gateway quota [FILTER]` (per-model
+  rpm/rpd/tpm, month budget) needs `FREELLMAPI_DASHBOARD_TOKEN` or `FREELLMAPI_EMAIL`+`FREELLMAPI_PASSWORD`. `/last` lists every
+  x-* header and the raw usage object. **The program will be renamed (TUI rework): the binary name changes, qjs-lws will tell us;
+  update every note here then.**
+- **Drive:** `ollama-repl-ctl list`; `ollama-repl-ctl -s je1 send '<prompt or /command>'` prints the output and returns when idle.
+  Exit codes: 0 done, 3 waiting for the human at the terminal (y/N, ask_user), 124 timeout (`-t SECS`, default 600, session keeps
+  working), 1 error. `watch` follows, `--json` gives raw events. No-socket alternative:
+  `printf 'prompt
+/usage
+' | ollama-repl --provider freellm > out.txt`.
+- **Brief:** paths/globs named in the prompt are attached (max 20 files, 1 MiB). Tools: list_directory, read_file, grep, insert_above,
+  edit_file, write_file, for_each, run_command, ask_user, all confined to `--root`. `/system file PROMPT.md`, `/system +text`, `/cd DIR`.
+- **Bulk:** one fresh conversation per item (small models are far more reliable). `/each <shell cmd, one item per line> :: <task with {}>`
+  or the model's own for_each. Comment-only tasks lose edit_file/write_file/run_command automatically.
+- **Results / retry:** reply = stdout of send; `/diff` shows git diff, `/undo` restores the files of the last prompt; `/clear` wipes
+  context incl. system prompt and scan, `/reset` keeps both. State lives in `<model>.json` in the cwd (delete for a cold start).
+- **Cost/route:** `/last [N]`, `/requests [N]`, `/usage`, `/gateway usage|providers|forecast|models`. Free models vary a lot: check every
+  result with `/diff` and keep items small. Only the terminal user can answer prompts; a remote line discards a half-typed line.
+- Candidate first jobs here (after install): per-function comments over `qjs-api-wrap/*.cpp`; tag test cells in the matrix sweep; module
+  API diffs for 12.6. Always review the diff; follow the tool-registry rules and record what worked.
+
+### 12.8 Learn the inner workings of ~/Sources/freellmapi/ (user, 2026-11-19; IN PROGRESS when the session died)
+- Partly answered by qjs-lws on 2026-11-19 (gateway on :3001, OpenAI-compatible `/v1`, unified key, `auto:*` model profiles, usage/route
+  endpoints; see 12.7). Still open: how the container is started, limits and quotas, the model list.
+- Task: read `~/Sources/freellmapi/` (top level: `cli/`, `client/`, `desktop/`, ...) and write down how it works (API surface, how the
+  Docker container is started and addressed, how `ollama-repl-ctl` talks to it, models, limits), as the basis for 12.7.
+- Output: a short `docs/freellmapi.md` here, not a copy of its README. Nothing was read before the session lost its context.
+- Process rule since 2026-11-19: every prompt with a requirement or decision is logged verbatim in `PROMPTS.md` (see `CLAUDE.md`).
+
+## 13. Detour (user, 2026-11-19): Raspberry Pi DHCP lease loss, THEN SpiderMonkey + adapter on the Pi
+Open tasks, in order (task 2 is the one that was left, task 1 is in progress):
+1. **DONE 2026-11-19 (watch for the next lease loss): stop the Pi (`raspi4` in the remote-targets skill, user `pi`, DHCP address 192.168.178.63) from losing its DHCP lease.**
+   User suspects `dhclient` stops and is unsupervised; prefers NetworkManager, runit as the second choice.
+   Findings 2026-11-19 (read-only investigation, nothing changed on the Pi yet): Debian 11, three network stacks run at the same time:
+   (a) ifupdown `networking.service` starts a plain `dhclient eth0` (`allow-hotplug eth0` / `iface eth0 inet dhcp`), the daemon is
+   unsupervised; (b) NetworkManager runs but eth0 is `unmanaged` (`[ifupdown] managed=false`, no connection profiles; it only owns
+   wlan0, which is down); (c) `systemd-networkd` is enabled and claims eth0 through a leftover `/etc/systemd/network/eth0.network`
+   with `Bridge=br0`, while br0's `.netdev`/`.network` are `*.disabled` (dangling), and it logs wlan0 Link DOWN/UP every 7 min.
+   Lease is 10 days (renew 5 d). The journal of the Pi is volatile (only since boot, so the earlier failure was not captured): the
+   moment dhclient died is NOT proven. dmesg shows eth0 link flaps (two ~2 days ago, one at 01:26 today = the manual ifdown/ifup).
+   The Pi also runs ADS-B services (dump1090-fa, piaware, opensky-feeder): no reboot or service stop without asking.
+   Proposed fix (needs the user's OK, it is a network config change on a headless box): give NM a `eth0` DHCP profile (nmcli,
+   autoconnect, ipv4.dhcp-timeout infinity), set `managed=true`, drop the eth0 stanza from `/etc/network/interfaces`, remove the
+   dangling `eth0.network` (or disable systemd-networkd), enable a persistent journal (`/var/log/journal`) to catch the next failure,
+   apply with a timed rollback (`systemd-run --on-active=...` restoring the old files) so a mistake cannot lock the box out.
+   Side effect to handle: the dhclient `ntp` exit hook feeds ntpd the router as NTP server, NM does not run it (ntpd falls back to its
+   own servers). runit would only supervise `dhclient -d eth0` and does nothing for link/DNS/hotplug: second choice.
+2. **IN PROGRESS (plan 2026-11-19, nothing built yet): SpiderMonkey ESR 153 + the compat shim on the Pi** (the QuickJS stack is deployed there).
+   Facts (probed 2026-11-19): Pi = aarch64, Debian 11, glibc 2.31, gcc/g++ 10.2, clang 22.1.8, python 3.9.2 (mach needs >= 3.9: OK),
+   cmake 3.18, ninja; NO rustc/cargo (apt has rustc 1.48, far too old for ESR 153), no ld.lld, no python2 (the old note about python2.7
+   was for SM 45, ESR 153 uses python3); 1.8 GB RAM + 1 GB swap, 12 GB free on `/`, `/tmp` tmpfs 900 MB, `~/ci-work` not created yet.
+   Workstation: 8 cores, 31 GB RAM, rustc/cargo 1.99 (rustup, only the x86_64 target), clang 22.1.8; the x86_64 ESR 153 objdir
+   (2 GB, `js` shell + `libmozjs-153.so`) already builds here. QuickJS modules on the Pi: `/usr/local/lib/aarch64-linux-gnu/quickjs/*.so`
+   (built 2024-04-09, 40+ modules) against `libquickjs.so.1.0` (a QuickJS fork exporting extra symbols).
+   **Decision proposed: CROSS-BUILD on the workstation, run and smoke-test on the Pi** (the native route needs rustup + cbindgen on a
+   1.8 GB box and many hours; keep it only as fallback). Steps:
+   a. Sysroot: rsync `/usr/include /usr/lib /lib` from the Pi (it already has libc6-dev, libstdc++-10-dev, gcc 10 = exact runtime match)
+      into `build/sysroot-pi/` (symlinks made relative). No docker/debootstrap needed.
+   b. `rustup target add aarch64-unknown-linux-gnu`; linker clang + system lld (`ld.lld` is in /usr/local/bin here).
+   c. `build-spidermonkey.sh` gets `TARGET=aarch64` (mozconfig: `--target=aarch64-linux-gnu`, `--with-sysroot=build/sysroot-pi`,
+      CC/CXX `clang --target=aarch64-linux-gnu --sysroot=...`, `--enable-project=js`, optimize, no debug/tests), objdir
+      `build/spidermonkey-esr153-aarch64-obj`. FIRST a 5 min feasibility probe: does clang 22 + the sysroot's libstdc++ 10 accept
+      ESR 153's C++20 (`<bit>`, `std::span`...) ? If not: try libstdc++ from a newer sysroot or `-stdlib=libc++`.
+   d. Package `dist/bin/js`, `libmozjs-153.so`, `dist/include`, `libjs_static.a` + the mozglue objects (poc/Makefile list), rsync to the
+      Pi `~/ci-work/deploy/spidermonkey-esr153/`. SMOKE ON DEVICE: `js -e 'print(1+1)'`.
+   e. PREREQUISITE for the adapter: port the core milestone to the SM shim (`poc/qjs-sm.cpp`, section 7). Measured today: the 7 Pi modules
+      I audited (predicate, list, pointer, tree_walker, deep, misc, stream) import 112 `JS_*`/`js_*` symbols; `qjs-sm.cpp` mentions only
+      30 of them (82 missing: atoms, JS_Call*, property ops, ArrayBuffer, Promise capability, module export lists, `js_malloc*`, class
+      queries ...), plus fork-specific symbols the modules import from `libquickjs.so` (`js_pointer_class_id`, `js_predicate_data`,
+      `js_debugger_build_backtrace`, `js_load_file`...). Work from the N-API shim (`qjs-api-wrap/napi-qjs-wrap.cpp`, has ~60), and run
+      `tools/qjs-symbol-audit.sh` against the Pi's `.so` files (copy them out with scp) to get the exact list.
+   f. Build the shim + host (`libqjs-sm.so`, `sm-host`) cross for aarch64 (same sysroot), deploy, load the Pi's existing modules (start with
+      predicate.so, list.so, pointer.so: no external libs) and run the qjs-modules unit tests through it; then the `repl` PoC (12 prio 1).
+   g. Record in matrix/ a `pi-aarch64` column (qjsm / spidermonkey cells) and in the skill (`sites.yaml`, `targets` linux-glibc cross notes).
+   Open questions for the user: (1) cross on the workstation as proposed, or native on the Pi? (2) start with (a)-(d) now (long
+   background build on the workstation, -j8) while the shim port (e) proceeds in parallel? (3) May I install rustup stable on the Pi
+   later only if the cross build fails?
+3. Follow-ups after 1: record the result in the skill (`sites.yaml` raspi4 facts, `LESSONS.md`).
+
+   **Applied 2026-11-19 01:30 (user approved, timed 5 min rollback armed and cancelled after verification):** NM `managed=true`,
+   profile `eth0-dhcp` (ipv4.dhcp-timeout infinite, autoconnect), eth0 stanza commented out in `/etc/network/interfaces`,
+   `eth0.network` renamed `.disabled`, `systemd-networkd` + socket disabled, unsupervised `dhclient` killed (no release), persistent
+   journal enabled (`/var/log/journal`). Same address kept (192.168.178.63), lease 10 d, default route `proto dhcp`, ping OK, no ssh
+   loss. Not verified yet: a real renewal after 5 days and a cable replug; check `nmcli dev show eth0`, `journalctl -u NetworkManager`.
+   Backup in `/root/net-backup`, rollback script `/root/net-rollback.sh`, logs `/root/net-apply.log`. NTP hook no longer runs.
+   Side finding: `dump1090-fa` crash-loops with "rtlsdr: no supported devices found" (no SDR stick attached), piaware is not
+   installed: unrelated to the network, not touched.
+
+   **WiFi added 2026-11-19 (user):** NM profile `ankh-morporkh` (WPA2, route-metric 600; the key lives only in the root-only keyfile
+   `/etc/NetworkManager/system-connections/ankh-morporkh.nmconnection` on the Pi, never in this repo). Dispatcher
+   `/etc/NetworkManager/dispatcher.d/90-wifi-off-on-ethernet` (copy: `tools/pi/90-wifi-off-on-ethernet`): wlan0 is DISconnected while eth0
+   is connected AND its default gateway answers a ping (3 tries); wlan0 is connected again as soon as that stops being true.
+   Nothing persistent (no radio off), so a reboot re-decides on the first event. VERIFIED: (a) wifi brought up by hand with eth0 fine is
+   dropped within seconds; (b) eth0 disconnected for 50 s: wlan0 came up, the Pi answered ssh on its wifi address (192.168.178.67), and
+   when eth0 returned wlan0 was disconnected again, route back to eth0 (metric 100). Not tested: a real cable pull / gateway ping failing
+   with link up, boot without cable. Open: wpa_supplicant.conf has `country=US` (Swiss networks around); set the right regulatory
+   country (user decision) if a 5 GHz DFS channel (100) misbehaves. Lessons: `nmcli dev connect wlan0` fails (tries to create a
+   profile), use `nmcli con up id <profile> ifname wlan0`.
+
+## 14. Idea (user, 2026-11-19): an interactive touchscreen solution from qjs-sound + qjs-opencv + qjs-glfw + qjs-nanovg (nothing started)
+User's thesis: these four bindings are already enough for an interactive touchscreen application (camera/CV in, audio in/out, GPU UI).
+Assessment 2026-11-19, from what the Pi (`raspi4`) has now, to be verified before promising:
+- Present on the Pi in `/usr/local/lib/aarch64-linux-gnu/quickjs/`: `glfw.so`, `nanovg.so`, `imgui.so`, `opencv.so` (+ `canvas2d.js`),
+  `gpio.so`, `serial.so`. NOT present: any sound module (qjs-sound: stk, sndobj, labsound, portaudio, portmidi), so qjs-sound has to be
+  built for aarch64 first (also needed for 12.4). The Pi is headless now: no display manager, no X (`DISPLAY` empty); DRM card1 with
+  HDMI-A-1/2 exists; /dev/video* nodes are the Pi's codec devices, a real camera is untested.
+- Gaps to check: (1) GLFW has no multi-touch API (touch arrives as emulated mouse pointer under X11/Wayland); real multi-touch
+  needs libinput/evdev (both installed on the Pi, no qjs binding yet: candidate `qjs-input`, or read `/dev/input/event*` with `mmap`/`fs`).
+  (2) GLFW needs a window system: choose X11 or Wayland (e.g. cage/weston kiosk) or an EGL/DRM path (GLFW does not do KMS directly).
+  (3) nanovg on the Pi 4 = GLES3 through EGL (Mesa v3d); verify the GLFW build requests a GLES context. (4) Latency budget: CV frame ->
+  JS -> UI and audio blocks (block API, section 7) on QuickJS vs SpiderMonkey; measure before deciding the engine for this app.
+- Natural showcase for the demo plan (section 8): the same app runs on the Pi (touch + camera + audio) and, with the browser shims
+  (WebAudio, canvas/WebGL, getUserMedia, pointer events), in the explorer. Fits 12.1.
+- Order: after the Pi detour (section 13): qjs-sound + glfw/nanovg on the Pi with QuickJS first (modules exist), a touch-drawing demo,
+  then CV + DSP on top. SpiderMonkey/adapter variants later.
+
+## 15. Question (user, 2026-11-19): can an engine's JIT serve as a JS -> amd64/arm64 compiler? (answered in chat, nothing started)
+Short answer: not directly. Speculative JIT code (V8 Maglev/TurboFan, JSC DFG/FTL, SM Baseline/Ion) embeds heap pointers, shapes and
+deopt exits, needs the live runtime and is not exportable; engines only dump it for debugging (`--print-opt-code`, `--dumpDisassembly`,
+`IONFLAGS`, `--perf-prof`). Practical routes for DSP kernels (section 7, pattern c) and aarch64 targets:
+- [ ] Typed JS subset -> wasm (AssemblyScript, Porffor, asm.js-style) -> native AOT per arch (`wamrc` amd64/arm64, wasm2c, wasmtime
+      `compile`, SM/V8 run the same wasm in their JIT). Evaluate on one STK-style kernel (Float32Array block) vs QuickJS and a JIT engine.
+- [ ] Look at Static Hermes (typed AOT) and `qjsc` (bytecode + interpreter only, no native code) for comparison.
