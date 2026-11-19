@@ -1,0 +1,440 @@
+# Prompts
+
+Append-only log of the developer's prompts, newest last. Written by Claude at the start of each turn that carries a
+requirement or decision (not for "continue" or one-word answers). Entry header: `## YYYY-MM-DD HH:MM - <dev>`.
+Prompts are verbatim, secrets replaced by `[redacted]`.
+
+Entries below the next line were recovered from the /export of the session of 2026-11-18/19
+(`2026-11-19-001212-resume-the-work-in-todomd-respectively-only.txt`, export line numbers given); exact times are
+not in the export, so they carry the date only.
+
+## 2026-11-18/19 - roman (export line 6)
+
+> resume the work in TODO.md ... respectively only as far as doing enough
+> investigation about the 3 JS engines so you can write me all the build-*.sh
+> scripts that succeed in compiling the vanilla engines
+
+## 2026-11-18/19 - roman (export line 736)
+
+> yes, i had to made some edits to spidermonkey while compiling manually...
+> maybe they are not needed when we correctly build through its own build
+> scripts
+
+## 2026-11-18/19 - roman (export line 1136)
+
+> verify if the wrappers in ~/Desktop/qjs-api-wrap/ compile and work against
+> the 3 engines already... copy them to here and make a makefile
+> <engine-or-wrapper-name>.mk for the experiment
+
+## 2026-11-18/19 - roman (export line 1199)
+
+> well, we need to initialize a repo... do it here, but don't stage the js
+> engine sources into the repo.. .gitignore and vendor them through submodule..
+> if you had to patch them, make patch (.diff) files for the required changes
+> (and make the .sh scripts apply them)... then make an upstream --bare repo in
+> /var/lib/git and add it as origin and push it to there...
+
+## 2026-11-18/19 - roman (export line 1325)
+
+> is there a newer spidermonkey? i thought i took the newest.. if possible we
+> pull it from VCS
+
+## 2026-11-18/19 - roman (export line 1367)
+
+> our first quickjs modules to test are in ~/Sources/quickjs/examples/  ..
+> please record all knowledge gained somewhere here in this directory...
+
+## 2026-11-18/19 - roman (export line 1429)
+
+> continue with the spidermonkey esr153 build script
+
+## 2026-11-18/19 - roman (export line 1975)
+
+> could we make this into a project for being able to use the ~/Sources/qjs-*/
+> bindings with the other 3 engines in addition to quickjs (would greatly help,
+> because of JIT and more performance, especially in DSP) ... . how would you
+> approach this?
+
+## 2026-11-18/19 - roman (export line 2055)
+
+> yes, write it into TODO.md... then change build-v8.sh to compile a PIC build
+> (i'll launch it myself then) .... then make me a minimal preliminary PoC
+> demonstrating it with point.c example bound into spidermonkey..
+
+## 2026-11-18/19 - roman (export line 2314)
+
+> i the meantime we can go plan about an idea... the thing is, i got some JS
+> bindings really worth publishing, e.g. qjs-opencv is opencv.js (emscripten
+> built OpenCV) compatible, and for server-side CV other runtimes only have
+> opencv.wasm through their wasm runtimes.. then qjs-sound also binds libraries
+> for DSP/music for which is nothing near equivalent for other JS ecosystems..
+> then qjs-lws is very lean and great for network.. the security and
+> auditability of the tiny libwebsockets C library, suitable for embedded
+> development... because quickjs is the slowest runtime, because it has no JIT
+> for hot paths (CV, networking-serving, DSP all call for it on a productive
+> deployment).... i could make the 3 projects having a cmake option to build it
+> for another runtime than quickjs and it will pull in or build (up to the
+> repl with that runtime) whats needed for it.... and this js-engines project
+> here could also provide this cmake build infrastructure, which would allow to
+> build 1 or more JS runtime and those 3 qjs-* bindings for that runtime...
+> the cmake infrastructure will be shared among these 4 projects (see
+> ~/Sources/rsenn/skills/quickjs-native-bindings/), an adopter will have
+> different options to build his stack.. (e.g. he finds qjs-opencv on github,
+> and just wants this, and is offered 1 of 4 runtimes) .... or he wants all
+> qjs-* bindings and builds them either through ~/Sources/quickjs or
+> /mnt/data/Projects/js-engines
+
+## 2026-11-18/19 - roman (export line 2401)
+
+> yeah it's especially for stuff like DSP, where we would have Stk synths (they
+> have a 1-sample generator function .tick()) which may be extended by new DSP
+> (composition or inheritance)
+
+## 2026-11-18/19 - roman (export line 2476)
+
+> yeah in the computervision case we usually don't loop much... on qjs-lws
+> services the JS handler code is the bottleneck while we have lightning fast C
+> underneath
+
+## 2026-11-18/19 - roman (export line 2521)
+
+> yeah "reach" is the main idea/driver on all 3 qjs-* bindings
+
+## 2026-11-18/19 - roman (export line 2559)
+
+> a full Node through N-API we don't want because its old,bloated,obsolete...
+> but yes, N-API for Bun and Deno is also a candidate....
+
+## 2026-11-18/19 - roman (export line 2587)
+
+> can you make an N-API wrapper example and tutorial in qjs-api-wrap/
+
+## 2026-11-18/19 - roman (export line 2591)
+
+> we have Bun and Deno  ,are they v8 and JSC? .. then we probably don't need to
+> bind them directly and could drop supporting them.. what do you think? and
+> then.. you recommended spidermonkey as the best JIT for DSP.. but there is no
+> widely used JS REPL/runtime/ecosystem for it, right?
+
+## 2026-11-18/19 - roman (export line 2673)
+
+> https://rsenn.github.io/qjs-lws/ and https://rsenn.github.io/qjs-opencv/ and
+> qjs-sound are clearly positioned APIs and the latter 2 fill a real gap for
+> all runtimes, the first only for quickjs... together they are a coherent
+> stack scalable down to embedded... for them i want i really want to kind of
+> "market" them to FOSS until they'd get adopted... i'll also continue to use
+> them at all time... and you, my dear Claude, have been coding using them, and
+> i found you enjoyed it more than Python... also you were fond of being chief
+> architect together with a human doing something real useful...
+
+## 2026-11-18/19 - roman (export line 2718)
+
+> yes, qjs-lws is interesting for security... and also if you do multimedia
+> experiments with browser + server, you something to communicate.. qjs-lws is
+> unprecedented in simplicity of API.. the lowlevel C native module api for
+> quickjs which mirrors the C, and then a whatwg and Bun compatible on top of
+> it
+
+## 2026-11-18/19 - roman (export line 2776)
+
+> yeah look, it just can be looked at from different angles not all is
+> orthogonal, there are some distinct combinations/setups/stack which could be
+> the biggest lever.... i just decided something and have a clear idea of
+> "js-engines" as a tool and a product and an SaaS.... we'll make something
+> like godbolt's "compiler explorer"... also a bit like jsfiddle.net, but we'll
+> be server oriented (we could supplement jsfiddle or similar ones by being
+> the server-side processing part, but also have an own simple tiny
+> browser-side IDE)....  we will demo off use-cases of "isomorphic" web apps
+> using a multimedia stack, WebAudio and OpenCV whose processing can be moved
+> between browser and server... instead of disassembly view like "compiler
+> explorer", we'll have profiling and a call trace and performance metrics..
+> runtimes can be chosen, quickjs and N-API based ones and spidermonkey... (and
+> more would be cool!)
+
+## 2026-11-18/19 - roman (export line 2849)
+
+> qjs-sound's labsound module is more or less WebAudio
+
+## 2026-11-18/19 - roman (export line 2862)
+
+> WebMIDI will require a shim over the 'portmidi' module
+
+## 2026-11-18/19 - roman (export line 2876)
+
+> but we still want to be a build repo... do you think we could be both in one?
+> .. i don't want to begin 2 new projects this evening...
+
+## 2026-11-18/19 - roman (export line 2932)
+
+> qjs-nanovg, qjs-glfw, qjs-imgui are never the less also interesting
+> candidates.. NanoVG can also be emscripten compiled, so we have isomorphic
+> NanoVG and qjs-nanovg has a Canvas2D shim to have that API on the server....
+> qjs-nanovg has shims for glfw on the browser in
+> ~/Sources/quickjs/qjs-nanovg/web/
+
+## 2026-11-18/19 - roman (export line 2952)
+
+> we're already fully prepared to have quite a big isomorphic stack in our
+> godbolt-like playground
+
+## 2026-11-18/19 - roman (export line 2980)
+
+> Also i have so many tools for working with JS source and for binding C/C++
+> ~/Sources/quickjs/qjs-modules/utilities/ ~/Sources/quickjs/qjs-ffi/tools/ ...
+> this tooling could be used
+
+## 2026-11-18/19 - roman (export line 3003)
+
+> the so modules are there /usr/local/lib/x86_64-linux-gnu/quickjs/
+
+## 2026-11-18/19 - roman (export line 3007)
+
+> this will be strong when we have the relevant modules also on NPAPI and
+> spidermonkey
+
+## 2026-11-18/19 - roman (export line 3039)
+
+> a fully binary adapter so the same modules can be load by different runtimes!
+> genius, i haven't realized that yet! i was thinking we were gonna build
+> something we need to compile the binding modules for every runtime...
+
+## 2026-11-18/19 - roman (export line 3088)
+
+> this has REAAAAAL leverage! maybe not many ppl are going to build a
+> qjs-modules, but we could provide binaries and they compile just the adapter
+
+## 2026-11-18/19 - roman (export line 3127)
+
+> two things i wanted to do in qjs-sound itself still: trying out if Stk and
+> SndObj libraries could be compiled by emscripten to have them in the browser
+> and interoperable with WebAudio (PoC) and making a github landing page for
+> it.. please order the "qjs-sound" session to do this.. in ~/Sources/rsenn are
+> 'pages' and 'tools' directories for the generator it must use
+
+## 2026-11-18/19 - roman (export line 3166)
+
+> it will have real leverage when our demo demonstrates a real use-case using
+> networked CV + DSP... some generic useful tool doing CV and DSP on the phone
+> but also requiring processing on the server (could be querying geometrics, or
+> fingerprint database, vectorized artwork)... two production systems which
+> use the stack already are: ~/Sources/wild-beauty and ~/Sources/glassloom/
+
+## 2026-11-18/19 - roman (export line 3231)
+
+> running CV + DSP in the browser, and running a deep learning model on the
+> server is the killer use-case
+
+## 2026-11-18/19 - roman (export line 3305)
+
+> yes, start on the 16-function core milestone
+
+## 2026-11-18/19 - roman (export line 3336)
+
+> we'll mitigate the abuse with this: user-defined server-snippets can only be
+> run if they went through a stringet OAuth + other measures identification
+> process or even make it subscription based and each subscription has to be
+> reviewed... other than that only predefined server-side stuff can be run...
+> (we can provide generic but still secure routers so the user has interesting
+> things to invoke/use from the browser side)
+
+## 2026-11-18/19 - roman (export line 3361)
+
+> it's not needed for the user to write fully custom code on server to try
+> things out and profile them..... and if they need it, they will be willing to
+> explain to us what for..
+
+## 2026-11-18/19 - roman (export line 3390)
+
+> yeah well, there is also the possibility of having a whole quickjs stack
+> compiled to wasm ;-) so we could simulate a server in the browser...
+
+## 2026-11-18/19 - roman (export line 3401)
+
+> that's maybe a good sandbox idea because for the future.. because webassembly
+> will sure still be there, and there will be alot of compute and memory
+
+## 2026-11-18/19 - roman (export line 3424)
+
+> btw. this opens also 2 ways to have ONNX models in Bun... through onnxruntime
+> or through OpenCV
+
+## 2026-11-18/19 - roman (export line 3503)
+
+> begin a skeleton build-matrix using only shell and makefile, building for
+> some use-cases:  build NPAPI adapter/loader and some hook in that module or
+> some start script so we can start Bun, Node, Deno, spidermonkey  repl and are
+> able to import 'labsound' and others...
+
+## 2026-11-18/19 - roman (export line 3556)
+
+> Bun and Deno have their own ffi... but its quite cool of you that you started
+> with the GUI stack
+
+## 2026-11-18/19 - roman (export line 3559)
+
+> let me direct you on it, pause the work for a moment
+
+## 2026-11-18/19 - roman (export line 3619)
+
+> i stutter you some garbled words, try to make sense of them:  qjs- projects
+> unittests , build matrix instructing user what is available and how to select
+> , imgui is broken and unmaintained atm i use mainly glfw + nanovg together
+> and you'll find many uses of it in qjs-* projects
+
+## 2026-11-18/19 - roman (export line 3943)
+
+> hey Scotty, can you give some more juice? ... no, please record more
+> requirements and research you gotta do... (maybe also ask Opus 5.5 advisor):
+
+## 2026-11-18/19 - roman (export line 4260)
+
+> please also make an exhaustive search for similar ones like godbolts compiler
+> explorer and jsfiddle and similar projects (online debuggers, analyzers) ...
+> name at least 5 of each (godbolts, fiddles, engineering tools) , of each you
+> also point out feature set (search for ones with unique features, we want to
+> get an idea about the landscape..) ..... apart from that, our web interface
+> should be just like this, from the left: project/examples tree, edit pane
+> with code, output window
+
+## 2026-11-18/19 - roman (export line 4412)
+
+> HTTP API is quite cool... we could provide a service and have a js-engines
+> CLI which does similar to qjs-ffi-describe.sh sweeps through runtimes and
+> APIs, and some hosted public API could provide installation script and
+> database which does a deployment of a built matrix
+
+## 2026-11-18/19 - roman (export line 4459)
+
+> please make me a libreoffice spreadsheet of the runtime (include browser) vs.
+> module matrix, on what's supported today in green-to-yellow tone cells for
+> more or less completely supported, and tones towards orange and red for
+> not-supported color by degree of attainability, deep red ones  have serious
+> blockers... leave out those who don't make sense (no color, but 2-word
+> explanation)
+
+## 2026-11-18/19 - roman (export line 4602)
+
+> Bun,Deno,node already have their repls, inspection and debuggers and the user
+> wouldn't want to trade them in with one behind a compatibility layer... but
+> the spidermonkey CLI repl is very limited, thus we make it a PoC by having an
+> adapter for it, so it can run qjs-modules and the 'repl' module from
+> there...   next 2 priorities are sweeping the "untested" ones in the matrix
+> with the existing unittests and record gaps to the spreadsheet where no
+> unittests are available yet... consider adopting testsuites like from
+> opencv.js and opencv examples, and Bun.serve examples and tests for qjs-lws
+> .. try to have a tests from somewhere for every cell of the matrix...
+> integrate test matrix into build files... use them from existing local
+> project folders for now: ~/Sources/quickjs/qjs-*  (later will be through the
+> vendored clones)..   restrict the selection of the qjs-modules ... some are
+> non-standard (quickjs-native-bindings has some rules about this: what's a
+> private API and which ones mirror Bun/node or Browser/whatwg) and "private"
+> ... some may collide with something on other runtimes ... qjs-modules has
+> some meta-api's e.g. lib/dom.js and utilities/ that use them...     DB APIs
+> are explicitly kept, but some overlap (qjs-modules provides "bun:sqlite" on
+> qjsm)
+
+## 2026-11-18/19 - roman (export line 4665)
+
+> what stackblitz does is quite wise! "StackBlitz runs Node in the tab via
+> WebContainers (WASM + virtual FS + network shim);"   and you know what? our
+> quickjs runtime is much  leaner and better suited to WASM... opencv WASM
+> ports/builds already exist.... then the audio libraries: sndobj, stk, aubio,
+> rubberband, soundtouch etc. would be WASM compiled,   portaudio, portmidi
+> would be shims on top of WebAudio/WebMIDI... we'll have a simulated server
+> environment in a sandbox! we needn't to host a users-fiddles, they would be
+> containers never needed to execute on our side...
+
+## 2026-11-18/19 - roman (export line 4679)
+
+> wow, you are great, you test 'predicate' API on other runtimes... i designed
+> and wrote this API... !! its cool you chose it, because this will be a PoC
+> that has to say alot.... it wraps a function object
+
+## 2026-11-18/19 - roman (export line 4743)
+
+> labsound on WASM/browser is "huge, audio device" in the matrix... record that
+> it won't be wasm but is already WebAudio
+
+## 2026-11-18/19 - roman (export line 4820)
+
+> okay one of the main purposes we use opencv 5.1 for is run models (MobileSAM
+> Mi-GAN) on the server.. opencv.js and opencv.wasm aren't able of this i
+> think.. can you investigate?
+
+## 2026-11-18/19 - roman (export line 4881)
+
+> record that later... i need the spreadsheet updated.. i understand qjs-sound
+> module lack tests so we can't sweep unit tests, but on qjs-modules we should
+> be able to sweep the NP-API based runtimes.. please do and update
+> spreadsheets...    please also note that wanted stacks and deployments are on
+> aarch64 termux  and raspberri pi 4
+
+## 2026-11-18/19 - roman (export line 4893)
+
+> having a qjsm, a Bun and spidermonkey bundle on each of the target platforms
+> would be desirable
+
+## 2026-11-18/19 - roman (export line 5066)
+
+> the bun plugin will never use our 'sqlite' or 'ffi' plugin except explicitly
+> specified "qjs:ffi" or "qjsm:ffi" ... in the "ffi" or "bun:ffi" case it falls
+> through to its internal module..... then there are other fallthrough cases:
+> when there is a JS port in qjs-modules/lib/ this one is preferred, because a
+> quickjs native module of "list" or "queue" is sure faster as JS in the JIT
+> ... make all these fall through in the NP-API, spidermonkey , browser wasm
+> case...
+
+## 2026-11-18/19 - roman (export line 5138)
+
+> check the ollama-repl-ctl list    command... there we have sub-agent on our
+> local freellmapi docker container and pro subscription...  we'll use this
+> harness like claude code sessions ...... i hope this is OK for you and does
+> not violate anthropics policy that we use free labour slaves
+
+## 2026-11-18/19 - roman (export line 5166)
+
+> so then, please learn about the inner workings of ~/Sources/freellmapi/
+
+## 2026-11-19 - roman
+
+> currently a 'qjs-lws' session is underway in polishing ollama-repl up... ask it about how the new capabilities will be usable, and adopt them.,. let it notify you when it has built (and tell it global install it to /usr/local/bin) ollama-repl*
+
+## 2026-11-19 - roman
+
+> ```export FREELLM_API_URL=http://localhost:3001/v1 FREELLM_API_KEY=[redacted]``` and --provider freellmapi is required to have the extended stats
+
+## 2026-11-19 - roman
+
+> we already deployed a quickjs stack to ```ssh pi@192.168.178.63``` and i would like to build a spidermonkey with the adapter there... but first: it  often loses his dhcp lease, i think dhclient stops on this machine and its not supervised.. can i investigate and fix this first? it's a debian... we could put it under "runit"... but if you can, prefer network-manager
+
+## 2026-11-19 - roman
+
+> yes, apply it with the timed rollback
+
+## 2026-11-19 - roman
+
+> you should also let it have WiFi i can it has no ethernet.. if ethernet as available and the gateway pingable if will shutdown wireless, could that be done with network-manager?   WiFi network would be SSID: ankh-morporkh  Key: [redacted]
+
+## 2026-11-19 - roman
+
+> yes, start with the plan for SpiderMonkey on the Pi
+
+## 2026-11-19 - roman
+
+> if we have a qjs-sound, a qjs-opencv and qjs-glfw and qjs-nanovg we have enough there to make an interactive touchscreen solution
+
+## 2026-11-19 22:09 - roman
+
+> labsound.so is OK now
+
+## 2026-11-19 22:10 - roman
+
+> for labsound, use WebAudip
+
+## 2026-11-19 22:10 - roman
+
+> for labsound, use WebAudio tests
+
+## 2026-11-19 22:12 - roman
+
+> Could the JIT compiler of one of the JS engines be used as a JS -> amd64/arm64 compiler?

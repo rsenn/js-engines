@@ -1,0 +1,42 @@
+#!/bin/sh
+# NetworkManager dispatcher: wlan0 is disconnected while eth0 is connected AND its
+# default gateway answers a ping; wlan0 is (re)connected as soon as that is false.
+# Nothing persistent is changed (no radio off, no autoconnect flag): after a reboot both
+# come up and the first event decides again.
+ETH=eth0
+WIFI=wlan0
+WIFI_CON=ankh-morporkh   # NetworkManager profile to bring up
+
+case "$2" in up|down|dhcp4-change|connectivity-change) ;; *) exit 0 ;; esac
+case "$1" in "$ETH"|"$WIFI") ;; *) exit 0 ;; esac
+
+log() { logger -t wifi-eth-switch "$*"; }
+
+# only one decision at a time
+exec 9>/run/wifi-eth-switch.lock
+flock 9
+
+eth_ok=0
+if [ "$(nmcli -g GENERAL.STATE dev show "$ETH" 2>/dev/null | cut -c1-3)" = 100 ]; then
+    gw=$(ip -4 route show default dev "$ETH" 2>/dev/null | awk '{print $3; exit}')
+    if [ -n "$gw" ]; then
+        for i in 1 2 3; do
+            if ping -c1 -W2 -I "$ETH" "$gw" >/dev/null 2>&1; then eth_ok=1; break; fi
+        done
+    fi
+fi
+
+wifi_state=$(nmcli -g GENERAL.STATE dev show "$WIFI" 2>/dev/null | cut -c1-3)
+
+if [ "$eth_ok" = 1 ]; then
+    if [ "$wifi_state" = 100 ]; then
+        log "$ETH up and gateway $gw answers: disconnecting $WIFI ($2 on $1)"
+        nmcli dev disconnect "$WIFI"
+    fi
+else
+    case "$wifi_state" in
+        100) ;;
+        *) log "$ETH not usable: connecting $WIFI ($2 on $1)"; nmcli con up id "$WIFI_CON" ifname "$WIFI" ;;
+    esac
+fi
+exit 0
