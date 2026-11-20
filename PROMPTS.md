@@ -530,3 +530,28 @@ not in the export, so they carry the date only.
 ## 2026-11-20 10:34 - roman
 
 > commit and push
+
+## 2026-11-20 10:52 - roman
+
+> so we got ~/mnt/pi-root/usr ~/mnt/termux/usr/ which would be the sysroots to cross compile... but over sshfs it would be slow... how would we do a cross-compilation for these targets here on this machine? we could make a copy of their libraries and includes... what do you think?
+
+## 2026-11-20 11:05 - qjs-opencv session (relayed, not typed by roman)
+
+> libcamera find/build done: USE_LCCV, USE_LIBCAMERA, BUILD_LIBCAMERA (OFF/AUTO/ON), LIBCAMERA_PREFIX, LIBCAMERA_SOURCES_ROOT, LIBCAMERA_GIT_URL, LIBCAMERA_GIT_TAG, LIBCAMERA_INSTALL_PREFIX, LIBCAMERA_PIPELINES, LIBCAMERA_IPAS, LIBCAMERA_BUILD_JOBS, LIBCAMERA_MIN_VERSION; non-Pi targets set USE_LCCV=OFF.
+
+## 2026-11-20 11:20 - roman
+
+> yes, write the rsync script and make sysroot targets
+
+## 2026-11-20 11:48 - roman
+
+> well, use /mnt/data/sysroots  and make a symlink ~/sysroots pointing to it, ok?
+
+## 2026-11-20 12:10 - roman
+
+> continue with the cfg-termux switch and then cfg-aarch64
+> [screenshot] on termux the spidermonkey build fails (running build-spidermonkey.sh in ~/js-engines on the phone: "checking whether cross compiling... no", "ERROR: You must specify --with-android-ndk=/path/to/ndk when targeting Android, or try |mach bootstrap|.")
+
+## 2026-11-20 13:05 - roman
+
+> commit and push

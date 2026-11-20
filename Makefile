@@ -82,10 +82,18 @@ stack:
 	@bash $(KCONFIG_DIR)/stack.sh $(STACKFLAGS)
 
 .PHONY: kconfig-clean
+# local copies of the target sysroots (tools/sysroot/sysroot.sh): SYSROOT_DIR (default ~/sysroots), NO_STATIC=1, SYSROOTFLAGS="-n"
+.PHONY: sysroot-pi sysroot-termux sysroots
+sysroot-pi sysroot-termux: sysroot-%:
+	@bash tools/sysroot/sysroot.sh $(SYSROOTFLAGS) $*
+
+sysroots: sysroot-pi sysroot-termux
+
 kconfig-clean:
 	rm -rf $(KCONFIG_BUILD)
 
 .PHONY: help
 help:
 	@sed -n '3,11p' Makefile | sed 's/^# \{0,1\}//'
+	@echo "  make sysroot-pi|sysroot-termux|sysroots  copy the target sysroots from ~/mnt (SYSROOTFLAGS=\"-n\" dry run)"
 	@echo "  make kconfig-clean    remove the built kconfig tools (build/kconfig)"

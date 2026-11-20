@@ -137,3 +137,11 @@
 
 2026-11-20  kconfig
   menu: qjs-sound MODULE_<NAME> choices (AUTO/ON/OFF per module); config2cmake.sh reads PROJ_<p>__<VAR>__<VALUE> choice members; check-options.sh accepts names made at configure time
+
+2026-11-20  kconfig
+  menu: qjs-opencv libcamera options (USE_LCCV, USE_LIBCAMERA, BUILD_LIBCAMERA choices, LIBCAMERA_* strings), USE_LCCV off by default for targets without libcamera
+
+2026-11-20  sysroot
+  tools/sysroot/sysroot.sh and make sysroot-pi, sysroot-termux, sysroots: copy the headers and libraries of the Pi and Termux mounts into ~/sysroots with rsync, absolute symlinks made relative
+  sysroots copied to /mnt/data/sysroots, ~/sysroots links to it
+  cfg-termux and cfg-aarch64 (c-utils/cfg.sh) use the local sysroot copies; sysroot.sh keeps the Pi gcc runtime and C++ headers
