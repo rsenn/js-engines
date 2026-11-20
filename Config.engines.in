@@ -1,0 +1,76 @@
+# The engines this repository builds itself (build-*.sh, host builds) and the QuickJS API wrappers
+# built against them (qjs-api-wrap/*.mk). Neither takes cmake -D options, so they use their own
+# symbol kinds (see Config.in):
+#   ENG_<e>             build engine <e> with build-<e>.sh
+#   ENG_<e>__<VAR>      environment variable VAR of that script (bool: VAR=1, string: VAR=value, empty: left out)
+#   WRAP_<e>            build qjs-api-wrap/<e>.mk
+#   WRAP_<e>__<VAR>     make variable VAR of the wrapper; CHECK is the `check` target (syntax-only compile)
+# A wrapper reads the engine's directory from the engine's own knob (BUILD -> JSC, OUT -> V8OUT,
+# OBJ -> SMOBJ), so it is set once. An engine build takes tens of minutes to hours: `make stack`
+# only runs it with --engines.
+
+menu "JS engines"
+
+config DRIVER_JOBS
+	string "parallel jobs for the engine builds and wrappers (JOBS, empty: all cores)"
+
+config ENG_spidermonkey
+	bool "SpiderMonkey ESR 153 (build-spidermonkey.sh)"
+if ENG_spidermonkey
+config ENG_spidermonkey__OBJ
+	string "OBJ: object directory (empty: build/spidermonkey-esr153-obj)"
+config ENG_spidermonkey__CBINDGEN
+	string "CBINDGEN: cbindgen binary (empty: the one in PATH, else installed under build/tools)"
+endif
+
+config ENG_v8
+	bool "V8 15.9 (build-v8.sh, GCC, GN + Ninja, monolith)"
+if ENG_v8
+config ENG_v8__OUT
+	string "OUT: output directory (empty: v8/out/x64.release)"
+endif
+
+config ENG_jsc
+	bool "JavaScriptCore, JSCOnly port (build-jsc.sh)"
+if ENG_jsc
+config ENG_jsc__STATIC
+	bool "STATIC: libJavaScriptCore.a instead of the shared library"
+config ENG_jsc__BUILD
+	string "BUILD: build directory (empty: build/jsc)"
+config ENG_jsc__CC
+	string "CC (empty: clang)"
+config ENG_jsc__CXX
+	string "CXX (empty: clang++)"
+endif
+
+endmenu
+
+menu "QuickJS API wrappers"
+
+config WRAP_spidermonkey
+	bool "libqjs-sm.so against SpiderMonkey (qjs-api-wrap/spidermonkey.mk)"
+	help
+	  Needs the engine built, here or earlier; this menu does not require ENG_spidermonkey.
+if WRAP_spidermonkey
+config WRAP_spidermonkey__CHECK
+	bool "only the syntax check (make check)"
+endif
+
+config WRAP_v8
+	bool "libqjs-v8.so against V8 (qjs-api-wrap/v8.mk)"
+if WRAP_v8
+config WRAP_v8__CHECK
+	bool "only the syntax check (make check)"
+endif
+
+config WRAP_jsc
+	bool "libqjs-jsc.so against JavaScriptCore (qjs-api-wrap/jsc.mk)"
+	depends on !ENG_jsc__STATIC
+	help
+	  jsc.mk links the shared libJavaScriptCore, so it cannot follow a STATIC engine build.
+if WRAP_jsc
+config WRAP_jsc__CHECK
+	bool "only the syntax check (make check)"
+endif
+
+endmenu

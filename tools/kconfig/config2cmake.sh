@@ -1,25 +1,50 @@
 #!/bin/sh
-# config2cmake.sh [CONFIG] - turn a kconfig .config into cmake -D arguments, one line per project.
-#   global -DENGINE=QUICKJS -DTARGET=MUSL ...        goes to every cmake call
-#   qjs-<p> -DWITH_SSL=ON ...                        only to that project's call
-#   driver configure=cfg-musl                        DRIVER_* symbols: inputs for whatever runs the configure
+# config2cmake.sh [CONFIG] - turn a kconfig .config into the plan `make stack` executes, one line per step.
+#   driver configure=cfg-musl jobs=8                 DRIVER_* symbols: inputs for the driver
+#   global -DBUILD_QUICKJS=AUTO ...                  goes to every cmake call
+#   engine-v8 OUT=/x                                 build-v8.sh with these environment variables
+#   wrap-v8 V8OUT=/x check                           make -f qjs-api-wrap/v8.mk with these arguments
+#   qjs-<p> -DWITH_SSL=ON ...                        only to that project's cmake call
+# The steps come in the order of the menu: engines, wrappers, projects.
 # Naming (see README.md): a plain bool is -DNAME=ON, a string keeps its value, NAME__VALUE in a
 # choice is -DNAME=VALUE, PROJ_<p> switches a project on, PROJ_<p>__<VAR> is -D<VAR> for it,
-# MENU_* is menu-internal and left out, DRIVER_* goes to the driver line.
+# ENG_<e>__<VAR> is the environment variable VAR of build-<e>.sh (bool: VAR=1), WRAP_<e>__<VAR> a
+# make variable of the wrapper (CHECK: the `check` target), MENU_* is menu-internal and left out,
+# DRIVER_* goes to the driver line. A wrapper also gets its engine's directory: BUILD -> JSC,
+# OUT -> V8OUT, OBJ -> SMOBJ (the variables the wrapper makefiles use).
 awk -F= '
-function proj(n) { if (!(n in seen)) { seen[n] = 1; order[++np] = n } }
+function step(k) { if (!(k in seen)) { seen[k] = 1; order[++n] = k } }
+function arg(k, s) { a[k] = a[k] " " s }
 /^#/ || /^$/ { next }
 { k = $1; v = $2; sub(/^"/, "", v); sub(/"$/, "", v) }
 k ~ /^MENU_/ { next }
-k ~ /^DRIVER_/ { if (v != "") { n = tolower(substr(k, 8)); drv = drv " " n "=" v }; next }
-k ~ /^PROJ_[a-z0-9]+$/ { if (v == "y") proj(substr(k, 6)); next }
-k ~ /^PROJ_/ {
-  split(substr(k, 6), a, "__"); n = a[1]; var = a[2]
-  if (v == "y") pa[n] = pa[n] " -D" var "=ON"
-  else if (v != "") pa[n] = pa[n] " -D" var "=" v
+k ~ /^DRIVER_/ { if (v != "") drv = drv " " tolower(substr(k, 8)) "=" v; next }
+k ~ /^ENG_[a-z0-9]+$/ { if (v == "y") step("engine-" substr(k, 5)); next }
+k ~ /^ENG_/ {
+  split(substr(k, 5), p, "__"); e = p[1]; var = p[2]; val[e, var] = (v == "y" ? "1" : v)
+  if (v == "y") arg("engine-" e, var "=1"); else if (v != "") arg("engine-" e, var "=" v)
   next }
-k ~ /__/ { split(k, a, "__"); if (v == "y") glob = glob " -D" a[1] "=" a[2]; next }
+k ~ /^WRAP_[a-z0-9]+$/ { if (v == "y") step("wrap-" substr(k, 6)); next }
+k ~ /^WRAP_/ {
+  split(substr(k, 6), p, "__"); e = p[1]; var = p[2]
+  if (var == "CHECK") { if (v == "y") arg("wrap-" e, "check") }
+  else if (v == "y") arg("wrap-" e, var "=1"); else if (v != "") arg("wrap-" e, var "=" v)
+  next }
+k ~ /^PROJ_[a-z0-9]+$/ { if (v == "y") step("qjs-" substr(k, 6)); next }
+k ~ /^PROJ_/ {
+  split(substr(k, 6), p, "__"); e = p[1]; var = p[2]
+  if (v == "y") arg("qjs-" e, "-D" var "=ON"); else if (v != "") arg("qjs-" e, "-D" var "=" v)
+  next }
+k ~ /__/ { split(k, p, "__"); if (v == "y") glob = glob " -D" p[1] "=" p[2]; next }
 v == "y" { glob = glob " -D" k "=ON"; next }
 v != "" { glob = glob " -D" k "=" v }
-END { if (drv != "") print "driver" drv; print "global" glob; for (i = 1; i <= np; i++) print "qjs-" order[i] pa[order[i]] }
-' "${1:-.config}"
+END {
+  mapv["jsc"] = "BUILD JSC"; mapv["v8"] = "OUT V8OUT"; mapv["spidermonkey"] = "OBJ SMOBJ"
+  if (drv != "") print "driver" drv
+  print "global" glob
+  for (i = 1; i <= n; i++) {
+    k = order[i]; line = a[k]
+    if (k ~ /^wrap-/) { e = substr(k, 6); if (e in mapv) { split(mapv[e], m, " "); if (val[e, m[1]] != "") line = " " m[2] "=" val[e, m[1]] line } }
+    print k line
+  }
+}' "${1:-.config}"

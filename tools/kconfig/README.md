@@ -23,7 +23,7 @@ mconf/nconf, Qt/GTK dev packages for qconf/gconf). bison/flex are not needed (`z
 | `../../Config.in`, `../../Config.qjs-projects.in` | the menu: engine, target, dependency policy, qjs-* projects with their options |
 | `../../Makefile` | menuconfig, nconfig, xconfig, gconfig, config, oldconfig, olddefconfig, defconfig, `<name>_defconfig`, savedefconfig, all*config, randconfig, cmake-args |
 | `check-options.sh` | `make check-config [CHECKFLAGS="--strict -v"]`: compares the menu with the options each qjs-* project's cmake defines (STALE / unmodelled / dynamic / pending, see its header); `check-options.ignore` silences a finding (`<qjs-name|*> NAME  # reason`) |
-| `stack.sh` | `make stack [STACKFLAGS="-n --build --install --only lws,modules"]`: the driver. For each enabled qjs-* project it runs `<helper> <global -D> <project -D>` from the project directory (`driver configure=` of the plan: a `cfg-*` function, or `cfg` for the host), then optionally builds and installs it. |
+| `stack.sh` | `make stack [STACKFLAGS="-n --engines --build --install --only lws,v8"]`: the driver. Steps in menu order: engines (`build-<e>.sh`, only with `--engines`), wrappers (`make -f qjs-api-wrap/<e>.mk`), then for each enabled qjs-* project it runs `<helper> <global -D> <project -D>` from the project directory (`driver configure=` of the plan: a `cfg-*` function, or `cfg` for the host), then optionally builds and installs it. |
 | `config2cmake.sh` | `.config` -> cmake `-D` arguments, one line per project (`make cmake-args`) |
 | `Makefile.br`, `*.c`, `lxdialog/` ... | the vendored kconfig; update by copying `~/Sources/buildroot/support/kconfig/` again (its `README.buildroot` has the procedure) |
 
@@ -35,6 +35,8 @@ mconf/nconf, Qt/GTK dev packages for qconf/gconf). bison/flex are not needed (`z
 | `NAME__VALUE` (in a choice) | `-DNAME=VALUE`, e.g. `BUILD_QUICKJS__AUTO` -> `-DBUILD_QUICKJS=AUTO` |
 | `PROJ_<p>` / `PROJ_<p>__<VAR>` | project qjs-`<p>` on / `-D<VAR>` for that project only |
 | `MENU_*` | menu-internal, never passed on; other symbols derive defaults from it (`MENU_STATIC`, `MENU_TARGET__*`) |
+| `ENG_<e>` / `ENG_<e>__<VAR>` | engine `<e>` (spidermonkey, v8, jsc) is built with `build-<e>.sh`; the environment variable `VAR` of that script (bool: `VAR=1`, string: `VAR=value`, empty: left out) |
+| `WRAP_<e>` / `WRAP_<e>__<VAR>` | `qjs-api-wrap/<e>.mk` is built; `VAR` is a make variable of it, `CHECK` is the `check` target (syntax-only compile). A wrapper also gets its engine's directory: `BUILD`->`JSC`, `OUT`->`V8OUT`, `OBJ`->`SMOBJ` |
 | `DRIVER_*` | not a cmake variable but an input for whatever runs the configure; `make cmake-args` prints `driver key=value` |
 
 There is no `CONFIG_` prefix (the kconfig build sets `-DCONFIG_=""`).
@@ -59,6 +61,8 @@ the helpers (default `~/Sources/c-utils/cfg.sh`, then `~/Sources/shish/cfg-cmake
 helper is used). The helper configures into `build/<host>` of the project and prints `builddir=...`, which `--build`
 and `--install` use. Limits: a -D value with a space does not work (arguments are split at spaces); a project that
 needs an installed copy of another project is not checked, only the order is.
+
+Engines and wrappers: the three engine scripts and the wrapper makefiles take environment variables and make variables, not `-D` options, so the menu models them with `ENG_*` and `WRAP_*` (`Config.engines.in`). Selecting an engine does not build it: `make stack` lists it as skipped unless `--engines` is given, because a build takes tens of minutes to hours. The target (`DRIVER_CONFIGURE`) applies to the qjs-* projects only; engines and wrappers are host builds. `make check-config` checks every `ENG_`/`WRAP_` knob against the script or makefile that is supposed to read it.
 
 Blacklisting: a project that `depends on MENU_BLACKLISTED` in `Config.qjs-projects.in` is not offered and not checked
 (qjs-imgui and qjs-rgfw, 2026-11-20). Delete that line to bring it back.

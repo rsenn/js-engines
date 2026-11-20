@@ -8,7 +8,7 @@
 #   make allyesconfig | allnoconfig | alldefconfig | randconfig
 #   make cmake-args       print the cmake -D arguments of .config, one line per project
 #   make check-config     compare the menu with the options the qjs-* projects' cmake accepts
-#   make stack            configure each enabled project with the target's cfg-* helper (STACKFLAGS="-n" dry run)
+#   make stack            configure each enabled project with the target's cfg-* helper (STACKFLAGS="-n" dry run, --engines)
 #
 # The configuration language and its frontends are Buildroot's copy of the kernel's kconfig,
 # vendored in tools/kconfig (see tools/kconfig/README.md). The menu is Config.in. The tools are

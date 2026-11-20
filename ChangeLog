@@ -128,3 +128,9 @@
 
 2026-11-20  docs
   CLAUDE.md: what the project is, where things are written down, working guidelines, running runtimes under limits, the menu, tracking work and commit rules (adopted from qjs-modules and c-utils)
+
+2026-11-20  kconfig
+  menu: engines (SpiderMonkey, V8, JavaScriptCore with their build-*.sh variables) and the QuickJS API wrappers (qjs-api-wrap/*.mk); make stack builds the wrappers and, only with --engines, the engines; make check-config checks their variables
+
+2026-11-20  kconfig
+  menu: OPENCV_PREFIX and OpenCV_DIR for qjs-opencv; check-options.sh: the statement state is reset per cmake file (it hid definitions in the next file and made DEPS_BUILD, DEPS_MISSING and TOOLCHAIN_PREFIX look pending), check-options.ignore for names the project only reads

@@ -4,6 +4,8 @@ mainmenu "js-engines configuration"
 #   NAME                a cmake variable: a bool is -DNAME=ON, a string keeps its value (empty: left out)
 #   NAME__VALUE         a member of a choice: -DNAME=VALUE
 #   PROJ_<p>            switches project qjs-<p> on, PROJ_<p>__<VAR> is -D<VAR> for that project only
+#   ENG_<e>[__<VAR>]    engine <e> (build-<e>.sh) and the environment variables of that script
+#   WRAP_<e>[__<VAR>]   QuickJS API wrapper qjs-api-wrap/<e>.mk and its make variables (Config.engines.in)
 #   MENU_*              menu-internal, never passed on; other symbols derive their defaults from it
 #   DRIVER_*            not a cmake variable but an input for whatever runs the configure, printed
 #                       by `make cmake-args` as "driver key=value" (key: lower case, no prefix)
@@ -95,6 +97,9 @@ config DEPS_MISSING__FAIL
 	bool "FAIL the configure"
 endchoice
 endmenu
+
+# engines and wrappers come before the projects: `make stack` runs them in this order
+source "Config.engines.in"
 
 menu "Projects"
 source "Config.qjs-projects.in"

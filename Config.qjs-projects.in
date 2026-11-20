@@ -66,6 +66,19 @@ config PROJ_opencv
 	bool "qjs-opencv"
 	depends on !MENU_TARGET__WASI
 if PROJ_opencv
+config PROJ_opencv__OPENCV_PREFIX
+	string "OPENCV_PREFIX: OpenCV install prefix"
+	help
+	  The prefix of an installed OpenCV, e.g. /opt/opencv-5.1.0-x86_64 (each version lives in its
+	  own /opt/opencv-<version>-x86_64). For the Termux target use the mounted sysroot as an absolute
+	  path (the home directory's mnt/termux/usr), which already ships OpenCV 5.1.0. Empty: cmake
+	  and pkg-config look for it. Use this or OpenCV_DIR.
+config PROJ_opencv__OpenCV_DIR
+	string "OpenCV_DIR: directory that holds OpenCVConfig.cmake"
+	depends on PROJ_opencv__OPENCV_PREFIX = ""
+	help
+	  CMake's own variable, e.g. <prefix>/lib/cmake/opencv4, for an install whose prefix cannot be
+	  derived. Only offered while OPENCV_PREFIX is empty, the two are alternatives.
 config PROJ_opencv__USE_FEATURE2D
 	bool "USE_FEATURE2D"
 config PROJ_opencv__USE_BARCODE

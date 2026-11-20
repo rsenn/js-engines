@@ -1,0 +1,1 @@
+qjs-opencv OpenCV_DIR  # CMake's own find_package variable: cmake/FindOpenCV.cmake reads it, nothing defines it

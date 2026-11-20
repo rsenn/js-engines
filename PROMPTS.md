@@ -482,3 +482,31 @@ not in the export, so they carry the date only.
 ## 2026-11-20 08:03 - roman
 
 > commit and push
+
+## 2026-11-20 08:11 - roman
+
+> yes, fix the remote dotfiles and push
+
+## 2026-11-20 08:19 - roman
+
+> will the other 3 engines and the adapters and such be included in menuconfig?
+
+## 2026-11-20 08:24 - roman
+
+> yes, start with the engines and wrappers
+
+## 2026-11-20 08:52 - roman
+
+> so ~/Sources/quickjs/qjs-opencv/ doesn't currently have BuildOpenCV.cmake wiring... would you suggest to have it in qjs-opencv project? currently i build and install it separately .. see  ~/Sources/opencv/cfg.sh ~/Sources/opencv/build/x86_64-linux-gnu/
+
+## 2026-11-20 09:03 - roman
+
+> yes, add the OPENCV_PREFIX menu knob
+
+## 2026-11-20 09:17 - roman
+
+> what is cbindgen and how can it be used with spidermonkey?
+
+## 2026-11-20 09:26 - roman
+
+> commit and push
