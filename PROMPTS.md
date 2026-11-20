@@ -579,3 +579,23 @@ not in the export, so they carry the date only.
 ## 2026-11-20 15:40 - roman
 
 > commit and push
+
+## 2026-11-20 16:05 - roman
+
+> try the spidermonkey configure on termux
+
+## 2026-11-20 16:40 - roman
+
+> we have many NDKs in /opt/android-ndk-r*
+
+## 2026-11-20 17:10 - roman
+
+> yes, fold it into build-spidermonkey.sh
+
+## 2026-11-20 17:25 - roman
+
+> i'm downloading /home/roman/Downloads/android-ndk-r29-linux.zip
+
+## 2026-11-20 17:50 - roman
+
+> commit and push

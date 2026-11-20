@@ -153,6 +153,34 @@ QuickJS API surface the two native examples need (the minimum for the wrappers, 
 - Semantics to honour: finalizer gets a possibly NULL opaque; the constructor must create the object from
   `new_target`'s prototype so subclassing works; getter/setter pairs share one C function through `magic`.
 
+## SpiderMonkey on Termux, native configure (verified 2026-11-20, build not run)
+
+`mach configure` for ESR 153 passes on the phone (aarch64, Termux, clang 21.1.8, Python 3.14) as an Android
+target. It needs five things, none of them in `build-spidermonkey.sh` yet (its `--host/--target=...-gnu`
+workaround cannot work: Termux has no glibc):
+
+1. `mozconfig`: `--target=aarch64-unknown-linux-android24`, `--with-android-ndk=~/fake-ndk`,
+   `--with-android-toolchain=~/fake-ndk/toolchains/llvm/prebuilt/linux-aarch64`,
+   `--with-android-lldb-server=$PREFIX/bin/true`, `CC=clang CXX=clang++`.
+2. A fake NDK `~/fake-ndk` (the only thing configure checks is its shape): `source.properties` saying
+   `Pkg.Revision = 29.0.13113456` (ESR 153 accepts exactly r29, a spoof), and `toolchains/llvm/prebuilt/linux-aarch64/`
+   with `sysroot/` copied from a real NDK of the workstation (the sysroot is plain data: `rsync` from
+   `/opt/android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/sysroot/`, 144 MB) and `lib/clang` linked to Termux's
+   `$PREFIX/lib/clang`. In `sysroot/usr/lib/aarch64-linux-android/` link `libc++_shared.so` and `libunwind.a` to
+   `$PREFIX/lib/` (Termux's clang 21 headers must link against Termux's libc++). A hand-made sysroot of symlinks
+   failed at the `clock_gettime` link check (`-lc++_shared`).
+3. The pkg `rustc`/`cargo` first: `RUSTC=$PREFIX/bin/rustc CARGO=$PREFIX/bin/cargo`, and `~/.cargo/bin` (rustup shims
+   with no toolchain) behind `$PREFIX/bin` in `PATH`, else mach runs `rustup which rustc` and fails.
+4. `CBINDGEN=~/.cargo/bin/cbindgen` (0.29.4, built with cargo on the phone, runs fine).
+5. A `sitecustomize.py` on `PYTHONPATH` that makes `platform.uname().system` say `Linux` when it says `Android`:
+   Python 3.13+ reports `Android`, `mozinfo` falls back to `unknown` and crashes in `config.status` with
+   `TypeError: expected string or bytes-like object, got 'unknown'`.
+
+No `ulimit -v` on the phone (Python aborts at startup with 6 GB). Scratch files of that run are on the phone in
+`~/tmp/sm-configure/` (`mozconfig`, `shim/sitecustomize.py`, `configure.log`, `obj/`). `build-spidermonkey.sh` now has this as an autodetected Termux mode (`CONFIGURE_ONLY=1` stops after configure;
+tested on the phone 2026-11-20: configure complete). With a real NDK r29 (copy its `source.properties` and sysroot, see
+the script header) the revision spoof is skipped. Not done: `mach build` (hours).
+
 ## Decisions and open questions
 
 - Repository: `git init` in the project root; engines vendored as submodules, not staged:

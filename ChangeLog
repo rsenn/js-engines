@@ -148,3 +148,5 @@
 
 2026-11-20  kconfig
   menu: MODULE_* of qjs-sound and qjs-modules are plain bools (default y, an unset one is passed as OFF), DEPS_MISSING defaults to FAIL, USE_LIBCAMERA removed; run make olddefconfig after pulling this
+  NOTES: SpiderMonkey configure on Termux passes (fake NDK with a real r27c sysroot, pkg rustc, cbindgen, a platform.uname shim)
+  build-spidermonkey.sh: Termux mode (fake NDK, pkg rustc, platform shim, Android target), CONFIGURE_ONLY=1
