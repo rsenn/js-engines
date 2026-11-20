@@ -571,3 +571,11 @@ not in the export, so they carry the date only.
 ## 2026-11-20 14:40 - roman
 
 > commit and push
+
+## 2026-11-20 15:05 - roman
+
+> yes, add the pi and termux sites
+
+## 2026-11-20 15:40 - roman
+
+> commit and push
