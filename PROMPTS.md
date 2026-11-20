@@ -599,3 +599,11 @@ not in the export, so they carry the date only.
 ## 2026-11-20 17:50 - roman
 
 > commit and push
+
+## 2026-11-20 18:05 - roman
+
+> wait for r29, then build
+
+## 2026-11-20 18:20 - roman
+
+> commit and push
