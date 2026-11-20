@@ -125,3 +125,6 @@
 2026-11-20  kconfig
   tools/kconfig/stack.sh and make stack: configure (optionally build and install) each enabled project with the target's cfg-* helper, run in a child bash;
   qjs-imgui and qjs-rgfw blacklisted in the menu (depends on MENU_BLACKLISTED), skipped by check-options.sh.
+
+2026-11-20  docs
+  CLAUDE.md: what the project is, where things are written down, working guidelines, running runtimes under limits, the menu, tracking work and commit rules (adopted from qjs-modules and c-utils)

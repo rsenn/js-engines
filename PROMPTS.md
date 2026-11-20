@@ -470,3 +470,15 @@ not in the export, so they carry the date only.
 ## 2026-11-20 07:14 - roman
 
 > yes, run it on the phone and update cfg-termux
+
+## 2026-11-20 07:41 - roman
+
+> the host key check problem has been resolved now
+
+## 2026-11-20 07:52 - roman
+
+> make a ./CLAUDE.md file here,  adopt everything from ~/Sources/{quickjs/qjs-modules,c-utils}/CLAUDE.md that makes sense for this project
+
+## 2026-11-20 08:03 - roman
+
+> commit and push
