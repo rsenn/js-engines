@@ -1,0 +1,101 @@
+mainmenu "js-engines configuration"
+
+# Symbol naming (see tools/kconfig/README.md):
+#   NAME                a cmake variable: a bool is -DNAME=ON, a string keeps its value (empty: left out)
+#   NAME__VALUE         a member of a choice: -DNAME=VALUE
+#   PROJ_<p>            switches project qjs-<p> on, PROJ_<p>__<VAR> is -D<VAR> for that project only
+#   MENU_*              menu-internal, never passed on; other symbols derive their defaults from it
+#   DRIVER_*            not a cmake variable but an input for whatever runs the configure, printed
+#                       by `make cmake-args` as "driver key=value" (key: lower case, no prefix)
+
+menu "QuickJS source"
+# the projects build or find QuickJS themselves (cmake/BuildQuickJS.cmake, FindQuickJS.cmake)
+choice
+	prompt "Build QuickJS from source (BUILD_QUICKJS)"
+	default BUILD_QUICKJS__AUTO
+config BUILD_QUICKJS__AUTO
+	bool "AUTO: only when no installation is found"
+config BUILD_QUICKJS__ON
+	bool "ON: always"
+config BUILD_QUICKJS__OFF
+	bool "OFF: never, an installation is required"
+endchoice
+config QUICKJS_GIT_URL
+	string "repository cloned when it is built (QUICKJS_GIT_URL)"
+	help
+	  Empty keeps the project default (the rsenn fork). A different QuickJS flavour is
+	  selected here or with the source directory below; there is no engine switch.
+config QUICKJS_SOURCES_ROOT
+	string "existing QuickJS source directory (QUICKJS_SOURCES_ROOT)"
+endmenu
+
+menu "Target"
+choice
+	prompt "Target"
+	default MENU_TARGET__HOST
+config MENU_TARGET__HOST
+	bool "host (plain cmake)"
+config MENU_TARGET__MUSL
+	bool "musl, static"
+config MENU_TARGET__DIET
+	bool "dietlibc, static"
+config MENU_TARGET__MINGW
+	bool "mingw-w64 (x86_64)"
+config MENU_TARGET__TERMUX
+	bool "Termux"
+config MENU_TARGET__ANDROID
+	bool "Android NDK"
+config MENU_TARGET__AARCH64
+	bool "aarch64 glibc (Raspberry Pi)"
+config MENU_TARGET__EMSCRIPTEN
+	bool "emscripten"
+config MENU_TARGET__WASI
+	bool "wasi"
+endchoice
+# the configure helper of remote-targets/targets.yaml that sets up that target
+config DRIVER_CONFIGURE
+	string
+	default "cfg-musl" if MENU_TARGET__MUSL
+	default "cfg-diet" if MENU_TARGET__DIET
+	default "cfg-mingw64" if MENU_TARGET__MINGW
+	default "cfg-termux" if MENU_TARGET__TERMUX
+	default "cfg-android" if MENU_TARGET__ANDROID
+	default "cfg-aarch64" if MENU_TARGET__AARCH64
+	default "cfg-emscripten" if MENU_TARGET__EMSCRIPTEN
+	default "cfg-wasi" if MENU_TARGET__WASI
+	default ""
+config MENU_STATIC
+	bool "link statically"
+	default y if MENU_TARGET__MUSL || MENU_TARGET__DIET
+	help
+	  Turns on each project's own switch for it (LINK_STATIC, BUILD_STATIC, ...).
+config TOOLCHAIN_PREFIX
+	string "toolchain prefix (TOOLCHAIN_PREFIX)"
+endmenu
+
+menu "Dependencies"
+choice
+	prompt "Which missing libraries may be built from source (DEPS_BUILD)"
+	default DEPS_BUILD__REQUESTED
+config DEPS_BUILD__REQUESTED
+	bool "REQUESTED"
+config DEPS_BUILD__NONE
+	bool "NONE"
+config DEPS_BUILD__CMAKE
+	bool "CMAKE"
+config DEPS_BUILD__ALL
+	bool "ALL"
+endchoice
+choice
+	prompt "A missing library that is not built (DEPS_MISSING)"
+	default DEPS_MISSING__DISABLE
+config DEPS_MISSING__DISABLE
+	bool "DISABLE the module"
+config DEPS_MISSING__FAIL
+	bool "FAIL the configure"
+endchoice
+endmenu
+
+menu "Projects"
+source "Config.qjs-projects.in"
+endmenu

@@ -438,3 +438,35 @@ not in the export, so they carry the date only.
 ## 2026-11-19 22:12 - roman
 
 > Could the JIT compiler of one of the JS engines be used as a JS -> amd64/arm64 compiler?
+
+## 2026-11-20 05:14 - roman
+
+> but i want to have it in ~/Sources/js-engines/tools/kconfig/  and it should be started by ```make menuconfig``` and such in  ~/Sources/js-engines/
+
+## 2026-11-20 05:41 - roman
+
+> write the checker first
+
+## 2026-11-20 06:02 - roman
+
+> map them
+
+## 2026-11-20 06:31 - roman
+
+> write the driver
+
+## 2026-11-20 06:44 - roman
+
+> blacklist qjs-imgui and qjs-rgfw for now
+
+## 2026-11-20 06:58 - roman
+
+> could we use the aarch64-linux-android-gcc to cross-compile for termux?
+
+## 2026-11-20 07:06 - roman
+
+> nwe have the termux sysroot mounted under sshfs as ~/mnt/termux/usr/
+
+## 2026-11-20 07:14 - roman
+
+> yes, run it on the phone and update cfg-termux

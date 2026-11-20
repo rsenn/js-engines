@@ -1,0 +1,79 @@
+# tools/kconfig - menuconfig for js-engines
+
+Buildroot's copy of the kernel's kconfig (kernel 4.17-rc2 kconfig with Buildroot patches, the
+quilt `patches/` dir left out), vendored unchanged. GPL-2.0, `COPYING.GPL-2.0` is next to it.
+It gives `conf` (batch), `mconf` (menuconfig, bundled lxdialog), `nconf`, `qconf` and `gconf`.
+There is no kdialog involved. The top-level `Makefile` runs it; nothing here is edited.
+
+```
+make menuconfig            # menu over Config.in, writes ./.config
+make defconfig DEFCONFIG=my.defconfig ; make cmake-args
+make stack STACKFLAGS=-n   # configure every enabled project with the target's cfg-* helper (dry run)
+make savedefconfig         # minimal ./defconfig
+make help
+```
+
+The tools are built on first use into `build/kconfig` (host compiler, needs `libncurses-dev` for
+mconf/nconf, Qt/GTK dev packages for qconf/gconf). bison/flex are not needed (`zconf.*_shipped`).
+
+## Files
+
+| Path | What |
+|---|---|
+| `../../Config.in`, `../../Config.qjs-projects.in` | the menu: engine, target, dependency policy, qjs-* projects with their options |
+| `../../Makefile` | menuconfig, nconfig, xconfig, gconfig, config, oldconfig, olddefconfig, defconfig, `<name>_defconfig`, savedefconfig, all*config, randconfig, cmake-args |
+| `check-options.sh` | `make check-config [CHECKFLAGS="--strict -v"]`: compares the menu with the options each qjs-* project's cmake defines (STALE / unmodelled / dynamic / pending, see its header); `check-options.ignore` silences a finding (`<qjs-name|*> NAME  # reason`) |
+| `stack.sh` | `make stack [STACKFLAGS="-n --build --install --only lws,modules"]`: the driver. For each enabled qjs-* project it runs `<helper> <global -D> <project -D>` from the project directory (`driver configure=` of the plan: a `cfg-*` function, or `cfg` for the host), then optionally builds and installs it. |
+| `config2cmake.sh` | `.config` -> cmake `-D` arguments, one line per project (`make cmake-args`) |
+| `Makefile.br`, `*.c`, `lxdialog/` ... | the vendored kconfig; update by copying `~/Sources/buildroot/support/kconfig/` again (its `README.buildroot` has the procedure) |
+
+## Symbol naming
+
+| Symbol | Meaning |
+|---|---|
+| `NAME` | a cmake variable: a bool is `-DNAME=ON`, a string keeps its value (empty = left out) |
+| `NAME__VALUE` (in a choice) | `-DNAME=VALUE`, e.g. `BUILD_QUICKJS__AUTO` -> `-DBUILD_QUICKJS=AUTO` |
+| `PROJ_<p>` / `PROJ_<p>__<VAR>` | project qjs-`<p>` on / `-D<VAR>` for that project only |
+| `MENU_*` | menu-internal, never passed on; other symbols derive defaults from it (`MENU_STATIC`, `MENU_TARGET__*`) |
+| `DRIVER_*` | not a cmake variable but an input for whatever runs the configure; `make cmake-args` prints `driver key=value` |
+
+There is no `CONFIG_` prefix (the kconfig build sets `-DCONFIG_=""`).
+
+How the selectors map to what the projects accept (checked with `make check-config`):
+
+- **QuickJS source:** there is no engine switch. `BUILD_QUICKJS` (ON/AUTO/OFF), `QUICKJS_GIT_URL` and
+  `QUICKJS_SOURCES_ROOT` are the real variables (cmake/BuildQuickJS.cmake); another QuickJS flavour means another
+  URL or source directory. The cmake of the projects has no quickjs-ng switch.
+- **Target:** a cross build is not a `-D` option but a configure helper, so `MENU_TARGET__*` sets `DRIVER_CONFIGURE`
+  to the `helper:` of `remote-targets/targets.yaml` (cfg-musl, cfg-diet, cfg-mingw64, cfg-termux, cfg-android,
+  cfg-aarch64, cfg-emscripten, cfg-wasi; host: none). The helpers are defined in `~/Sources/shish/cfg-cmake.sh`
+  and `~/Sources/c-utils/cfg.sh`.
+- **Static:** `MENU_STATIC` (on for musl and dietlibc) defaults each project's own switch: `LINK_STATIC`
+  (qjs-modules), `BUILD_STATIC` (qjs-lws). qjs-opencv's `BUILD_SHARED_LIBS` is not mapped yet.
+
+## The driver (`make stack`)
+
+Plan -> commands: `make cmake-args` is the plan, `stack.sh` executes it in menu order and stops at the first
+failure. `QJS_SRC` (default `~/Sources/quickjs`) holds the `qjs-<name>` directories, `CFG_SH` the files that define
+the helpers (default `~/Sources/c-utils/cfg.sh`, then `~/Sources/shish/cfg-cmake.sh`; the first one that defines the
+helper is used). The helper configures into `build/<host>` of the project and prints `builddir=...`, which `--build`
+and `--install` use. Limits: a -D value with a space does not work (arguments are split at spaces); a project that
+needs an installed copy of another project is not checked, only the order is.
+
+Blacklisting: a project that `depends on MENU_BLACKLISTED` in `Config.qjs-projects.in` is not offered and not checked
+(qjs-imgui and qjs-rgfw, 2026-11-20). Delete that line to bring it back.
+
+## Gotchas (verified 2026-11-20)
+
+- The cfg-* helpers use plain variable names (`build`, `host`, `prefix`, `builddir`, ...) and read unset ones. Sourced into
+  the driver's own shell they collided with its variables (`--build` made every build dir `build/1`) and failed under
+  `set -u`; so the helper runs in a child bash.
+
+- The Buildroot copy reads the config file name from `BR2_CONFIG`, not `KCONFIG_CONFIG` (without it
+  conf/mconf write `./.config` wherever they run). `source "x"` lines resolve against the env var `srctree`.
+  The Makefile sets both.
+- Build each tool in its own make call (`make -f Makefile.br mconf`, then `conf`). One call with two goals
+  fails with `#include expects "FILENAME"` / `unknown type name WINDOW`; GNU make 4.2 (MPLAB X) and 4.3 both work.
+- `CONFIG_SHELL=/bin/sh` is needed outside Buildroot, and the object dir needs a `lxdialog/` subdir.
+- `Config.qjs-projects.in` is a first cut read from each project's `option()` lines on 2026-11-20,
+  not checked against real builds.

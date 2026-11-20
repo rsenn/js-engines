@@ -1,0 +1,91 @@
+# js-engines top-level Makefile: configuration only (the engines are built by build-*.sh).
+#
+#   make menuconfig       menu (lxdialog), writes ./.config
+#   make nconfig          the same with ncurses       make xconfig  Qt      make gconfig  GTK
+#   make config           line-oriented questions
+#   make oldconfig | olddefconfig | defconfig [DEFCONFIG=file] | <name>_defconfig (configs/)
+#   make savedefconfig    minimal ./defconfig (DEFCONFIG=file for another name)
+#   make allyesconfig | allnoconfig | alldefconfig | randconfig
+#   make cmake-args       print the cmake -D arguments of .config, one line per project
+#   make check-config     compare the menu with the options the qjs-* projects' cmake accepts
+#   make stack            configure each enabled project with the target's cfg-* helper (STACKFLAGS="-n" dry run)
+#
+# The configuration language and its frontends are Buildroot's copy of the kernel's kconfig,
+# vendored in tools/kconfig (see tools/kconfig/README.md). The menu is Config.in. The tools are
+# built on first use into build/kconfig with the host compiler.
+
+TOPDIR := $(CURDIR)
+KCONFIG_DIR := tools/kconfig
+KCONFIG_BUILD := $(TOPDIR)/build/kconfig
+CONFIG_IN := Config.in
+HOSTCC ?= gcc
+DEFCONFIG ?= defconfig
+
+# The Buildroot copy of kconfig reads the config file name from BR2_CONFIG (not KCONFIG_CONFIG)
+# and resolves `source` lines against srctree.
+CONFIG_ENV := srctree=$(TOPDIR) BR2_CONFIG=$(TOPDIR)/.config
+
+.DEFAULT_GOAL := help
+
+# one make call per tool: a call with two goals (conf and mconf) fails in the lxdialog flags
+$(KCONFIG_BUILD)/%onf:
+	@mkdir -p $(@D)/lxdialog
+	@$(MAKE) --no-print-directory -C $(KCONFIG_DIR) -f Makefile.br CONFIG_SHELL=/bin/sh \
+	    CC="$(HOSTCC)" HOSTCC="$(HOSTCC)" obj=$(@D) $(@F) >$(@D)/$(@F).log 2>&1 || \
+	    { cat $(@D)/$(@F).log; echo "building $(@F) failed (needs libncurses-dev for mconf/nconf)"; exit 1; }
+
+.PHONY: menuconfig nconfig xconfig gconfig config
+menuconfig: $(KCONFIG_BUILD)/mconf
+	@$(CONFIG_ENV) $< $(CONFIG_IN)
+nconfig: $(KCONFIG_BUILD)/nconf
+	@$(CONFIG_ENV) $< $(CONFIG_IN)
+xconfig: $(KCONFIG_BUILD)/qconf
+	@$(CONFIG_ENV) $< $(CONFIG_IN)
+gconfig: $(KCONFIG_BUILD)/gconf
+	@$(CONFIG_ENV) $< $(CONFIG_IN)
+config: $(KCONFIG_BUILD)/conf
+	@$(CONFIG_ENV) $< $(CONFIG_IN)
+
+.PHONY: oldconfig olddefconfig syncconfig
+oldconfig olddefconfig syncconfig: $(KCONFIG_BUILD)/conf
+	@$(CONFIG_ENV) $< --$@ $(CONFIG_IN)
+
+.PHONY: allyesconfig allnoconfig alldefconfig randconfig
+allyesconfig allnoconfig alldefconfig randconfig: $(KCONFIG_BUILD)/conf
+	@$(CONFIG_ENV) $< --$@ $(CONFIG_IN)
+	@$(CONFIG_ENV) $< --olddefconfig $(CONFIG_IN) >/dev/null
+
+.PHONY: defconfig
+defconfig: $(KCONFIG_BUILD)/conf
+	@$(CONFIG_ENV) $< --defconfig=$(DEFCONFIG) $(CONFIG_IN)
+
+# make musl_defconfig loads configs/musl_defconfig
+%_defconfig: $(KCONFIG_BUILD)/conf
+	@test -f configs/$@ || { echo "no configs/$@"; exit 1; }
+	@$(CONFIG_ENV) $< --defconfig=configs/$@ $(CONFIG_IN)
+
+.PHONY: savedefconfig
+savedefconfig: $(KCONFIG_BUILD)/conf
+	@$(CONFIG_ENV) $< --savedefconfig=$(DEFCONFIG) $(CONFIG_IN)
+
+.PHONY: cmake-args
+cmake-args:
+	@test -f .config || { echo "no .config: run make menuconfig or make <name>_defconfig first"; exit 1; }
+	@sh $(KCONFIG_DIR)/config2cmake.sh .config
+
+.PHONY: check-config
+check-config:
+	@sh $(KCONFIG_DIR)/check-options.sh $(CHECKFLAGS)
+
+.PHONY: stack
+stack:
+	@bash $(KCONFIG_DIR)/stack.sh $(STACKFLAGS)
+
+.PHONY: kconfig-clean
+kconfig-clean:
+	rm -rf $(KCONFIG_BUILD)
+
+.PHONY: help
+help:
+	@sed -n '3,11p' Makefile | sed 's/^# \{0,1\}//'
+	@echo "  make kconfig-clean    remove the built kconfig tools (build/kconfig)"

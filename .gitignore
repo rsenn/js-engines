@@ -12,3 +12,8 @@
 
 # old standalone apple-opensource JSC mirror, not used by any build
 /JavaScriptCore/
+
+# kconfig: local configuration and its backups
+/.config
+/.config.old
+/defconfig

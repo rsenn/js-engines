@@ -110,3 +110,18 @@
   napi shim: core milestone (~60 QuickJS functions), loader qjs-napi.node (RTLD_GLOBAL promotion + SONAME libquickjs.so.1.4), constructors as JS wrappers
   (Bun ignores native constructor results), tests/adapter: prebuilt stk.so + opencv.so give identical results on qjsm, Bun and Deno.
   tools/qjs-symbol-audit.sh now compares against libquickjs exports and the adapter.
+
+2026-11-20  kconfig
+  make menuconfig (and nconfig, xconfig, gconfig, config, oldconfig, defconfig, savedefconfig, cmake-args ...) in the repository root: Buildroot's kconfig vendored in tools/kconfig,
+  menu in Config.in + Config.qjs-projects.in, tools built into build/kconfig on first use, tools/kconfig/config2cmake.sh turns .config into cmake arguments per project.
+
+2026-11-20  kconfig
+  tools/kconfig/check-options.sh and make check-config: compare the menu with the options the qjs-* projects' cmake defines (STALE, unmodelled, dynamic, pending), optional check-options.ignore.
+
+2026-11-20  kconfig
+  menu symbols mapped to what the projects accept: ENGINE removed (BUILD_QUICKJS ON/AUTO/OFF, QUICKJS_GIT_URL, QUICKJS_SOURCES_ROOT), TARGET -> MENU_TARGET__* and DRIVER_CONFIGURE (cfg-* helper),
+  STATIC_LINK -> MENU_STATIC defaulting LINK_STATIC and BUILD_STATIC; MENU_*/DRIVER_* conventions in config2cmake.sh and check-options.sh; make check-config: 0 stale.
+
+2026-11-20  kconfig
+  tools/kconfig/stack.sh and make stack: configure (optionally build and install) each enabled project with the target's cfg-* helper, run in a child bash;
+  qjs-imgui and qjs-rgfw blacklisted in the menu (depends on MENU_BLACKLISTED), skipped by check-options.sh.
