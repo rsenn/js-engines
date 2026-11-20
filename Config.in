@@ -90,11 +90,11 @@ config DEPS_BUILD__ALL
 endchoice
 choice
 	prompt "A missing library that is not built (DEPS_MISSING)"
-	default DEPS_MISSING__DISABLE
-config DEPS_MISSING__DISABLE
-	bool "DISABLE the module"
+	default DEPS_MISSING__FAIL
 config DEPS_MISSING__FAIL
 	bool "FAIL the configure"
+config DEPS_MISSING__DISABLE
+	bool "DISABLE the module"
 endchoice
 endmenu
 

@@ -19,16 +19,41 @@ if PROJ_modules
 config PROJ_modules__LINK_STATIC
 	bool "LINK_STATIC"
 	default y if MENU_STATIC
+config PROJ_modules__MODULE_ARCHIVE
+	bool "MODULE_ARCHIVE"
+	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
+	default y
+config PROJ_modules__MODULE_MAGIC
+	bool "MODULE_MAGIC"
+	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
+	default y
+config PROJ_modules__MODULE_MYSQL
+	bool "MODULE_MYSQL"
+	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
+	default y
+config PROJ_modules__MODULE_PGSQL
+	bool "MODULE_PGSQL"
+	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
+	default y
+config PROJ_modules__MODULE_SQLITE
+	bool "MODULE_SQLITE"
+	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
+	default y
 config PROJ_modules__MODULE_BCRYPT
 	bool "MODULE_BCRYPT"
+	default y
 config PROJ_modules__MODULE_DIGEST
 	bool "MODULE_DIGEST"
+	default y
 config PROJ_modules__MODULE_SERIAL
 	bool "MODULE_SERIAL"
+	default y
 config PROJ_modules__MODULE_GPIO
-	bool "MODULE_GPIO"
+	bool "MODULE_GPIO (Raspberry Pi only)"
+	default y if MENU_TARGET__AARCH64
 config PROJ_modules__MODULE_WASM
 	bool "MODULE_WASM"
+	default y
 endif
 
 config PROJ_ffi
@@ -97,16 +122,6 @@ config PROJ_opencv__USE_LCCV__OFF
 	bool "OFF"
 endchoice
 choice
-	prompt "USE_LIBCAMERA (libcamera-opencv static library)"
-	default PROJ_opencv__USE_LIBCAMERA__OFF
-config PROJ_opencv__USE_LIBCAMERA__AUTO
-	bool "AUTO"
-config PROJ_opencv__USE_LIBCAMERA__ON
-	bool "ON"
-config PROJ_opencv__USE_LIBCAMERA__OFF
-	bool "OFF"
-endchoice
-choice
 	prompt "BUILD_LIBCAMERA (build libcamera from source: OFF installed only, AUTO when none found, ON always)"
 	default PROJ_opencv__BUILD_LIBCAMERA__OFF
 config PROJ_opencv__BUILD_LIBCAMERA__AUTO
@@ -116,7 +131,7 @@ config PROJ_opencv__BUILD_LIBCAMERA__ON
 config PROJ_opencv__BUILD_LIBCAMERA__OFF
 	bool "OFF"
 endchoice
-if !PROJ_opencv__USE_LCCV__OFF || !PROJ_opencv__USE_LIBCAMERA__OFF
+if !PROJ_opencv__USE_LCCV__OFF
 config PROJ_opencv__LIBCAMERA_PREFIX
 	string "LIBCAMERA_PREFIX: installed libcamera (empty: pkg-config)"
 config PROJ_opencv__LIBCAMERA_MIN_VERSION
@@ -146,109 +161,39 @@ config PROJ_sound
 	bool "qjs-sound"
 	select PROJ_modules
 if PROJ_sound
-# MODULE_<NAME>: AUTO builds the module when its library is installed or can be built, ON asks for it
-# (a missing library is built, an error when it cannot be), OFF drops it. AUTO is the cmake default and
-# is not passed on. Where a library comes from is BUILD_<LIB> (a name made at configure time, not modelled).
-choice
-	prompt "module labsound (MODULE_LABSOUND)"
-	default PROJ_sound__MODULE_LABSOUND__AUTO
-config PROJ_sound__MODULE_LABSOUND__AUTO
-	bool "AUTO"
-config PROJ_sound__MODULE_LABSOUND__ON
-	bool "ON"
-config PROJ_sound__MODULE_LABSOUND__OFF
-	bool "OFF"
-endchoice
-choice
-	prompt "module stk (MODULE_STK)"
-	default PROJ_sound__MODULE_STK__AUTO
-config PROJ_sound__MODULE_STK__AUTO
-	bool "AUTO"
-config PROJ_sound__MODULE_STK__ON
-	bool "ON"
-config PROJ_sound__MODULE_STK__OFF
-	bool "OFF"
-endchoice
-choice
-	prompt "module portaudio (MODULE_PORTAUDIO)"
-	default PROJ_sound__MODULE_PORTAUDIO__AUTO
-config PROJ_sound__MODULE_PORTAUDIO__AUTO
-	bool "AUTO"
-config PROJ_sound__MODULE_PORTAUDIO__ON
-	bool "ON"
-config PROJ_sound__MODULE_PORTAUDIO__OFF
-	bool "OFF"
-endchoice
-choice
-	prompt "module aubio (MODULE_AUBIO)"
-	default PROJ_sound__MODULE_AUBIO__AUTO
-config PROJ_sound__MODULE_AUBIO__AUTO
-	bool "AUTO"
-config PROJ_sound__MODULE_AUBIO__ON
-	bool "ON"
-config PROJ_sound__MODULE_AUBIO__OFF
-	bool "OFF"
-endchoice
-choice
-	prompt "module portmidi (MODULE_PORTMIDI)"
-	default PROJ_sound__MODULE_PORTMIDI__AUTO
-config PROJ_sound__MODULE_PORTMIDI__AUTO
-	bool "AUTO"
-config PROJ_sound__MODULE_PORTMIDI__ON
-	bool "ON"
-config PROJ_sound__MODULE_PORTMIDI__OFF
-	bool "OFF"
-endchoice
-choice
-	prompt "module sndfile (MODULE_SNDFILE)"
-	default PROJ_sound__MODULE_SNDFILE__AUTO
-config PROJ_sound__MODULE_SNDFILE__AUTO
-	bool "AUTO"
-config PROJ_sound__MODULE_SNDFILE__ON
-	bool "ON"
-config PROJ_sound__MODULE_SNDFILE__OFF
-	bool "OFF"
-endchoice
-choice
-	prompt "module samplerate (MODULE_SAMPLERATE)"
-	default PROJ_sound__MODULE_SAMPLERATE__AUTO
-config PROJ_sound__MODULE_SAMPLERATE__AUTO
-	bool "AUTO"
-config PROJ_sound__MODULE_SAMPLERATE__ON
-	bool "ON"
-config PROJ_sound__MODULE_SAMPLERATE__OFF
-	bool "OFF"
-endchoice
-choice
-	prompt "module soundtouch (MODULE_SOUNDTOUCH)"
-	default PROJ_sound__MODULE_SOUNDTOUCH__AUTO
-config PROJ_sound__MODULE_SOUNDTOUCH__AUTO
-	bool "AUTO"
-config PROJ_sound__MODULE_SOUNDTOUCH__ON
-	bool "ON"
-config PROJ_sound__MODULE_SOUNDTOUCH__OFF
-	bool "OFF"
-endchoice
-choice
-	prompt "module rubberband (MODULE_RUBBERBAND)"
-	default PROJ_sound__MODULE_RUBBERBAND__AUTO
-config PROJ_sound__MODULE_RUBBERBAND__AUTO
-	bool "AUTO"
-config PROJ_sound__MODULE_RUBBERBAND__ON
-	bool "ON"
-config PROJ_sound__MODULE_RUBBERBAND__OFF
-	bool "OFF"
-endchoice
-choice
-	prompt "module sndobj (MODULE_SNDOBJ)"
-	default PROJ_sound__MODULE_SNDOBJ__AUTO
-config PROJ_sound__MODULE_SNDOBJ__AUTO
-	bool "AUTO"
-config PROJ_sound__MODULE_SNDOBJ__ON
-	bool "ON"
-config PROJ_sound__MODULE_SNDOBJ__OFF
-	bool "OFF"
-endchoice
+# MODULE_<NAME>: ON builds the module, and its library when that is missing (a configure error when it
+# cannot); OFF drops it. Always passed on explicitly, never chosen by which libraries are installed.
+# Where a library comes from is BUILD_<LIB> (AUTO/ON/OFF, made at configure time, not modelled).
+config PROJ_sound__MODULE_LABSOUND
+	bool "MODULE_LABSOUND"
+	default y
+config PROJ_sound__MODULE_STK
+	bool "MODULE_STK"
+	default y
+config PROJ_sound__MODULE_PORTAUDIO
+	bool "MODULE_PORTAUDIO"
+	default y
+config PROJ_sound__MODULE_AUBIO
+	bool "MODULE_AUBIO"
+	default y
+config PROJ_sound__MODULE_PORTMIDI
+	bool "MODULE_PORTMIDI"
+	default y
+config PROJ_sound__MODULE_SNDFILE
+	bool "MODULE_SNDFILE"
+	default y
+config PROJ_sound__MODULE_SAMPLERATE
+	bool "MODULE_SAMPLERATE"
+	default y
+config PROJ_sound__MODULE_SOUNDTOUCH
+	bool "MODULE_SOUNDTOUCH"
+	default y
+config PROJ_sound__MODULE_RUBBERBAND
+	bool "MODULE_RUBBERBAND"
+	default y
+config PROJ_sound__MODULE_SNDOBJ
+	bool "MODULE_SNDOBJ"
+	default y
 endif
 
 config PROJ_nanovg

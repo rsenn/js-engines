@@ -555,3 +555,19 @@ not in the export, so they carry the date only.
 ## 2026-11-20 13:05 - roman
 
 > commit and push
+
+## 2026-11-20 13:20 - roman
+
+> ollama-repl harness had been doing work using nemotron model on termux  (ssh termux 'cd ~/Sources/js-bindings/; ls')    .. the work is logged at ~/Sources/js-engines/auto.*  find out what it did...
+
+## 2026-11-20 13:48 - roman
+
+> here is the context it had /mnt/data/Projects/js-engines/2026-11-20-085254-js-engines.txt
+
+## 2026-11-20 14:05 - qjs-sound session (relayed, not typed by roman)
+
+> MODULE_* cmake options are now boolean (ON/OFF only, no AUTO): menuconfig must make each MODULE_* entry a bool, default y (n on WASI/Emscripten for the qjs-modules library modules archive/magic/mysql/pgsql/sqlite). DEPS_MISSING now defaults to FAIL. BUILD_<lib> stays AUTO/ON/OFF.
+
+## 2026-11-20 14:40 - roman
+
+> commit and push

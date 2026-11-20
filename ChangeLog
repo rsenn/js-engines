@@ -145,3 +145,6 @@
   tools/sysroot/sysroot.sh and make sysroot-pi, sysroot-termux, sysroots: copy the headers and libraries of the Pi and Termux mounts into ~/sysroots with rsync, absolute symlinks made relative
   sysroots copied to /mnt/data/sysroots, ~/sysroots links to it
   cfg-termux and cfg-aarch64 (c-utils/cfg.sh) use the local sysroot copies; sysroot.sh keeps the Pi gcc runtime and C++ headers
+
+2026-11-20  kconfig
+  menu: MODULE_* of qjs-sound and qjs-modules are plain bools (default y, an unset one is passed as OFF), DEPS_MISSING defaults to FAIL, USE_LIBCAMERA removed; run make olddefconfig after pulling this
