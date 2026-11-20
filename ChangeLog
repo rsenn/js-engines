@@ -134,3 +134,6 @@
 
 2026-11-20  kconfig
   menu: OPENCV_PREFIX and OpenCV_DIR for qjs-opencv; check-options.sh: the statement state is reset per cmake file (it hid definitions in the next file and made DEPS_BUILD, DEPS_MISSING and TOOLCHAIN_PREFIX look pending), check-options.ignore for names the project only reads
+
+2026-11-20  kconfig
+  menu: qjs-sound MODULE_<NAME> choices (AUTO/ON/OFF per module); config2cmake.sh reads PROJ_<p>__<VAR>__<VALUE> choice members; check-options.sh accepts names made at configure time

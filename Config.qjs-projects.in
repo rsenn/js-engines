@@ -95,6 +95,111 @@ endif
 config PROJ_sound
 	bool "qjs-sound"
 	select PROJ_modules
+if PROJ_sound
+# MODULE_<NAME>: AUTO builds the module when its library is installed or can be built, ON asks for it
+# (a missing library is built, an error when it cannot be), OFF drops it. AUTO is the cmake default and
+# is not passed on. Where a library comes from is BUILD_<LIB> (a name made at configure time, not modelled).
+choice
+	prompt "module labsound (MODULE_LABSOUND)"
+	default PROJ_sound__MODULE_LABSOUND__AUTO
+config PROJ_sound__MODULE_LABSOUND__AUTO
+	bool "AUTO"
+config PROJ_sound__MODULE_LABSOUND__ON
+	bool "ON"
+config PROJ_sound__MODULE_LABSOUND__OFF
+	bool "OFF"
+endchoice
+choice
+	prompt "module stk (MODULE_STK)"
+	default PROJ_sound__MODULE_STK__AUTO
+config PROJ_sound__MODULE_STK__AUTO
+	bool "AUTO"
+config PROJ_sound__MODULE_STK__ON
+	bool "ON"
+config PROJ_sound__MODULE_STK__OFF
+	bool "OFF"
+endchoice
+choice
+	prompt "module portaudio (MODULE_PORTAUDIO)"
+	default PROJ_sound__MODULE_PORTAUDIO__AUTO
+config PROJ_sound__MODULE_PORTAUDIO__AUTO
+	bool "AUTO"
+config PROJ_sound__MODULE_PORTAUDIO__ON
+	bool "ON"
+config PROJ_sound__MODULE_PORTAUDIO__OFF
+	bool "OFF"
+endchoice
+choice
+	prompt "module aubio (MODULE_AUBIO)"
+	default PROJ_sound__MODULE_AUBIO__AUTO
+config PROJ_sound__MODULE_AUBIO__AUTO
+	bool "AUTO"
+config PROJ_sound__MODULE_AUBIO__ON
+	bool "ON"
+config PROJ_sound__MODULE_AUBIO__OFF
+	bool "OFF"
+endchoice
+choice
+	prompt "module portmidi (MODULE_PORTMIDI)"
+	default PROJ_sound__MODULE_PORTMIDI__AUTO
+config PROJ_sound__MODULE_PORTMIDI__AUTO
+	bool "AUTO"
+config PROJ_sound__MODULE_PORTMIDI__ON
+	bool "ON"
+config PROJ_sound__MODULE_PORTMIDI__OFF
+	bool "OFF"
+endchoice
+choice
+	prompt "module sndfile (MODULE_SNDFILE)"
+	default PROJ_sound__MODULE_SNDFILE__AUTO
+config PROJ_sound__MODULE_SNDFILE__AUTO
+	bool "AUTO"
+config PROJ_sound__MODULE_SNDFILE__ON
+	bool "ON"
+config PROJ_sound__MODULE_SNDFILE__OFF
+	bool "OFF"
+endchoice
+choice
+	prompt "module samplerate (MODULE_SAMPLERATE)"
+	default PROJ_sound__MODULE_SAMPLERATE__AUTO
+config PROJ_sound__MODULE_SAMPLERATE__AUTO
+	bool "AUTO"
+config PROJ_sound__MODULE_SAMPLERATE__ON
+	bool "ON"
+config PROJ_sound__MODULE_SAMPLERATE__OFF
+	bool "OFF"
+endchoice
+choice
+	prompt "module soundtouch (MODULE_SOUNDTOUCH)"
+	default PROJ_sound__MODULE_SOUNDTOUCH__AUTO
+config PROJ_sound__MODULE_SOUNDTOUCH__AUTO
+	bool "AUTO"
+config PROJ_sound__MODULE_SOUNDTOUCH__ON
+	bool "ON"
+config PROJ_sound__MODULE_SOUNDTOUCH__OFF
+	bool "OFF"
+endchoice
+choice
+	prompt "module rubberband (MODULE_RUBBERBAND)"
+	default PROJ_sound__MODULE_RUBBERBAND__AUTO
+config PROJ_sound__MODULE_RUBBERBAND__AUTO
+	bool "AUTO"
+config PROJ_sound__MODULE_RUBBERBAND__ON
+	bool "ON"
+config PROJ_sound__MODULE_RUBBERBAND__OFF
+	bool "OFF"
+endchoice
+choice
+	prompt "module sndobj (MODULE_SNDOBJ)"
+	default PROJ_sound__MODULE_SNDOBJ__AUTO
+config PROJ_sound__MODULE_SNDOBJ__AUTO
+	bool "AUTO"
+config PROJ_sound__MODULE_SNDOBJ__ON
+	bool "ON"
+config PROJ_sound__MODULE_SNDOBJ__OFF
+	bool "OFF"
+endchoice
+endif
 
 config PROJ_nanovg
 	bool "qjs-nanovg"

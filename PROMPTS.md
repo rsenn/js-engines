@@ -510,3 +510,23 @@ not in the export, so they carry the date only.
 ## 2026-11-20 09:26 - roman
 
 > commit and push
+
+## 2026-11-20 09:34 - roman
+
+> we use libcamera in qjs-opencv to have access to the raspberry pi camera (see ~/Sources/libcamera/)
+
+## 2026-11-20 09:47 - roman
+
+> talk to the 'qjs-opencv' session... let it make a FindLibcamera.cmake and a BuildLibcamera.cmake which can build it and ensure it supports the raspberry pi camera..
+
+## 2026-11-20 10:02 - roman
+
+> qjs-sound added some MODULE_* options... please update menuconfig to reflect them
+
+## 2026-11-20 10:21 - roman
+
+> i remember it required me to use libcamera 0.5.2, but i don't now if upstream or raspberry pi foundations fork...  but i think both, ~/Sources/quickjs/qjs-opencv/LCCV/ and ~/Sources/quickjs/qjs-opencv/js_raspi_cam.cpp   use it...
+
+## 2026-11-20 10:34 - roman
+
+> commit and push

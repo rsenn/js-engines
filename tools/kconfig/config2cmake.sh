@@ -32,7 +32,8 @@ k ~ /^WRAP_/ {
   next }
 k ~ /^PROJ_[a-z0-9]+$/ { if (v == "y") step("qjs-" substr(k, 6)); next }
 k ~ /^PROJ_/ {
-  split(substr(k, 6), p, "__"); e = p[1]; var = p[2]
+  n3 = split(substr(k, 6), p, "__"); e = p[1]; var = p[2]
+  if (n3 == 3) { if (v == "y" && p[3] != "AUTO") arg("qjs-" e, "-D" var "=" p[3]); next }  # choice member: AUTO is the default
   if (v == "y") arg("qjs-" e, "-D" var "=ON"); else if (v != "") arg("qjs-" e, "-D" var "=" v)
   next }
 k ~ /__/ { split(k, p, "__"); if (v == "y") glob = glob " -D" p[1] "=" p[2]; next }

@@ -87,7 +87,10 @@ $vars"
   mine=$(printf '%s\n' "$menu_items" | awk -v p="$p" 'NF == 2 && $1 == p { print $2 }' | sort -u)
   for v in $mine; do
     ignored "qjs-$p" "$v" && continue
-    printf '%s\n' "$names" | grep -qx "$v" || { echo "  STALE      $v: in the menu, not defined by the project's cmake"; bad=$((bad + 1)); }
+    printf '%s\n' "$names" | grep -qx "$v" && continue
+    # a name made at configure time (MODULE_${_u}) covers every menu name that starts with its fixed part
+    printf '%s\n' "$vars" | awk -v v="$v" '$2 == "dynamic" { n = $1; sub(/\$\{.*/, "", n); if (n != "" && index(v, n) == 1) f = 1 } END { exit !f }' && continue
+    { echo "  STALE      $v: in the menu, not defined by the project's cmake"; bad=$((bad + 1)); }
   done
   printf '%s\n' "$vars" | while read -r v k; do
     [ -n "$v" ] || continue
