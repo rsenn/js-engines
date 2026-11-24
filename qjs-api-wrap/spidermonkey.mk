@@ -10,6 +10,8 @@ ROOT   := $(abspath $(HERE)..)
 SMOBJ  ?= $(ROOT)/build/spidermonkey-esr153-obj
 OUT    ?= $(ROOT)/build/qjs-api-wrap
 SYSLIBS ?= -ldl -lpthread
+# modules built for QuickJS list libquickjs.so.<ver> as a dependency; a bundle gives the adapter that soname (and file name)
+SONAME ?= libqjs-sm.so
 RUSTLIB := $(wildcard $(SMOBJ)/*/release/libjsrust.a)
 QJS    ?= $(HOME)/Sources/quickjs
 CXX    ?= clang++
@@ -21,7 +23,7 @@ EXTRA_OBJ := $(wildcard $(SMOBJ)/mfbt/*.o $(SMOBJ)/mozglue/misc/*.o $(SMOBJ)/mem
 # QuickJS's own helper sources (MIT), which libquickjs normally exports to modules: dbuf_*, unicode_*, lre_*,
 # has_suffix, strstart. lre_realloc is the wrapper's
 QJS_OBJ  := $(OUT)/cutils.o $(OUT)/libregexp.o $(OUT)/libunicode.o
-LDFLAGS  := -shared -Wl,-z,defs $(QJS_OBJ) $(EXTRA_OBJ) $(SMOBJ)/js/src/build/libjs_static.a $(RUSTLIB) -lz $(SYSLIBS) -lm
+LDFLAGS  := -shared -Wl,-soname,$(SONAME) -Wl,-z,defs $(QJS_OBJ) $(EXTRA_OBJ) $(SMOBJ)/js/src/build/libjs_static.a $(RUSTLIB) -lz $(SYSLIBS) -lm
 
 all: $(OUT)/libqjs-sm.so
 check:
