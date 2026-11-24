@@ -16,6 +16,7 @@
 #   --engines       also run the engine build scripts (without it they are listed as skipped)
 #   --build         cmake --build each configured project
 #   --install       --build, then cmake --install (into the helper's prefix, may need rights)
+#   --stage DIR     --install with DESTDIR=DIR (no rights needed): everything lands under DIR/<prefix>, like a package build
 #   --only a,b      only these steps: names without the prefix (v8 is the engine and its wrapper, lws a project)
 #
 # QJS_SRC  (default ~/Sources/quickjs) holds the qjs-<name> directories
@@ -31,7 +32,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
 src=${QJS_SRC:-$HOME/Sources/quickjs}
 cfgfiles=${CFG_SH:-$HOME/Sources/c-utils/cfg.sh:$HOME/Sources/shish/cfg-cmake.sh}
-dry=0; build=0; install=0; engines=0; only=; conf=$top/.config
+dry=0; build=0; install=0; stage=; engines=0; only=; conf=$top/.config
 
 die() { echo "stack.sh: $*" >&2; exit 1; }
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
@@ -42,6 +43,7 @@ while [ $# -gt 0 ]; do
     --engines) engines=1 ;;
     --build) build=1 ;;
     --install) build=1; install=1 ;;
+    --stage) [ $# -ge 2 ] || usage 2; build=1; install=1; stage=$(realpath -m "$2"); shift ;;   # DESTDIR must be absolute
     --only) [ $# -ge 2 ] || usage 2; only=$2; shift ;;
     -h|--help) usage 0 ;;
     -*) usage 2 ;;
@@ -53,11 +55,21 @@ done
 [ -f "$conf" ] || die "no $conf: run make menuconfig (or make <name>_defconfig) first"
 plan=$(sh "$here/config2cmake.sh" "$conf") || die "cannot read $conf"
 
-configure=; jobs=
+configure=; jobs=; toolchain=
 for kv in $(printf '%s\n' "$plan" | sed -n 's/^driver //p'); do
-  case $kv in configure=*) configure=${kv#configure=} ;; jobs=*) jobs=${kv#jobs=} ;; esac
+  case $kv in configure=*) configure=${kv#configure=} ;; jobs=*) jobs=${kv#jobs=} ;; toolchain=*) toolchain=${kv#toolchain=} ;; esac
 done
 helper=${configure:-cfg}
+# a detected toolchain replaces the target helper: plain cfg with TOOLCHAIN (and builddir, PKG_CONFIG) of toolchains.sh
+if [ -n "$toolchain" ]; then
+  helper=cfg
+  if [ "$dry" = 1 ]; then echo "stack: toolchain=$toolchain (toolchains.sh env $toolchain)"
+  else
+    tcenv=$(bash "$here/toolchains.sh" env "$toolchain") || die "toolchain $toolchain: see make toolchains"
+    while IFS== read -r k v; do [ -n "$k" ] && export "$k=$v"; done <<<"$tcenv"
+    echo "stack: toolchain=$toolchain ($TOOLCHAIN)"
+  fi
+fi
 global=$(printf '%s\n' "$plan" | sed -n 's/^global *//p')
 steps=$(printf '%s\n' "$plan" | grep -E '^(engine|wrap|qjs)-' || true)
 [ -n "$steps" ] || die "nothing is enabled in $conf"
@@ -134,8 +146,14 @@ while IFS= read -r line; do
       if [ "$dry" = 1 ]; then
         echo "(cd $dir && $helper $global $args)"
         [ "$build" = 1 ] && echo "(cmake --build <builddir printed by the helper>)"
-        [ "$install" = 1 ] && echo "(cmake --install <builddir>)"
+        [ "$install" = 1 ] && echo "(${stage:+DESTDIR=$stage }cmake --install <builddir>)"
         summary="$summary$name: dry run"$'\n'; continue
+      fi
+      # an in-source CMakeCache.txt makes cmake configure the source directory and ignore the build directory
+      if [ -f "$dir/CMakeCache.txt" ]; then
+        echo "$name: $dir/CMakeCache.txt exists (an in-source configure): cmake would use the source directory, not the build directory." >&2
+        echo "$name: remove CMakeCache.txt, CMakeFiles and the generated Makefile there, then run again" >&2
+        summary="$summary$name: in-source CMakeCache.txt"$'\n'; failed=1; break
       fi
       log=$(mktemp)
       set -f; set -- $global $args; set +f
@@ -149,7 +167,7 @@ while IFS= read -r line; do
       if [ "$build" = 1 ]; then
         if [ -z "$bd" ] || [ ! -f "$dir/$bd/CMakeCache.txt" ]; then st="configured, but no build directory found"; failed=1
         elif ! cmake --build "$dir/$bd" -j"${jobs:-$(nproc)}"; then st="build FAILED"; failed=1
-        elif [ "$install" = 1 ] && ! cmake --install "$dir/$bd"; then st="install FAILED"; failed=1
+        elif [ "$install" = 1 ] && ! env ${stage:+DESTDIR="$stage"} cmake --install "$dir/$bd"; then st="install FAILED"; failed=1
         else st="built ($bd)"; [ "$install" = 1 ] && st="built, installed ($bd)"; fi
       fi
       summary="$summary$name: $st"$'\n'
