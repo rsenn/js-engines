@@ -67,6 +67,48 @@ static JSValue job_fn(JSContext *ctx, int argc, JSValueConst *argv) {
     return JS_UNDEFINED;
 }
 
+
+/* exotic classes: ExA answers one virtual property, ExB intercepts get and set */
+static JSClassID exa_id, exb_id;
+static int exa_get_own_property(JSContext *ctx, JSPropertyDescriptor *desc, JSValueConst obj, JSAtom prop) {
+    const char *n = JS_AtomToCString(ctx, prop);
+    int is = n && !strcmp(n, "magic");
+    JS_FreeCString(ctx, n);
+    if (!is) return 0;
+    if (desc) {
+        desc->flags = JS_PROP_ENUMERABLE | JS_PROP_CONFIGURABLE;
+        desc->value = JS_NewInt32(ctx, 42);
+        desc->getter = desc->setter = JS_UNDEFINED;
+    }
+    return 1;
+}
+static int exa_get_own_property_names(JSContext *ctx, JSPropertyEnum **ptab, uint32_t *plen, JSValueConst obj) {
+    JSPropertyEnum *tab = js_malloc(ctx, sizeof *tab);
+    tab[0].is_enumerable = 1;
+    tab[0].atom = JS_NewAtom(ctx, "magic");
+    *ptab = tab;
+    *plen = 1;
+    return 0;
+}
+static JSClassExoticMethods exa_exotic = { .get_own_property = exa_get_own_property, .get_own_property_names = exa_get_own_property_names };
+static JSClassDef exa_def = { "ExA", NULL, NULL, NULL, &exa_exotic };
+
+static JSValue exb_get_property(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValueConst receiver) {
+    size_t n;
+    const char *s = JS_AtomToCStringLen(ctx, &n, prop);
+    JSValue r = JS_NewInt32(ctx, (int)n);
+    JS_FreeCString(ctx, s);
+    return r;
+}
+static int exb_set_property(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValueConst value, JSValueConst receiver, int flags) {
+    JSValue g = JS_GetGlobalObject(ctx);
+    JS_SetPropertyStr(ctx, g, "last_set", JS_AtomToValue(ctx, prop));
+    JS_FreeValue(ctx, g);
+    return 1;
+}
+static JSClassExoticMethods exb_exotic = { .get_property = exb_get_property, .set_property = exb_set_property };
+static JSClassDef exb_def = { "ExB", NULL, NULL, NULL, &exb_exotic };
+
 static JSValue throwing_fn(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     return JS_ThrowTypeError(ctx, "boom %d", 42);
 }
@@ -269,6 +311,34 @@ int main(int argc, char **argv) {
         free(bc);
     }
 
+    /* exotic classes */
+    {
+        JS_NewClassID(&exa_id);
+        JS_NewClassID(&exb_id);
+        CHECK(JS_NewClass(rt, exa_id, &exa_def) == 0);
+        CHECK(JS_NewClass(rt, exb_id, &exb_def) == 0);
+        JS_SetClassProto(ctx, exa_id, JS_NewObject(ctx));
+        JS_SetClassProto(ctx, exb_id, JS_NewObject(ctx));
+        JSValue g = JS_GetGlobalObject(ctx);
+        JSValue a = JS_NewObjectClass(ctx, exa_id), b = JS_NewObjectClass(ctx, exb_id);
+        int marker;
+        JS_SetOpaque(a, &marker);
+        CHECK(JS_GetOpaque(a, exa_id) == &marker);
+        CHECK(JS_GetClassID(a) == exa_id);
+        JS_SetPropertyStr(ctx, g, "ea", a);
+        JS_SetPropertyStr(ctx, g, "eb", b);
+        JS_FreeValue(ctx, g);
+        CHECK(eval_int(ctx, "ea.magic") == 42);
+        CHECK(eval_int(ctx, "ea.nothing === undefined ? 1 : 0") == 1);
+        CHECK(eval_int(ctx, "('magic' in ea) ? 1 : 0") == 1);
+        CHECK(eval_int(ctx, "('nothing' in ea) ? 1 : 0") == 0);
+        CHECK(eval_int(ctx, "Object.keys(ea).join()==='magic' ? 1 : 0") == 1);
+        CHECK(eval_int(ctx, "ea.plain = 7; ea.plain") == 7);
+        CHECK(eval_int(ctx, "eb.hello") == 5);
+        CHECK(eval_int(ctx, "eb.xy") == 2);
+        CHECK(eval_int(ctx, "eb.fresh = 1; last_set === 'fresh' ? 1 : 0") == 1);
+    }
+
     /* BigInt, JSON */
     {
         JSValue b = JS_NewBigInt64(ctx, -1234567890123LL);
@@ -325,6 +395,16 @@ int main(int argc, char **argv) {
         JS_FreeValue(ctx, p);
         JS_FreeValue(ctx, fns[0]);
         JS_FreeValue(ctx, fns[1]);
+    }
+
+    /* debugging aid: sm-qjs-test FILE EXPR prints EXPR after the exotic objects exist */
+    if (argc > 2) {
+        JSValue v = eval(ctx, argv[2]);
+        const char *s = JS_ToCString(ctx, v);
+        printf("%s => %s\n", argv[2], s ? s : "(exception)");
+        if (!s) dump_exception(ctx);
+        JS_FreeCString(ctx, s);
+        JS_FreeValue(ctx, v);
     }
 
     /* the example module point.c: a class with a constructor, getters and subclassing from JS */

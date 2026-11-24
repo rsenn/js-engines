@@ -48,6 +48,8 @@
 #include "js/String.h"
 #include "js/Id.h"
 #include "js/Interrupt.h"
+#include "js/Proxy.h"
+#include "js/Wrapper.h"
 
 #include "mozjemalloc_types.h"
 #include <cmath>
@@ -87,6 +89,8 @@ struct ClassInfo {
     JSClassCall *call = nullptr;
     JSValue proto = JS_UNDEFINED;     /* owned reference, like class_proto[] */
     JSClass *clasp = nullptr;
+    const JSClassExoticMethods *exotic = nullptr;
+    const void *handler = nullptr;    /* ExoticHandler, when the class has exotic methods */
 };
 
 struct JSContext;
@@ -670,7 +674,16 @@ static ClassInfo &class_at(JSClassID id) {
     return g_classes[id];
 }
 
+/* an instance of a class with exotic methods is a proxy around the classed
+   object, which carries the class id and the opaque pointer */
+static const char g_exotic_family = 0;
+static JSObject *real_of(JSObject *o) {
+    if (js::IsProxy(o) && js::GetProxyHandler(o)->family() == &g_exotic_family) return js::GetProxyTargetObject(o);
+    return o;
+}
+
 static JSClassID class_id_of(JSObject *o) {
+    o = real_of(o);
     auto it = g_by_clasp.find(JS::GetClass(o));
     return it == g_by_clasp.end() ? 0 : it->second;
 }
@@ -690,12 +703,17 @@ static void sm_finalize(JS::GCContext *, JSObject *obj) {
 }
 
 static bool sm_class_call(SMContext *cx, unsigned argc, JS::Value *vp);
+static JSObject *new_exotic_proxy(JSContext *ctx, JSClassID id, JS::HandleValue target, JS::HandleObject proto);
+static unsigned attrs_of(int flags, bool accessor);
+static bool pack_args(JSContext *ctx, int argc, JSValueConst *argv, JS::RootedValueVector &out);
 
 extern "C" int JS_NewClass(JSRuntime *, JSClassID id, const JSClassDef *def) {
     ClassInfo &ci = class_at(id);
     ci.name = def->class_name;
     ci.fin = def->finalizer;
     ci.call = def->call;
+    ci.exotic = def->exotic;
+    ci.handler = nullptr;
     JSClassOps *ops = new JSClassOps{};
     ops->finalize = sm_finalize;
     if (def->call) ops->call = sm_class_call;
@@ -727,6 +745,11 @@ extern "C" JSValue JS_NewObjectProtoClass(JSContext *ctx, JSValueConst proto, JS
     JS::SetReservedSlot(o, 0, JS::Int32Value((int32_t)id));
     JS::SetReservedSlot(o, 1, JS::PrivateValue(nullptr));
     JS::RootedValue v(cx, JS::ObjectValue(*o));
+    if (g_classes[id].exotic) {
+        JS::RootedObject px(cx, new_exotic_proxy(ctx, id, v, po));
+        if (!px) return JS_EXCEPTION;
+        v.setObject(*px);
+    }
     return from_sm(ctx, v);
 }
 
@@ -758,7 +781,7 @@ extern "C" JSValue JS_NewObjectProto(JSContext *ctx, JSValueConst proto) {
 
 extern "C" void JS_SetOpaque(JSValue obj, void *opaque) {
     if (!is_obj(obj)) return;
-    JSObject *o = &to_sm(obj).toObject();
+    JSObject *o = real_of(&to_sm(obj).toObject());
     if (class_id_of(o)) JS::SetReservedSlot(o, 1, JS::PrivateValue(opaque));
 }
 
@@ -766,7 +789,7 @@ extern "C" void *JS_GetOpaque(JSValueConst obj, JSClassID id) {
     if (!is_obj(obj)) return nullptr;
     Box *b = box_of(JS_VALUE_GET_PTR(obj));
     if (b->b.kind == FINAL) return b->b.fin_id == id ? b->b.fin_opaque : nullptr;
-    JSObject *o = &to_sm(obj).toObject();
+    JSObject *o = real_of(&to_sm(obj).toObject());
     if (!JS::GetClass(o) || class_id_of(o) != id) return nullptr;
     return JS::GetReservedSlot(o, 1).toPrivate();
 }
@@ -1473,6 +1496,223 @@ extern "C" JSValue JS_ReadObject(JSContext *c, const uint8_t *, size_t, int) {
 }
 
 extern "C" void JS_MarkValue(JSRuntime *, JSValueConst, JS_MarkFunc *) {}   /* no cycle collector */
+
+
+/* -------------------------------------------------------- exotic classes */
+
+/* JSClassExoticMethods on a proxy: the proxy forwards to the classed object,
+   and asks the QuickJS hooks about what the object itself does not have,
+   the order QuickJS uses (ordinary properties first, then the hooks) */
+struct ExoticHandler : public js::ForwardingProxyHandler {
+    JSClassID id;
+    const JSClassExoticMethods *em;
+    ExoticHandler(JSClassID i, const JSClassExoticMethods *e) : js::ForwardingProxyHandler(&g_exotic_family), id(i), em(e) {}
+
+    /* the hook caller's view: the QuickJS context, the proxy as a JSValue, the key as an atom */
+    struct Call {
+        JSContext *ctx;
+        JSValue self;
+        JSAtom atom;
+        Call(SMContext *cx, JS::HandleObject proxy, JS::HandleId key) {
+            ctx = g_cur;
+            JS::RootedValue pv(cx, JS::ObjectValue(*proxy));
+            self = from_sm(ctx, pv);
+            atom = key.get().isVoid() ? 0 : atom_of_id(ctx, key);
+        }
+        ~Call() { JS_FreeValue(ctx, self); }
+    };
+
+    static bool own_on_target(SMContext *cx, JS::HandleObject proxy, JS::HandleId id, bool *found) {
+        JS::RootedObject target(cx, js::GetProxyTargetObject(proxy));
+        JS::Rooted<mozilla::Maybe<JS::PropertyDescriptor>> d(cx);
+        if (!JS_GetOwnPropertyDescriptorById(cx, target, id, &d)) return false;
+        *found = d.isSome();
+        return true;
+    }
+
+    static bool hook_failed(SMContext *cx) {
+        if (!JS_IsExceptionPending(cx)) JS_ReportErrorASCII(cx, "exotic method failed");
+        return false;
+    }
+
+    /* the descriptor a get_own_property hook filled, as an engine descriptor */
+    static void to_desc(Call &c, JSPropertyDescriptor &d, JS::MutableHandle<mozilla::Maybe<JS::PropertyDescriptor>> out) {
+        SMContext *cx = c.ctx->rt->cx;
+        bool acc = d.flags & JS_PROP_GETSET;
+        JS::RootedValue v(cx, to_sm(d.value)), gv(cx, to_sm(d.getter)), sv(cx, to_sm(d.setter));
+        unsigned attrs = attrs_of(d.flags, acc);
+        if (acc) out.set(mozilla::Some(JS::PropertyDescriptor::Accessor(gv.isObject() ? &gv.toObject() : nullptr,
+                                                                          sv.isObject() ? &sv.toObject() : nullptr, attrs)));
+        else out.set(mozilla::Some(JS::PropertyDescriptor::Data(v, attrs)));
+        JS_FreeValue(c.ctx, d.value);
+        JS_FreeValue(c.ctx, d.getter);
+        JS_FreeValue(c.ctx, d.setter);
+    }
+
+    bool getOwnPropertyDescriptor(SMContext *cx, JS::HandleObject proxy, JS::HandleId id,
+                                  JS::MutableHandle<mozilla::Maybe<JS::PropertyDescriptor>> desc) const override {
+        if (!js::ForwardingProxyHandler::getOwnPropertyDescriptor(cx, proxy, id, desc)) return false;
+        if (desc.isSome() || !em->get_own_property) return true;
+        Call c(cx, proxy, id);
+        JSPropertyDescriptor d = { 0, JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED };
+        int r = em->get_own_property(c.ctx, &d, c.self, c.atom);
+        if (r < 0) return hook_failed(cx);
+        if (r > 0) to_desc(c, d, desc);
+        return true;
+    }
+
+    bool ownPropertyKeys(SMContext *cx, JS::HandleObject proxy, JS::MutableHandleIdVector props) const override {
+        if (!js::ForwardingProxyHandler::ownPropertyKeys(cx, proxy, props)) return false;
+        if (!em->get_own_property_names) return true;
+        JS::RootedId none(cx, JS::PropertyKey::Void());
+        Call c(cx, proxy, none);
+        JSPropertyEnum *tab = nullptr;
+        uint32_t len = 0;
+        if (em->get_own_property_names(c.ctx, &tab, &len, c.self) < 0) return hook_failed(cx);
+        JS::RootedId key(cx);
+        bool ok = true;
+        for (uint32_t i = 0; ok && i < len; i++)
+            ok = atom_id(c.ctx, tab[i].atom, &key) && props.append(key.get());
+        JS_FreePropertyEnum(c.ctx, tab, len);
+        return ok;
+    }
+
+    /* Object.keys and for-in ask for the own enumerable keys: the keys of ownPropertyKeys that are enumerable strings */
+    bool getOwnEnumerablePropertyKeys(SMContext *cx, JS::HandleObject proxy, JS::MutableHandleIdVector props) const override {
+        JS::RootedIdVector all(cx);
+        if (!ownPropertyKeys(cx, proxy, &all)) return false;
+        JS::RootedId id(cx);
+        JS::Rooted<mozilla::Maybe<JS::PropertyDescriptor>> d(cx);
+        for (size_t i = 0; i < all.length(); i++) {
+            id = all[i];
+            if (id.isSymbol()) continue;
+            if (!getOwnPropertyDescriptor(cx, proxy, id, &d)) return false;
+            if (d.isSome() && d->enumerable() && !props.append(id.get())) return false;
+        }
+        return true;
+    }
+    bool enumerate(SMContext *cx, JS::HandleObject proxy, JS::MutableHandleIdVector props) const override {
+        return getOwnEnumerablePropertyKeys(cx, proxy, props);
+    }
+
+    bool hasOwn(SMContext *cx, JS::HandleObject proxy, JS::HandleId id, bool *bp) const override {
+        JS::Rooted<mozilla::Maybe<JS::PropertyDescriptor>> d(cx);
+        if (!getOwnPropertyDescriptor(cx, proxy, id, &d)) return false;
+        *bp = d.isSome();
+        return true;
+    }
+
+    bool has(SMContext *cx, JS::HandleObject proxy, JS::HandleId id, bool *bp) const override {
+        if (!js::ForwardingProxyHandler::has(cx, proxy, id, bp)) return false;
+        if (*bp) return true;
+        if (!em->has_property && !em->get_own_property) return true;
+        Call c(cx, proxy, id);
+        if (em->has_property) {
+            int r = em->has_property(c.ctx, c.self, c.atom);
+            if (r < 0) return hook_failed(cx);
+            *bp = r > 0;
+            return true;
+        }
+        JSPropertyDescriptor d = { 0, JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED };
+        int r = em->get_own_property(c.ctx, &d, c.self, c.atom);
+        if (r < 0) return hook_failed(cx);
+        if (r > 0) { *bp = true; JS_FreeValue(c.ctx, d.value); JS_FreeValue(c.ctx, d.getter); JS_FreeValue(c.ctx, d.setter); }
+        return true;
+    }
+
+    bool get(SMContext *cx, JS::HandleObject proxy, JS::HandleValue receiver, JS::HandleId id,
+             JS::MutableHandleValue vp) const override {
+        bool own;
+        if (!own_on_target(cx, proxy, id, &own)) return false;
+        if (own || (!em->get_property && !em->get_own_property))
+            return js::ForwardingProxyHandler::get(cx, proxy, receiver, id, vp);
+        Call c(cx, proxy, id);
+        if (em->get_property) {
+            JSValue rcv = from_sm_tmp(c.ctx, receiver);
+            JSValue r = em->get_property(c.ctx, c.self, c.atom, rcv);
+            JS_FreeValue(c.ctx, rcv);
+            if (JS_IsException(r)) return hook_failed(cx);
+            vp.set(to_sm(r));
+            JS_FreeValue(c.ctx, r);        /* vp roots the engine value, the box was only a handle */
+            return true;
+        }
+        JSPropertyDescriptor d = { 0, JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED };
+        int r = em->get_own_property(c.ctx, &d, c.self, c.atom);
+        if (r < 0) return hook_failed(cx);
+        if (r == 0) return js::ForwardingProxyHandler::get(cx, proxy, receiver, id, vp);
+        bool ok = true;
+        if (d.flags & JS_PROP_GETSET) {
+            if (JS_IsUndefined(d.getter)) vp.setUndefined();
+            else { JSValue g = JS_Call(c.ctx, d.getter, c.self, 0, nullptr); ok = !JS_IsException(g); if (ok) vp.set(to_sm(g)); JS_FreeValue(c.ctx, g); }
+        } else {
+            vp.set(to_sm(d.value));
+        }
+        JS_FreeValue(c.ctx, d.value);
+        JS_FreeValue(c.ctx, d.getter);
+        JS_FreeValue(c.ctx, d.setter);
+        return ok;
+    }
+
+    bool set(SMContext *cx, JS::HandleObject proxy, JS::HandleId id, JS::HandleValue v, JS::HandleValue receiver,
+             JS::ObjectOpResult &result) const override {
+        bool own;
+        if (!own_on_target(cx, proxy, id, &own)) return false;
+        if (own || !em->set_property) return js::ForwardingProxyHandler::set(cx, proxy, id, v, receiver, result);
+        Call c(cx, proxy, id);
+        JSValue val = from_sm_tmp(c.ctx, v), rcv = from_sm_tmp(c.ctx, receiver);
+        int r = em->set_property(c.ctx, c.self, c.atom, val, rcv, 0);
+        JS_FreeValue(c.ctx, val);
+        JS_FreeValue(c.ctx, rcv);
+        if (r < 0) return hook_failed(cx);
+        return r ? result.succeed() : result.failReadOnly();
+    }
+
+    bool delete_(SMContext *cx, JS::HandleObject proxy, JS::HandleId id, JS::ObjectOpResult &result) const override {
+        bool own;
+        if (!own_on_target(cx, proxy, id, &own)) return false;
+        if (own || !em->delete_property) return js::ForwardingProxyHandler::delete_(cx, proxy, id, result);
+        Call c(cx, proxy, id);
+        int r = em->delete_property(c.ctx, c.self, c.atom);
+        if (r < 0) return hook_failed(cx);
+        return r ? result.succeed() : result.failCantDelete();
+    }
+
+    bool defineProperty(SMContext *cx, JS::HandleObject proxy, JS::HandleId id, JS::Handle<JS::PropertyDescriptor> desc,
+                        JS::ObjectOpResult &result) const override {
+        bool own;
+        if (!own_on_target(cx, proxy, id, &own)) return false;
+        if (own || !em->define_own_property) return js::ForwardingProxyHandler::defineProperty(cx, proxy, id, desc, result);
+        Call c(cx, proxy, id);
+        int flags = (desc.configurable() ? JS_PROP_CONFIGURABLE : 0) | (desc.enumerable() ? JS_PROP_ENUMERABLE : 0) |
+                    JS_PROP_HAS_CONFIGURABLE | JS_PROP_HAS_ENUMERABLE;
+        JSValue val = JS_UNDEFINED, get = JS_UNDEFINED, set = JS_UNDEFINED;
+        if (desc.isAccessorDescriptor()) {
+            JS::RootedValue gv(cx, desc.hasGetter() && desc.getter() ? JS::ObjectValue(*desc.getter()) : JS::UndefinedValue());
+            JS::RootedValue sv(cx, desc.hasSetter() && desc.setter() ? JS::ObjectValue(*desc.setter()) : JS::UndefinedValue());
+            get = from_sm_tmp(c.ctx, gv);
+            set = from_sm_tmp(c.ctx, sv);
+            flags |= JS_PROP_HAS_GET | JS_PROP_HAS_SET;
+        } else {
+            JS::RootedValue dv(cx, desc.hasValue() ? desc.value() : JS::UndefinedValue());
+            val = from_sm_tmp(c.ctx, dv);
+            flags |= JS_PROP_HAS_VALUE | JS_PROP_HAS_WRITABLE | (desc.writable() ? JS_PROP_WRITABLE : 0);
+        }
+        int r = em->define_own_property(c.ctx, c.self, c.atom, val, get, set, flags);
+        JS_FreeValue(c.ctx, val);
+        JS_FreeValue(c.ctx, get);
+        JS_FreeValue(c.ctx, set);
+        if (r < 0) return hook_failed(cx);
+        return r ? result.succeed() : result.failCantDefineWindowNonConfigurable();
+    }
+
+    static JSValue from_sm_tmp(JSContext *ctx, JS::HandleValue v) { return from_sm(ctx, v); }
+};
+
+static JSObject *new_exotic_proxy(JSContext *ctx, JSClassID id, JS::HandleValue target, JS::HandleObject proto) {
+    ClassInfo &ci = g_classes[id];
+    if (!ci.handler) ci.handler = new ExoticHandler(id, ci.exotic);
+    return js::NewProxyObject(ctx->rt->cx, (const ExoticHandler *)ci.handler, target, proto);
+}
 
 /* ------------------------------------------------- small quickjs.h functions */
 
