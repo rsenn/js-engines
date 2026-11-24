@@ -32,7 +32,9 @@ $strip --strip-unneeded "$d/lib/libquickjs.so.1.4" "$d/bin/qjs-sm"
 for m in "${modules[@]}"; do cp "$m" "$d/lib/quickjs/"; $strip --strip-unneeded "$d/lib/quickjs/$(basename "$m")"; done
 for l in "${libs[@]}"; do
   # the files the dynamic linker asks for by soname (libX.so.N), symlinks followed
-  for f in "$l"/*.so.*; do
+  # Android names have no version (libX.so): then those files are the ones
+  set -- "$l"/*.so.*; [ -e "$1" ] || set -- "$l"/*.so
+  for f in "$@"; do
     case $(basename "$f") in *.so.*.*) continue ;; esac
     cp -L "$f" "$d/lib/ext/$(basename "$f")"
     $strip --strip-unneeded "$d/lib/ext/$(basename "$f")" 2>/dev/null || true
@@ -43,7 +45,7 @@ cat > "$d/bin/run" <<'EOR'
 #!/bin/sh
 # run SCRIPT [ARGS]: qjs-sm with the bundle's libraries and modules
 here=$(cd "$(dirname "$0")/.." && pwd)
-LD_LIBRARY_PATH=$here/lib:$here/lib/ext${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+LD_LIBRARY_PATH=$here/lib:$here/lib/ext${PREFIX:+:$PREFIX/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}   # PREFIX: Termux
 QUICKJS_MODULE_PATH=$here/lib/quickjs${QUICKJS_MODULE_PATH:+:$QUICKJS_MODULE_PATH}
 export LD_LIBRARY_PATH QUICKJS_MODULE_PATH
 exec "$here/bin/qjs-sm" "$@"
