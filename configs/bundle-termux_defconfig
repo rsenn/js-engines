@@ -1,5 +1,4 @@
 MENU_TARGET__TERMUX=y
-DEPS_BUILD__ALL=y
 # PROJ_modules__MODULE_MYSQL is not set
 # PROJ_modules__MODULE_PGSQL is not set
 # PROJ_modules__MODULE_ARCHIVE is not set
@@ -7,7 +6,7 @@ DEPS_BUILD__ALL=y
 # PROJ_modules__MODULE_WASM is not set
 # PROJ_modules__MODULE_GPIO is not set
 PROJ_opencv=y
-PROJ_opencv__OPENCV_PREFIX="/opt/opencv-5.1.0-aarch64-termux-stage/data/data/com.termux/files/usr/opt/opencv-5.1.0"
+PROJ_opencv__OpenCV_DIR="/opt/opencv-5.1.0-aarch64-termux-stage/data/data/com.termux/files/usr/opt/opencv-5.1.0/lib/cmake/opencv5"
 PROJ_sound=y
 # PROJ_sound__MODULE_LABSOUND is not set
 # PROJ_sound__MODULE_STK is not set
