@@ -15,13 +15,22 @@
 #   N=/opt/android-ndk-r29; T=toolchains/llvm/prebuilt
 #   rsync -a $N/source.properties termux:<repo>/build/fake-ndk/
 #   rsync -a $N/$T/linux-x86_64/sysroot/ termux:<repo>/build/fake-ndk/$T/linux-aarch64/sysroot/
+# Cross build for a Linux/glibc board (the Raspberry Pi): SYSROOT=<dir of a target sysroot copy, see `make sysroot-pi`>
+# and TARGET=aarch64-linux-gnu (default for a SYSROOT build). The objdir is then build/spidermonkey-esr153-<arch>-obj, the
+# rust target must be installed (`rustup target add aarch64-unknown-linux-gnu`), the compiler is the host clang with lld.
 # CONFIGURE_ONLY=1 stops after `mach configure`. See NOTES.md, "SpiderMonkey on Termux".
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SM_DIR="${SCRIPT_DIR}/spidermonkey"
-OBJ="${OBJ:-${SCRIPT_DIR}/build/spidermonkey-esr153-obj}"
+SYSROOT="${SYSROOT:-}"
+TARGET="${TARGET:-aarch64-linux-gnu}"
+if [[ -n "${SYSROOT}" ]]; then
+    OBJ="${OBJ:-${SCRIPT_DIR}/build/spidermonkey-esr153-${TARGET%%-*}-obj}"
+else
+    OBJ="${OBJ:-${SCRIPT_DIR}/build/spidermonkey-esr153-obj}"
+fi
 JOBS="${JOBS:-$(nproc)}"
 
 echo "=== SpiderMonkey (ESR 153): source ${SM_DIR}, objdir ${OBJ}, jobs ${JOBS} ==="
@@ -61,6 +70,9 @@ if [[ "${TERMUX}" == 1 ]]; then
     # Termux's clang headers must link against Termux's libc++ and libunwind, not the NDK's
     ln -sf "${PREFIX}/lib/libc++_shared.so" "${NDK_LIB}/libc++_shared.so"
     ln -sf "${PREFIX}/lib/libunwind.a" "${NDK_LIB}/libunwind.a"
+    # mozglue links with -static-libstdc++, but Termux's clang then still emits -lc++_shared (in static mode, so
+    # lld wants libc++_shared.a): hand it the NDK's static libc++ (r29 is clang 21, like Termux's)
+    printf 'INPUT(libc++_static.a libc++abi.a)\n' > "${NDK_LIB}/libc++_shared.a"
 
     # Python 3.13+ on Android says platform.uname().system == "Android"; mozinfo only knows Linux and crashes in
     # config.status ("got 'unknown'")
@@ -95,9 +107,17 @@ fi
 export CBINDGEN
 export MOZBUILD_STATE_PATH="${SCRIPT_DIR}/build/mozbuild-state"
 export MOZCONFIG="${SCRIPT_DIR}/build/spidermonkey.mozconfig"
+MOZCONFIG="${MOZCONFIG_FILE:-${SCRIPT_DIR}/build/spidermonkey${SYSROOT:+-${TARGET%%-*}}.mozconfig}"
+export MOZCONFIG
+if [[ -n "${SYSROOT}" ]]; then
+    _cc="clang --target=${TARGET} --sysroot=${SYSROOT} -fuse-ld=lld"
+    _cxx="clang++ --target=${TARGET} --sysroot=${SYSROOT} -fuse-ld=lld"
+else
+    _cc=clang _cxx=clang++
+fi
 cat > "${MOZCONFIG}" <<EOC
-CC=clang
-CXX=clang++
+CC="${_cc}"
+CXX="${_cxx}"
 ac_add_options --enable-project=js
 ac_add_options --enable-optimize
 ac_add_options --disable-debug
@@ -105,6 +125,14 @@ ac_add_options --disable-tests
 mk_add_options MOZ_OBJDIR=${OBJ}
 mk_add_options MOZ_MAKE_FLAGS=-j${JOBS}
 EOC
+if [[ -n "${SYSROOT}" ]]; then
+    cat >> "${MOZCONFIG}" <<EOC
+HOST_CC=clang
+HOST_CXX=clang++
+ac_add_options --target=${TARGET}
+ac_add_options --with-sysroot=${SYSROOT}
+EOC
+fi
 if [[ "${TERMUX}" == 1 ]]; then
     cat >> "${MOZCONFIG}" <<EOC
 ac_add_options --target=aarch64-unknown-linux-android24

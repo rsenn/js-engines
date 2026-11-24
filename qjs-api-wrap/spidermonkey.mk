@@ -5,11 +5,15 @@
 #   make -f spidermonkey.mk syms    list the JS_* functions the wrapper defines
 HERE   := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT   := $(abspath $(HERE)..)
-SMOBJ  := $(ROOT)/build/spidermonkey-esr153-obj
-OUT    := $(ROOT)/build/qjs-api-wrap
+# a cross or other-target build: SMOBJ=<objdir of that target's SpiderMonkey> OUT=<output dir> CC='clang --target=... --sysroot=...'
+# CXX likewise, SYSLIBS the libraries libc does not carry (-ldl -lpthread on glibc, nothing on bionic)
+SMOBJ  ?= $(ROOT)/build/spidermonkey-esr153-obj
+OUT    ?= $(ROOT)/build/qjs-api-wrap
+SYSLIBS ?= -ldl -lpthread
+RUSTLIB := $(wildcard $(SMOBJ)/*/release/libjsrust.a)
 QJS    ?= $(HOME)/Sources/quickjs
-CXX    := clang++
-CC     := clang
+CXX    ?= clang++
+CC     ?= clang
 CXXFLAGS := -std=gnu++20 -O1 -g -fPIC -fno-rtti -fno-exceptions -w -DXP_UNIX -DXP_LINUX -I$(SMOBJ)/dist/include -I$(QJS)
 # libjs_static.a leaves mfbt, mozglue and mozalloc to the embedder (the js shell links their objects), so
 # they are linked in here from the objdir
@@ -17,7 +21,7 @@ EXTRA_OBJ := $(wildcard $(SMOBJ)/mfbt/*.o $(SMOBJ)/mozglue/misc/*.o $(SMOBJ)/mem
 # QuickJS's own helper sources (MIT), which libquickjs normally exports to modules: dbuf_*, unicode_*, lre_*,
 # has_suffix, strstart. lre_realloc is the wrapper's
 QJS_OBJ  := $(OUT)/cutils.o $(OUT)/libregexp.o $(OUT)/libunicode.o
-LDFLAGS  := -shared -Wl,-z,defs $(QJS_OBJ) $(EXTRA_OBJ) $(SMOBJ)/js/src/build/libjs_static.a $(SMOBJ)/x86_64-unknown-linux-gnu/release/libjsrust.a -lz -lpthread -ldl -lm
+LDFLAGS  := -shared -Wl,-z,defs $(QJS_OBJ) $(EXTRA_OBJ) $(SMOBJ)/js/src/build/libjs_static.a $(RUSTLIB) -lz $(SYSLIBS) -lm
 
 all: $(OUT)/libqjs-sm.so
 check:
@@ -46,7 +50,7 @@ $(OUT)/quickjs-find-module.o: $(QJS)/quickjs-find-module.c $(OUT)/quickjs-config
 	$(CC) -O1 -g -fPIC -I$(OUT) -I$(QJS) -D_GNU_SOURCE -c $< -o $@
 $(OUT)/qjs-sm: $(HERE)qjs-sm.c $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o $(OUT)/libqjs-sm.so
 	$(CC) -O1 -g -I$(QJS) -c $(HERE)qjs-sm.c -o $(OUT)/qjs-sm.o
-	$(CXX) $(OUT)/qjs-sm.o $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o -L$(OUT) -lqjs-sm -Wl,-rpath,'$$ORIGIN' -lm -ldl -lpthread -o $@
+	$(CXX) $(OUT)/qjs-sm.o $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o -L$(OUT) -lqjs-sm -Wl,-rpath,'$$ORIGIN' -lm $(SYSLIBS) -o $@
 shell: $(OUT)/qjs-sm
 
 # the host: plain C against the real quickjs.h, plus the unmodified example module
