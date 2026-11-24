@@ -1,13 +1,20 @@
-# Experiment: sm-qjs-wrap.cpp against the SpiderMonkey (Firefox ESR 153) built by ../build-spidermonkey.sh
+# Experiment: sm-qjs-wrap.cpp = the QuickJS C API on SpiderMonkey (Firefox ESR 153 built by ../build-spidermonkey.sh)
 #   make -f spidermonkey.mk check   syntax-only compile
-#   make -f spidermonkey.mk         build libqjs-sm.so (static libjs linked in)
+#   make -f spidermonkey.mk         build libqjs-sm.so (static libjs plus the mfbt and mozglue objects)
+#   make -f spidermonkey.mk test    run examples/point.c and test_point.js plus API probes on SpiderMonkey
+#   make -f spidermonkey.mk syms    list the JS_* functions the wrapper defines
 HERE   := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT   := $(abspath $(HERE)..)
 SMOBJ  := $(ROOT)/build/spidermonkey-esr153-obj
 OUT    := $(ROOT)/build/qjs-api-wrap
+QJS    ?= $(HOME)/Sources/quickjs
 CXX    := clang++
-CXXFLAGS := -std=gnu++20 -O1 -g -fPIC -fno-rtti -fno-exceptions -w -DXP_UNIX -DXP_LINUX -I$(SMOBJ)/dist/include
-LDFLAGS  := -shared $(SMOBJ)/js/src/build/libjs_static.a $(SMOBJ)/x86_64-unknown-linux-gnu/release/libjsrust.a -lz -lpthread -ldl -lm
+CC     := clang
+CXXFLAGS := -std=gnu++20 -O1 -g -fPIC -fno-rtti -fno-exceptions -w -DXP_UNIX -DXP_LINUX -I$(SMOBJ)/dist/include -I$(QJS)
+# libjs_static.a leaves mfbt, mozglue and mozalloc to the embedder (the js shell links their objects), so
+# they are linked in here from the objdir
+EXTRA_OBJ := $(wildcard $(SMOBJ)/mfbt/*.o $(SMOBJ)/mozglue/misc/*.o $(SMOBJ)/memory/mozalloc/*.o $(SMOBJ)/third_party/fmt/*.o)
+LDFLAGS  := -shared -Wl,-z,defs $(EXTRA_OBJ) $(SMOBJ)/js/src/build/libjs_static.a $(SMOBJ)/x86_64-unknown-linux-gnu/release/libjsrust.a -lz -lpthread -ldl -lm
 
 all: $(OUT)/libqjs-sm.so
 check:
@@ -15,6 +22,24 @@ check:
 $(OUT)/libqjs-sm.so: $(HERE)sm-qjs-wrap.cpp
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
+
+# the host: plain C against the real quickjs.h, plus the unmodified example module
+$(OUT)/sm-qjs-test: $(HERE)sm-qjs-test.c $(QJS)/examples/point.c $(OUT)/libqjs-sm.so
+	$(CC) -g -I$(QJS) -c $(QJS)/examples/point.c -o $(OUT)/point.o
+	$(CC) -g -I$(QJS) -c $(HERE)sm-qjs-test.c -o $(OUT)/sm-qjs-test.o
+	$(CXX) $(OUT)/sm-qjs-test.o $(OUT)/point.o -L$(OUT) -lqjs-sm -Wl,-rpath,$(OUT) -lm -o $@
+
+# test_point.js with its ES import replaced: the host puts Point on the global object
+$(OUT)/test_point_sm.js: $(QJS)/examples/test_point.js
+	@mkdir -p $(OUT)
+	sed '/^import /d' $< > $@
+test: $(OUT)/sm-qjs-test $(OUT)/test_point_sm.js
+	$(OUT)/sm-qjs-test $(OUT)/test_point_sm.js
+
+# JS_*, js_* and __JS_* functions defined by the wrapper
+syms: $(OUT)/libqjs-sm.so
+	@nm -D --defined-only $< | awk '$$2=="T" && ($$3 ~ /^(JS_|js_|__JS_|lre_)/) {print $$3}' | sort
+
 clean:
-	rm -f $(OUT)/libqjs-sm.so
-.PHONY: all check clean
+	rm -f $(OUT)/libqjs-sm.so $(OUT)/sm-qjs-test $(OUT)/*.o $(OUT)/test_point_sm.js
+.PHONY: all check test syms clean
