@@ -35,6 +35,20 @@ $(OUT)/libqjs-sm.so: $(HERE)sm-qjs-wrap.cpp $(QJS_OBJ)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
 
+# qjs-sm: the QuickJS shell (std, os, module loader, job loop) from the unmodified quickjs-libc.c
+$(OUT)/quickjs-libc.o: $(QJS)/quickjs-libc.c
+	@mkdir -p $(OUT)
+	$(CC) -O1 -g -fPIC -I$(QJS) -D_GNU_SOURCE -DCONFIG_VERSION='"adapter"' -c $< -o $@
+$(OUT)/quickjs-config.h:
+	@mkdir -p $(OUT)
+	printf '#define QUICKJS_PREFIX "/usr/local"\n' > $@
+$(OUT)/quickjs-find-module.o: $(QJS)/quickjs-find-module.c $(OUT)/quickjs-config.h
+	$(CC) -O1 -g -fPIC -I$(OUT) -I$(QJS) -D_GNU_SOURCE -c $< -o $@
+$(OUT)/qjs-sm: $(HERE)qjs-sm.c $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o $(OUT)/libqjs-sm.so
+	$(CC) -O1 -g -I$(QJS) -c $(HERE)qjs-sm.c -o $(OUT)/qjs-sm.o
+	$(CXX) $(OUT)/qjs-sm.o $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o -L$(OUT) -lqjs-sm -Wl,-rpath,'$$ORIGIN' -lm -ldl -lpthread -o $@
+shell: $(OUT)/qjs-sm
+
 # the host: plain C against the real quickjs.h, plus the unmodified example module
 $(OUT)/sm-qjs-test: $(HERE)sm-qjs-test.c $(QJS)/examples/point.c $(OUT)/libqjs-sm.so
 	$(CC) -g -I$(QJS) -c $(QJS)/examples/point.c -o $(OUT)/point.o
@@ -54,4 +68,4 @@ syms: $(OUT)/libqjs-sm.so
 
 clean:
 	rm -f $(OUT)/libqjs-sm.so $(OUT)/sm-qjs-test $(OUT)/*.o $(OUT)/test_point_sm.js
-.PHONY: all check test syms clean
+.PHONY: all check test syms clean shell

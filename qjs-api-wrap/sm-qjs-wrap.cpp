@@ -1487,6 +1487,7 @@ extern "C" JSModuleDef *JS_NewCModule(JSContext *, const char *name, JSModuleIni
     JSModuleDef *m = module_new(name);
     m->init = init;
     m->is_c = true;
+    g_mod_by_name[name] = m;       /* "import 'std'" finds a C module before the loader is asked */
     return m;
 }
 extern "C" int JS_AddModuleExport(JSContext *, JSModuleDef *m, const char *name) {
@@ -1803,6 +1804,69 @@ extern "C" JSValue JS_SM_ModuleExports(JSContext *ctx, JSModuleDef *m) {
 }
 extern "C" JSValue JS_ReadObject(JSContext *c, const uint8_t *, size_t, int) {
     return JS_ThrowInternalError(c, "JS_ReadObject: QuickJS bytecode is not supported by the SpiderMonkey adapter");
+}
+
+
+/* ------------------------------------------- what quickjs-libc.c needs */
+
+static int g_strip;
+static JSSharedArrayBufferFunctions g_sab;
+extern "C" void JS_SetStripInfo(JSRuntime *, int flags) { g_strip = flags; }
+extern "C" int JS_GetStripInfo(JSRuntime *) { return g_strip; }
+extern "C" void JS_SetSharedArrayBufferFunctions(JSRuntime *, const JSSharedArrayBufferFunctions *sf) { if (sf) g_sab = *sf; }
+extern "C" void JS_SetUncatchableException(JSContext *, JS_BOOL) {}   /* the engine has no such flag */
+
+/* the extended JSON of QuickJS (comments, trailing commas) is not understood, plain JSON only */
+extern "C" JSValue JS_ParseJSON2(JSContext *ctx, const char *buf, size_t len, const char *filename, int) {
+    return JS_ParseJSON(ctx, buf, len, filename);
+}
+
+/* the file of the running script; the stack level is ignored */
+extern "C" JSAtom JS_GetScriptOrModuleName(JSContext *ctx, int) {
+    JS::AutoFilename file;
+    if (!JS::DescribeScriptedCaller(&file, ctx->rt->cx) || !file.get()) return 0;
+    return atom_str(file.get(), strlen(file.get()));
+}
+
+/* strings raw, everything else as indented JSON, or as a string when that fails */
+extern "C" void JS_PrintValue(JSContext *ctx, JSPrintValueWrite *write, void *opaque, JSValueConst val, const JSPrintValueOptions *) {
+    JSValue str = JS_UNDEFINED;
+    if (JS_IsError(ctx, val)) {
+        /* "Name: message" and the stack, which JSON would leave out */
+        JSValue st = JS_GetPropertyStr(ctx, val, "stack"), nm = JS_ToString(ctx, val);
+        const char *a = JS_ToCString(ctx, nm), *b = JS_IsString(st) ? JS_ToCString(ctx, st) : nullptr;
+        std::string out = a ? a : "Error";
+        if (b && *b) out += std::string("\n") + b;
+        write(opaque, out.data(), out.size());
+        if (a) JS_FreeCString(ctx, a);
+        if (b) JS_FreeCString(ctx, b);
+        JS_FreeValue(ctx, st);
+        JS_FreeValue(ctx, nm);
+        return;
+    }
+    if (JS_IsObject(val) && !JS_IsFunction(ctx, val)) {
+        JSValue sp = JS_NewInt32(ctx, 0);
+        str = JS_JSONStringify(ctx, val, JS_UNDEFINED, sp);
+        if (JS_IsException(str) || JS_IsUndefined(str)) {
+            JS_FreeValue(ctx, JS_GetException(ctx));
+            str = JS_ToString(ctx, val);
+        }
+    } else
+        str = JS_ToString(ctx, val);
+    size_t n;
+    const char *c = JS_IsException(str) ? nullptr : JS_ToCStringLen(ctx, &n, str);
+    if (c) {
+        write(opaque, c, n);
+        JS_FreeCString(ctx, c);
+    } else {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        write(opaque, "[object]", 8);
+    }
+    JS_FreeValue(ctx, str);
+}
+extern "C" void JS_PrintValueSetDefaultOptions(JSPrintValueOptions *o) { memset(o, 0, sizeof *o); }
+extern "C" void JS_PrintValueRT(JSRuntime *rt, JSPrintValueWrite *write, void *opaque, JSValueConst val, const JSPrintValueOptions *o) {
+    if (rt->cur) JS_PrintValue(rt->cur, write, opaque, val, o);
 }
 
 extern "C" void JS_MarkValue(JSRuntime *, JSValueConst, JS_MarkFunc *) {}   /* no cycle collector */
