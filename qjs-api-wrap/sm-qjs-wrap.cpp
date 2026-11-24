@@ -47,6 +47,7 @@
 #include "js/GCAPI.h"
 #include "js/String.h"
 #include "js/Id.h"
+#include "js/Interrupt.h"
 
 #include "mozjemalloc_types.h"
 #include <cmath>
@@ -201,6 +202,9 @@ static bool obj_of(JSContext *ctx, JSValueConst v, JS::MutableHandleObject out) 
     out.set(o);
     return true;
 }
+
+/* a JSValue for a value that is only needed during one call: the caller frees it */
+static JSValue to_qjs_tmp(JSContext *ctx, JS::HandleValue v) { return from_sm(ctx, v); }
 
 /* ---------------------------------------------------------------- strings */
 
@@ -405,6 +409,9 @@ extern "C" void js_free_rt(JSRuntime *, void *p) { free(p); }
 extern "C" size_t js_malloc_usable_size(JSContext *, const void *p) { return malloc_usable_size((void *)p); }
 extern "C" size_t js_malloc_usable_size_rt(JSRuntime *, const void *p) { return malloc_usable_size((void *)p); }
 extern "C" void *lre_realloc(void *, void *p, size_t n) { return realloc(p, n); }
+/* libregexp asks its embedder for these: no stack probe, no timeout */
+extern "C" int lre_check_stack_overflow(void *, size_t) { return 0; }
+extern "C" int lre_check_timeout(void *) { return 0; }
 
 extern "C" uint8_t *js_load_file(JSContext *ctx, size_t *plen, const char *filename) {
     FILE *f = fopen(filename, "rb");
@@ -1466,3 +1473,161 @@ extern "C" JSValue JS_ReadObject(JSContext *c, const uint8_t *, size_t, int) {
 }
 
 extern "C" void JS_MarkValue(JSRuntime *, JSValueConst, JS_MarkFunc *) {}   /* no cycle collector */
+
+/* ------------------------------------------------- small quickjs.h functions */
+
+extern "C" JSValue JS_ToString(JSContext *ctx, JSValueConst v) {
+    ENTER(ctx);
+    JS::RootedValue rv(ctx->rt->cx, to_sm(v));
+    JSString *s = JS::ToString(ctx->rt->cx, rv);
+    if (!s) return JS_EXCEPTION;
+    JS::RootedValue sv(ctx->rt->cx, JS::StringValue(s));
+    return from_sm(ctx, sv);
+}
+
+extern "C" JS_BOOL JS_IsError(JSContext *ctx, JSValueConst v) {
+    if (!is_obj(v)) return 0;
+    ENTER(ctx);
+    JS::RootedObject o(ctx->rt->cx, &to_sm(v).toObject());
+    js::ESClass cls = js::ESClass::Other;
+    return JS::GetBuiltinClass(ctx->rt->cx, o, &cls) && cls == js::ESClass::Error;
+}
+
+extern "C" int JS_IsExtensible(JSContext *ctx, JSValueConst obj) {
+    ENTER(ctx);
+    JS::RootedObject o(ctx->rt->cx);
+    bool ext = false;
+    return obj_of(ctx, obj, &o) && JS_IsExtensible(ctx->rt->cx, o, &ext) ? ext : -1;
+}
+
+extern "C" JSValue JS_CallConstructor2(JSContext *ctx, JSValueConst fn, JSValueConst new_target, int argc, JSValueConst *argv) {
+    ENTER(ctx);
+    SMContext *cx = ctx->rt->cx;
+    JS::RootedValue f(cx, to_sm(fn)), nt(cx, to_sm(new_target));
+    JS::RootedObject res(cx), nto(cx, nt.isObject() ? &nt.toObject() : nullptr);
+    JS::RootedValueVector args(cx);
+    if (!nto || !pack_args(ctx, argc, argv, args) || !JS::Construct(cx, f, nto, args, &res)) return fail(ctx, "construct failed");
+    JS::RootedValue rv(cx, JS::ObjectValue(*res));
+    return from_sm(ctx, rv);
+}
+
+/* a native function's constructor bit is fixed when it is made: report it */
+extern "C" JS_BOOL JS_SetConstructorBit(JSContext *ctx, JSValueConst fn, JS_BOOL) { return JS_IsConstructor(ctx, fn); }
+
+extern "C" JS_BOOL JS_IsLiveObject(JSRuntime *, JSValueConst obj) { return is_obj(obj); }
+
+extern "C" void JS_FreePropertyEnum(JSContext *, JSPropertyEnum *tab, uint32_t) { free(tab); }
+
+/* JS_DefineProperty: a value or an accessor pair, selected by the JS_PROP_HAS_* bits */
+extern "C" int JS_DefineProperty(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValueConst val, JSValueConst getter,
+                                 JSValueConst setter, int flags) {
+    if (flags & (JS_PROP_HAS_GET | JS_PROP_HAS_SET))
+        return JS_DefinePropertyGetSet(ctx, obj, prop, JS_DupValue(ctx, getter), JS_DupValue(ctx, setter), flags);
+    return JS_DefinePropertyValue(ctx, obj, prop, JS_DupValue(ctx, val), flags);
+}
+
+/* typed arrays through the global constructors, so the arguments mean what they mean in JS:
+   (length), (array), (buffer, byteOffset, length) */
+extern "C" JSValue JS_NewTypedArray(JSContext *ctx, int argc, JSValueConst *argv, JSTypedArrayEnum type) {
+    static const char *const names[] = { "Uint8ClampedArray", "Int8Array", "Uint8Array", "Int16Array", "Uint16Array",
+                                         "Int32Array", "Uint32Array", "BigInt64Array", "BigUint64Array", "Float16Array",
+                                         "Float32Array", "Float64Array" };
+    if ((unsigned)type >= sizeof names / sizeof *names) return JS_ThrowTypeError(ctx, "invalid typed array type");
+    ENTER(ctx);
+    SMContext *cx = ctx->rt->cx;
+    JS::RootedObject global(cx, ctx->global->get());
+    JS::RootedValue ctor(cx);
+    if (!JS_GetProperty(cx, global, names[type], &ctor) || !ctor.isObject())
+        return JS_ThrowTypeError(ctx, "%s is not available in this engine", names[type]);
+    JSValue c = to_qjs_tmp(ctx, ctor);
+    JSValue r = JS_CallConstructor(ctx, c, argc, argv);
+    JS_FreeValue(ctx, c);
+    return r;
+}
+
+/* ---------------------------------------------------------------- jobs, hooks */
+
+struct Job { JSJobFunc *fn; std::vector<JSValue> argv; JSContext *ctx; };
+
+static bool sm_job(SMContext *cx, unsigned, JS::Value *vp) {
+    JS::CallArgs args = JS::CallArgsFromVp(0, vp);
+    Job *j = (Job *)js::GetFunctionNativeReserved(&args.callee(), 0).toPrivate();
+    JSValue r = j->fn(j->ctx, (int)j->argv.size(), j->argv.data());
+    for (JSValue &a : j->argv) JS_FreeValue(j->ctx, a);
+    JSContext *ctx = j->ctx;
+    bool ok = !JS_IsException(r);
+    JS_FreeValue(ctx, r);
+    delete j;
+    args.rval().setUndefined();
+    return ok;
+}
+
+extern "C" int JS_EnqueueJob(JSContext *ctx, JSJobFunc *fn, int argc, JSValueConst *argv) {
+    ENTER(ctx);
+    SMContext *cx = ctx->rt->cx;
+    Job *j = new Job{fn, {}, ctx};
+    for (int i = 0; i < argc; i++) j->argv.push_back(JS_DupValue(ctx, argv[i]));
+    JSFunction *f = js::NewFunctionWithReserved(cx, sm_job, 0, 0, "job");
+    if (!f) return -1;
+    JS::RootedObject fo(cx, JS_GetFunctionObject(f));
+    js::SetFunctionNativeReserved(fo, 0, JS::PrivateValue(j));
+    JS::RootedValue undef(cx);
+    JS::RootedObject p(cx, JS::CallOriginalPromiseResolve(cx, undef));
+    return p && JS::CallOriginalPromiseThen(cx, p, fo, nullptr) ? 0 : -1;
+}
+
+extern "C" JS_BOOL JS_IsJobPending(JSRuntime *) { return 0; }    /* the engine does not tell: jobs run in RunJobs */
+
+static JSInterruptHandler *g_interrupt;
+static void *g_interrupt_opaque;
+static bool sm_interrupt(SMContext *) { return !g_interrupt || !g_interrupt(g_rt, g_interrupt_opaque); }
+
+extern "C" void JS_SetInterruptHandler(JSRuntime *rt, JSInterruptHandler *cb, void *opaque) {
+    g_interrupt = cb;
+    g_interrupt_opaque = opaque;
+    static bool added;
+    if (!added) { JS_AddInterruptCallback(rt->cx, sm_interrupt); added = true; }
+}
+
+static JSHostPromiseRejectionTracker *g_reject_cb;
+static void *g_reject_opaque;
+static void sm_reject(SMContext *cx, bool, JS::HandleObject promise, JS::PromiseRejectionHandlingState state, void *) {
+    JSContext *ctx = g_cur;
+    if (!g_reject_cb || !ctx) return;
+    JS::RootedValue pv(cx, JS::ObjectValue(*promise)), reason(cx, JS::GetPromiseResult(promise));
+    JSValue p = from_sm(ctx, pv), r = from_sm(ctx, reason);
+    g_reject_cb(ctx, p, r, state == JS::PromiseRejectionHandlingState::Handled, g_reject_opaque);
+    JS_FreeValue(ctx, p);
+    JS_FreeValue(ctx, r);
+}
+
+extern "C" void JS_SetHostPromiseRejectionTracker(JSRuntime *rt, JSHostPromiseRejectionTracker *cb, void *opaque) {
+    g_reject_cb = cb;
+    g_reject_opaque = opaque;
+    JS::SetPromiseRejectionTrackerCallback(rt->cx, sm_reject);
+}
+
+extern "C" JSRuntime *JS_NewRuntime2(const JSMallocFunctions *, void *) { return JS_NewRuntime(); }   /* the engine owns its allocator */
+
+extern "C" void JS_ComputeMemoryUsage(JSRuntime *, JSMemoryUsage *s) { memset(s, 0, sizeof *s); }
+extern "C" void JS_DumpMemoryUsage(FILE *fp, const JSMemoryUsage *, JSRuntime *) {
+    fprintf(fp, "memory usage: not available with the SpiderMonkey adapter\n");
+}
+
+/* bytecode and module introspection: QuickJS specific, they say so */
+extern "C" uint8_t *JS_WriteObject2(JSContext *ctx, size_t *psize, JSValueConst, int, uint8_t ***, size_t *) {
+    *psize = 0;
+    JS_ThrowInternalError(ctx, "JS_WriteObject: QuickJS bytecode is not supported by the SpiderMonkey adapter");
+    return nullptr;
+}
+extern "C" uint8_t *JS_WriteObject(JSContext *ctx, size_t *psize, JSValueConst obj, int flags) {
+    return JS_WriteObject2(ctx, psize, obj, flags, nullptr, nullptr);
+}
+extern "C" JSValue JS_GetImportMeta(JSContext *ctx, JSModuleDef *) {
+    return JS_ThrowInternalError(ctx, "JS_GetImportMeta: modules are not supported by the SpiderMonkey adapter");
+}
+extern "C" JSValue JS_GetModuleNamespace(JSContext *ctx, JSModuleDef *) {
+    return JS_ThrowInternalError(ctx, "JS_GetModuleNamespace: modules are not supported by the SpiderMonkey adapter");
+}
+extern "C" int JS_GetModuleStatus(JSContext *, JSModuleDef *) { return JS_MODULE_STATUS_EVALUATED; }   /* C modules only */
+extern "C" JS_BOOL JS_IsModuleAsync(JSContext *, JSModuleDef *) { return 0; }

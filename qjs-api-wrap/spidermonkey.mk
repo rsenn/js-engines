@@ -14,12 +14,24 @@ CXXFLAGS := -std=gnu++20 -O1 -g -fPIC -fno-rtti -fno-exceptions -w -DXP_UNIX -DX
 # libjs_static.a leaves mfbt, mozglue and mozalloc to the embedder (the js shell links their objects), so
 # they are linked in here from the objdir
 EXTRA_OBJ := $(wildcard $(SMOBJ)/mfbt/*.o $(SMOBJ)/mozglue/misc/*.o $(SMOBJ)/memory/mozalloc/*.o $(SMOBJ)/third_party/fmt/*.o)
-LDFLAGS  := -shared -Wl,-z,defs $(EXTRA_OBJ) $(SMOBJ)/js/src/build/libjs_static.a $(SMOBJ)/x86_64-unknown-linux-gnu/release/libjsrust.a -lz -lpthread -ldl -lm
+# QuickJS's own helper sources (MIT), which libquickjs normally exports to modules: dbuf_*, unicode_*, lre_*,
+# has_suffix, strstart. lre_realloc is the wrapper's
+QJS_OBJ  := $(OUT)/cutils.o $(OUT)/libregexp.o $(OUT)/libunicode.o
+LDFLAGS  := -shared -Wl,-z,defs $(QJS_OBJ) $(EXTRA_OBJ) $(SMOBJ)/js/src/build/libjs_static.a $(SMOBJ)/x86_64-unknown-linux-gnu/release/libjsrust.a -lz -lpthread -ldl -lm
 
 all: $(OUT)/libqjs-sm.so
 check:
 	$(CXX) $(CXXFLAGS) -fsyntax-only $(HERE)sm-qjs-wrap.cpp
-$(OUT)/libqjs-sm.so: $(HERE)sm-qjs-wrap.cpp
+$(OUT)/cutils.o: $(QJS)/cutils.c
+	@mkdir -p $(OUT)
+	$(CC) -O1 -g -fPIC -I$(QJS) -c $< -o $@
+$(OUT)/libregexp.o: $(QJS)/libregexp.c
+	@mkdir -p $(OUT)
+	$(CC) -O1 -g -fPIC -I$(QJS) -DCONFIG_VERSION='"adapter"' -c $< -o $@
+$(OUT)/libunicode.o: $(QJS)/libunicode.c
+	@mkdir -p $(OUT)
+	$(CC) -O1 -g -fPIC -I$(QJS) -c $< -o $@
+$(OUT)/libqjs-sm.so: $(HERE)sm-qjs-wrap.cpp $(QJS_OBJ)
 	@mkdir -p $(OUT)
 	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
 

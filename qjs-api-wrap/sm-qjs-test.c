@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "quickjs.h"
+#include "cutils.h"
+#include "libregexp.h"
 
 JSModuleDef *js_init_module(JSContext *ctx, const char *name);
 JSValue JS_SM_ModuleExports(JSContext *ctx, JSModuleDef *m);
@@ -56,6 +58,13 @@ static JSValue add_fn(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     double a, b;
     if (JS_ToFloat64(ctx, &a, argv[0]) || JS_ToFloat64(ctx, &b, argv[1])) return JS_EXCEPTION;
     return JS_NewFloat64(ctx, a + b);
+}
+
+static JSValue job_fn(JSContext *ctx, int argc, JSValueConst *argv) {
+    JSValue g = JS_GetGlobalObject(ctx);
+    JS_SetPropertyStr(ctx, g, "tracker", JS_DupValue(ctx, argv[0]));
+    JS_FreeValue(ctx, g);
+    return JS_UNDEFINED;
 }
 
 static JSValue throwing_fn(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
@@ -186,8 +195,78 @@ int main(int argc, char **argv) {
         uint32_t len;
         CHECK(JS_GetOwnPropertyNames(ctx, &tab, &len, o, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) == 0);
         CHECK(len == 2);
-        free(tab);
+        JS_FreePropertyEnum(ctx, tab, len);
         JS_FreeValue(ctx, o);
+    }
+
+    /* small quickjs.h functions */
+    {
+        JSValue n = JS_NewInt32(ctx, 123);
+        JSValue str = JS_ToString(ctx, n);
+        const char *c = JS_ToCString(ctx, str);
+        CHECK(c && !strcmp(c, "123"));
+        JS_FreeCString(ctx, c);
+        JS_FreeValue(ctx, str);
+        JS_FreeValue(ctx, n);
+
+        JSValue err = eval(ctx, "new TypeError('x')");
+        CHECK(JS_IsError(ctx, err));
+        JSValue plain = eval(ctx, "({})");
+        CHECK(!JS_IsError(ctx, plain));
+        CHECK(JS_IsExtensible(ctx, plain) == 1);
+        JS_PreventExtensions(ctx, plain);
+        CHECK(JS_IsExtensible(ctx, plain) == 0);
+        JS_FreeValue(ctx, plain);
+        JS_FreeValue(ctx, err);
+
+        JSValue o = JS_NewObject(ctx);
+        JSAtom k = JS_NewAtom(ctx, "k");
+        CHECK(JS_DefineProperty(ctx, o, k, JS_NewInt32(ctx, 5), JS_UNDEFINED, JS_UNDEFINED, JS_PROP_HAS_VALUE | JS_PROP_ENUMERABLE) >= 0);
+        JSValue kv = JS_GetPropertyStr(ctx, o, "k");
+        CHECK(JS_VALUE_GET_INT(kv) == 5);
+        JS_FreeValue(ctx, kv);
+        JS_FreeValue(ctx, o);
+
+        JSValue len = JS_NewInt32(ctx, 4);
+        JSValue ta = JS_NewTypedArray(ctx, 1, &len, JS_TYPED_ARRAY_FLOAT32);
+        CHECK(JS_IsObject(ta));
+        size_t off, blen, bpe;
+        JSValue buf = JS_GetTypedArrayBuffer(ctx, ta, &off, &blen, &bpe);
+        CHECK(!JS_IsException(buf) && blen == 16 && bpe == 4);
+        JS_FreeValue(ctx, buf);
+        JS_FreeValue(ctx, ta);
+        JS_FreeValue(ctx, len);
+
+        JSValue g = JS_GetGlobalObject(ctx);
+        JS_SetPropertyStr(ctx, g, "tracker", JS_NewInt32(ctx, 0));
+        JS_FreeValue(ctx, g);
+        JSValue arg = JS_NewInt32(ctx, 77);
+        CHECK(JS_EnqueueJob(ctx, job_fn, 1, &arg) == 0);
+        JS_FreeValue(ctx, arg);
+        JSContext *c2;
+        JS_ExecutePendingJob(rt, &c2);
+        CHECK(eval_int(ctx, "tracker") == 77);
+    }
+
+    /* QuickJS helper sources linked into the library: dbuf, utf-8, regexp */
+    {
+        DynBuf db;
+        dbuf_init(&db);
+        dbuf_putstr(&db, "ab");
+        dbuf_printf(&db, "%d", 12);
+        CHECK(db.size == 4 && !memcmp(db.buf, "ab12", 4));
+        dbuf_free(&db);
+        uint8_t u[8];
+        CHECK(unicode_to_utf8(u, 0x20ac) == 3 && u[0] == 0xe2);
+        const uint8_t *p = u;
+        CHECK(unicode_from_utf8(u, 3, &p) == 0x20ac && p == u + 3);
+        char err[64];
+        int clen = 0;
+        uint8_t *bc = lre_compile(&clen, err, sizeof err, "a(b+)c", 6, 0, NULL);
+        CHECK(bc != NULL && lre_get_capture_count(bc) == 2);
+        uint8_t *caps[4];
+        CHECK(lre_exec(caps, bc, (const uint8_t *)"xabbc", 0, 5, 0, NULL) == 1);
+        free(bc);
     }
 
     /* BigInt, JSON */
