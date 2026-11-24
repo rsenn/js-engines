@@ -13,6 +13,7 @@
 
 JSModuleDef *js_init_module(JSContext *ctx, const char *name);
 JSValue JS_SM_ModuleExports(JSContext *ctx, JSModuleDef *m);
+int js_module_set_import_meta(JSContext *ctx, JSValueConst func_val, JS_BOOL use_realpath, JS_BOOL is_main);
 uint8_t *js_load_file(JSContext *ctx, size_t *pbuf_len, const char *filename);
 
 static int failures, checks;
@@ -108,6 +109,33 @@ static int exb_set_property(JSContext *ctx, JSValueConst obj, JSAtom prop, JSVal
 }
 static JSClassExoticMethods exb_exotic = { .get_property = exb_get_property, .set_property = exb_set_property };
 static JSClassDef exb_def = { "ExB", NULL, NULL, NULL, &exb_exotic };
+
+
+/* ES modules: a loader over a small table of sources, plus the point.c C module under the name "point" */
+static const struct { const char *name, *src; } mod_table[] = {
+    { "lib/b.js", "export const x = 21; export function twice(n) { return n * 2 }" },
+    { "lib/a.js", "import { x, twice } from './b.js'; export const y = twice(x); export default 'dflt';" },
+    { "lib/meta.js", "export const url = import.meta.url; export const main = import.meta.main;" },
+    { "lib/usepoint.js", "import { Point } from 'point'; export const n = new Point(3, 4).norm();" },
+    { "lib/bad.js", "import { nothing } from './b.js'; export const z = nothing;" },
+    { "lib/throws.js", "throw new Error('module body failed');" },
+};
+static int loads;
+static JSModuleDef *test_loader(JSContext *ctx, const char *name, void *opaque) {
+    loads++;
+    if (!strcmp(name, "point")) return js_init_module(ctx, "point");
+    for (size_t i = 0; i < sizeof mod_table / sizeof *mod_table; i++) {
+        if (strcmp(name, mod_table[i].name)) continue;
+        JSValue v = JS_Eval(ctx, mod_table[i].src, strlen(mod_table[i].src), name, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+        if (JS_IsException(v)) return NULL;
+        js_module_set_import_meta(ctx, v, 0, 0);
+        JSModuleDef *m = JS_VALUE_GET_PTR(v);
+        JS_FreeValue(ctx, v);
+        return m;
+    }
+    JS_ThrowReferenceError(ctx, "could not load module '%s'", name);
+    return NULL;
+}
 
 static JSValue throwing_fn(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     return JS_ThrowTypeError(ctx, "boom %d", 42);
@@ -337,6 +365,106 @@ int main(int argc, char **argv) {
         CHECK(eval_int(ctx, "eb.hello") == 5);
         CHECK(eval_int(ctx, "eb.xy") == 2);
         CHECK(eval_int(ctx, "eb.fresh = 1; last_set === 'fresh' ? 1 : 0") == 1);
+    }
+
+    /* ES modules */
+    {
+        JS_SetModuleLoaderFunc(rt, NULL, test_loader, NULL);
+        /* a module from source, compiled first and evaluated later */
+        const char *src = "export const answer = 42; export default function f() { return 7 }";
+        JSValue mv = JS_Eval(ctx, src, strlen(src), "inline.js", JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+        CHECK(!JS_IsException(mv));
+        JSModuleDef *m = JS_VALUE_GET_PTR(mv);
+        CHECK(JS_GetModuleStatus(ctx, m) == JS_MODULE_STATUS_UNLINKED);
+        JSValue p = JS_EvalFunction(ctx, mv);
+        CHECK(!JS_IsException(p));
+        JSContext *c2;
+        JS_ExecutePendingJob(rt, &c2);
+        CHECK(JS_PromiseState(ctx, p) == JS_PROMISE_FULFILLED);
+        JS_FreeValue(ctx, p);
+        JSValue ns = JS_GetModuleNamespace(ctx, m);
+        CHECK(JS_IsObject(ns));
+        JSValue ans = JS_GetPropertyStr(ctx, ns, "answer");
+        CHECK(JS_VALUE_GET_INT(ans) == 42);
+        JS_FreeValue(ctx, ans);
+        JSValue dflt = JS_GetPropertyStr(ctx, ns, "default");
+        CHECK(JS_IsFunction(ctx, dflt));
+        JS_FreeValue(ctx, dflt);
+        JS_FreeValue(ctx, ns);
+        const char *nm = JS_AtomToCString(ctx, JS_GetModuleName(ctx, m));
+        CHECK(nm && !strcmp(nm, "inline.js"));
+        JS_FreeCString(ctx, nm);
+
+        /* imports through the loader: relative names, default exports, a chain of two */
+        JSValue pa = JS_LoadModule(ctx, "", "lib/a.js");
+        CHECK(!JS_IsException(pa));
+        if (JS_IsException(pa)) dump_exception(ctx);
+        JS_ExecutePendingJob(rt, &c2);
+        CHECK(JS_PromiseState(ctx, pa) == JS_PROMISE_FULFILLED);
+        JS_FreeValue(ctx, pa);
+        JSValue pe = eval(ctx, "'ok'");
+        JS_FreeValue(ctx, pe);
+        {
+            const char *use = "import { y } from 'lib/a.js'; import dflt from 'lib/a.js'; globalThis.chain = y + dflt.length;";
+            JSValue u = JS_Eval(ctx, use, strlen(use), "use.js", JS_EVAL_TYPE_MODULE);
+            CHECK(!JS_IsException(u));
+            JS_ExecutePendingJob(rt, &c2);
+            JS_FreeValue(ctx, u);
+            CHECK(eval_int(ctx, "chain") == 42 + 4);
+        }
+        int before = loads;
+        {
+            const char *again = "import { x } from 'lib/b.js'; globalThis.again = x;";
+            JSValue u = JS_Eval(ctx, again, strlen(again), "again.js", JS_EVAL_TYPE_MODULE);
+            JS_ExecutePendingJob(rt, &c2);
+            JS_FreeValue(ctx, u);
+            CHECK(eval_int(ctx, "again") == 21 && loads == before);   /* a loaded module is not loaded twice */
+        }
+
+        /* import.meta */
+        {
+            const char *mm = "import { url, main } from 'lib/meta.js'; globalThis.murl = url; globalThis.mmain = main;";
+            JSValue u = JS_Eval(ctx, mm, strlen(mm), "mm.js", JS_EVAL_TYPE_MODULE);
+            JS_ExecutePendingJob(rt, &c2);
+            JS_FreeValue(ctx, u);
+            CHECK(eval_int(ctx, "murl.startsWith('file://') && murl.endsWith('lib/meta.js') ? 1 : 0") == 1);
+            CHECK(eval_int(ctx, "mmain === false ? 1 : 0") == 1);
+        }
+
+        /* a C module imported by name from a source module */
+        {
+            JSValue pp = JS_LoadModule(ctx, "", "lib/usepoint.js");
+            CHECK(!JS_IsException(pp));
+            if (JS_IsException(pp)) dump_exception(ctx);
+            JS_FreeValue(ctx, pp);
+            const char *up = "import { n } from 'lib/usepoint.js'; globalThis.pn = n;";
+            JSValue u = JS_Eval(ctx, up, strlen(up), "up.js", JS_EVAL_TYPE_MODULE);
+            JS_ExecutePendingJob(rt, &c2);
+            JS_FreeValue(ctx, u);
+            CHECK(eval_int(ctx, "pn") == 5);
+        }
+
+        /* dynamic import */
+        {
+            JS_FreeValue(ctx, eval(ctx, "globalThis.dyn = 0; import('lib/b.js').then(m => { dyn = m.twice(m.x) })"));
+            JS_ExecutePendingJob(rt, &c2);
+            CHECK(eval_int(ctx, "dyn") == 42);
+        }
+
+        /* failures: a missing module and a missing export are thrown, a throwing body rejects */
+        {
+            JSValue pm = JS_LoadModule(ctx, "", "lib/missing.js");
+            CHECK(JS_IsException(pm));
+            JS_FreeValue(ctx, JS_GetException(ctx));
+            JSValue pb = JS_LoadModule(ctx, "", "lib/bad.js");
+            CHECK(JS_IsException(pb));
+            JS_FreeValue(ctx, JS_GetException(ctx));
+            JSValue pt = JS_LoadModule(ctx, "", "lib/throws.js");
+            CHECK(!JS_IsException(pt));
+            JS_ExecutePendingJob(rt, &c2);
+            CHECK(JS_PromiseState(ctx, pt) == JS_PROMISE_REJECTED);
+            JS_FreeValue(ctx, pt);
+        }
     }
 
     /* BigInt, JSON */

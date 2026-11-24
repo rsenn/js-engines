@@ -13,8 +13,10 @@
  * thread).  A QuickJS JSContext is a global object plus its realm, a
  * QuickJS JSRuntime owns the engine context.
  *
- * Not supported: ES modules (JS_EVAL_TYPE_MODULE), QuickJS bytecode, the
- * cycle collector hooks.  C modules (JS_NewCModule) work.
+ * ES modules work through SpiderMonkey's module records (JS_Eval with
+ * JS_EVAL_TYPE_MODULE, the loader hooks, import.meta, dynamic import), and
+ * a C module (JS_NewCModule) can be imported like a source module.
+ * Not supported: QuickJS bytecode, the cycle collector hooks.
  */
 #include "jsapi.h"
 #include "jsfriendapi.h"
@@ -48,6 +50,8 @@
 #include "js/String.h"
 #include "js/Id.h"
 #include "js/Interrupt.h"
+#include "js/Modules.h"
+#include "js/ScriptPrivate.h"
 #include "js/Proxy.h"
 #include "js/Wrapper.h"
 
@@ -114,11 +118,35 @@ struct FnRec {
     std::vector<JSValue> data;
 };
 
+/* a module is either a C module (JS_NewCModule, exports set by its init) or a
+   source module (a SpiderMonkey module record).  A C module is imported
+   through a generated source module that re-exports the init's values */
 struct JSModuleDef {
     std::string name;
-    JSModuleInitFunc *init;
+    JSModuleInitFunc *init = nullptr;
     std::vector<std::pair<std::string, JSValue>> exports;
+    bool is_c = false, inited = false;
+    int status = JS_MODULE_STATUS_UNLINKED;
+    size_t id = 0;
+    JS::PersistentRooted<JSObject *> *record = nullptr;       /* the engine's module record */
+    JS::PersistentRooted<JSObject *> *meta = nullptr;         /* import.meta as JS_GetImportMeta hands it out */
+    JS::PersistentRooted<JSObject *> *exports_obj = nullptr;  /* C module: the init's exports as an object */
+    JSValue priv = JS_UNDEFINED;
 };
+/* a JSValue of tag JS_TAG_MODULE points at the JSModuleDef, with the refcount the
+   header's inline JS_DupValue and JS_FreeValue look for just before it */
+struct ModHdr { int32_t pad; int32_t rc; JSModuleDef m; };
+static std::vector<JSModuleDef *> g_modules;
+static std::unordered_map<std::string, JSModuleDef *> g_mod_by_name;
+static JSModuleDef *module_new(const std::string &name) {
+    ModHdr *h = new ModHdr;
+    h->pad = 0;
+    h->rc = 1;
+    h->m.name = name;
+    h->m.id = g_modules.size();
+    g_modules.push_back(&h->m);
+    return &h->m;
+}
 
 static JSRuntime *g_rt;                       /* the one live runtime */
 static JSContext *g_cur;                      /* last context entered */
@@ -187,6 +215,7 @@ static JS::Value to_sm(JSValueConst v) {
 
 /* last JS_FreeValue: the header's inline code calls this when rc reaches 0 */
 extern "C" void __JS_FreeValue(JSContext *, JSValue v) {
+    if (JS_VALUE_GET_TAG(v) == JS_TAG_MODULE) return;       /* owned by the runtime */
     Box *b = box_of(JS_VALUE_GET_PTR(v));
     if (b->b.kind == FINAL) return;
     delete b->b.val;
@@ -242,6 +271,18 @@ extern "C" void jemalloc_ptr_info(const void *, void *info) { memset(info, 0, 4 
 
 static JSClass g_global_class = { "global", JSCLASS_GLOBAL_FLAGS, &JS::DefaultGlobalClassOps };
 
+static void install_module_hooks(SMContext *cx);
+static void free_modules();
+
+/* a generated module source gets the exports of a C module through this */
+static bool sm_cmod(SMContext *cx, unsigned argc, JS::Value *vp) {
+    JS::CallArgs args = JS::CallArgsFromVp(argc, vp);
+    size_t id = (size_t)args.get(0).toInt32();
+    if (id >= g_modules.size() || !g_modules[id]->exports_obj) { JS_ReportErrorASCII(cx, "no such C module"); return false; }
+    args.rval().setObject(*g_modules[id]->exports_obj->get());
+    return true;
+}
+
 static bool g_inited;
 
 extern "C" JSRuntime *JS_NewRuntime(void) {
@@ -256,12 +297,14 @@ extern "C" JSRuntime *JS_NewRuntime(void) {
         JS_DestroyContext(cx);
         return nullptr;
     }
+    install_module_hooks(cx);
     g_rt = new JSRuntime{nullptr, cx, nullptr};
     return g_rt;
 }
 
 extern "C" void JS_FreeRuntime(JSRuntime *rt) {
     if (!rt) return;
+    free_modules();
     for (auto &c : g_classes) {
         JS_FreeValue(nullptr, c.proto);
         c.proto = JS_UNDEFINED;
@@ -294,6 +337,11 @@ extern "C" JSContext *JS_NewContext(JSRuntime *rt) {
     JSContext *ctx = new JSContext{rt, nullptr, new JS::PersistentRooted<JSObject *>(cx, global)};
     JSAutoRealm ar(cx, global);
     if (!JS::InitRealmStandardClasses(cx)) {
+        delete ctx->global;
+        delete ctx;
+        return nullptr;
+    }
+    if (!JS_DefineFunction(cx, global, "__qjs_sm_cmod", sm_cmod, 1, 0)) {
         delete ctx->global;
         delete ctx;
         return nullptr;
@@ -1172,12 +1220,15 @@ extern "C" JSValue JS_Invoke(JSContext *c, JSValueConst thisv, JSAtom atom, int 
     return r;
 }
 
-/* global scripts only, the input is NUL terminated like in QuickJS */
+static JSValue eval_module(JSContext *ctx, const char *input, size_t len, const char *filename, int flags);
+
+/* scripts and modules, the input is NUL terminated like in QuickJS */
 extern "C" JSValue JS_Eval(JSContext *ctx, const char *input, size_t len, const char *filename, int flags) {
     ENTER(ctx);
     SMContext *cx = ctx->rt->cx;
-    if ((flags & JS_EVAL_TYPE_MASK) == JS_EVAL_TYPE_MODULE)
-        return JS_ThrowInternalError(ctx, "JS_Eval: ES modules are not supported by the SpiderMonkey adapter");
+    if ((flags & JS_EVAL_TYPE_MASK) == JS_EVAL_TYPE_MODULE) return eval_module(ctx, input, len, filename, flags);
+    if (flags & JS_EVAL_FLAG_COMPILE_ONLY)
+        return JS_ThrowInternalError(ctx, "JS_Eval: compile only is supported for modules, not for scripts");
     JS::CompileOptions options(cx);
     options.setFileAndLine(filename ? filename : "<input>", 1);
     if (flags & JS_EVAL_FLAG_STRICT) options.setForceStrictMode();
@@ -1425,12 +1476,17 @@ extern "C" int JS_SetConstructor(JSContext *ctx, JSValueConst func, JSValueConst
     return JS_DefineProperty(cx, p, "constructor", fv, 0) ? 0 : -1;
 }
 
-/* ---------------------------------------------------------------- modules */
+/* ------------------------------------------------------------ modules */
+
+static JSModuleNormalizeFunc *g_norm;
+static JSModuleLoaderFunc *g_loader;
+static JSModuleLoaderFunc2 *g_loader2;
+static void *g_loader_opaque;
 
 extern "C" JSModuleDef *JS_NewCModule(JSContext *, const char *name, JSModuleInitFunc *init) {
-    JSModuleDef *m = new JSModuleDef;
-    m->name = name;
+    JSModuleDef *m = module_new(name);
     m->init = init;
+    m->is_c = true;
     return m;
 }
 extern "C" int JS_AddModuleExport(JSContext *, JSModuleDef *m, const char *name) {
@@ -1465,31 +1521,285 @@ extern "C" int JS_SetModuleExportList(JSContext *ctx, JSModuleDef *m, const JSCF
     return 0;
 }
 
-/* adapter extension, not in quickjs.h: run the module init and return the
-   exports as one object.  Consumes the module definition */
-extern "C" JSValue JS_SM_ModuleExports(JSContext *ctx, JSModuleDef *m) {
-    if (!m || m->init(ctx, m) < 0) { delete m; return JS_ThrowInternalError(ctx, "module init failed"); }
-    JSValue exports = JS_NewObject(ctx);
-    for (auto &e : m->exports) {
-        JS_SetPropertyStr(ctx, exports, e.first.c_str(), JS_DupValue(ctx, e.second));
-        JS_FreeValue(ctx, e.second);
-    }
-    delete m;
-    return exports;
+
+static JSModuleDef *def_of(JSValueConst v) { return JS_VALUE_GET_TAG(v) == JS_TAG_MODULE ? (JSModuleDef *)JS_VALUE_GET_PTR(v) : nullptr; }
+static JSValue module_value(JSModuleDef *m) { return JS_MKPTR(JS_TAG_MODULE, m); }
+
+extern "C" void JS_SetModuleLoaderFunc(JSRuntime *, JSModuleNormalizeFunc *norm, JSModuleLoaderFunc *loader, void *opaque) {
+    g_norm = norm; g_loader = loader; g_loader2 = nullptr; g_loader_opaque = opaque;
+}
+extern "C" void JS_SetModuleLoaderFunc2(JSRuntime *, JSModuleNormalizeFunc *norm, JSModuleLoaderFunc2 *loader,
+                                        JSModuleCheckSupportedImportAttributes *, void *opaque) {
+    g_norm = norm; g_loader = nullptr; g_loader2 = loader; g_loader_opaque = opaque;
 }
 
-/* ES modules and bytecode are not supported: these link but say so */
-extern "C" int js_module_set_import_meta(JSContext *, JSValueConst, JS_BOOL, JS_BOOL) { return 0; }
-extern "C" JSValue JS_EvalFunction(JSContext *c, JSValue fun) {
-    JS_FreeValue(c, fun);
-    return JS_ThrowInternalError(c, "JS_EvalFunction: modules are not supported by the SpiderMonkey adapter");
+/* QuickJS's default normalization: a name that starts with a dot is relative to the directory of the importer */
+static std::string default_normalize(const std::string &base, const std::string &name) {
+    if (name.empty() || name[0] != '.') return name;
+    std::string dir = base.substr(0, base.rfind('/') == std::string::npos ? 0 : base.rfind('/') + 1);
+    size_t i = 0;
+    for (;;) {
+        if (name.compare(i, 2, "./") == 0) i += 2;
+        else if (name.compare(i, 3, "../") == 0) {
+            if (dir.empty() || dir.size() >= 3 && dir.compare(dir.size() - 3, 3, "../") == 0 || dir == "..") { dir += "../"; i += 3; continue; }
+            size_t p = dir.rfind('/', dir.size() - 2);
+            dir.erase(p == std::string::npos ? 0 : p + 1);
+            i += 3;
+        } else break;
+    }
+    return dir + name.substr(i);
 }
-extern "C" JSValue JS_LoadModule(JSContext *c, const char *, const char *) {
-    return JS_ThrowInternalError(c, "JS_LoadModule: modules are not supported by the SpiderMonkey adapter");
+
+static bool normalize_name(JSContext *ctx, const std::string &base, const std::string &name, std::string &out) {
+    if (!g_norm) { out = default_normalize(base, name); return true; }
+    char *r = g_norm(ctx, base.c_str(), name.c_str(), g_loader_opaque);
+    if (!r) return false;
+    out = r;
+    js_free(ctx, r);
+    return true;
 }
-extern "C" int JS_ResolveModule(JSContext *c, JSValueConst) {
-    JS_ThrowInternalError(c, "JS_ResolveModule: modules are not supported by the SpiderMonkey adapter");
-    return -1;
+
+/* the module a name stands for: already loaded, or the loader's answer */
+static JSModuleDef *load_module_def(JSContext *ctx, const std::string &name) {
+    auto it = g_mod_by_name.find(name);
+    if (it != g_mod_by_name.end()) return it->second;
+    JSModuleDef *m;
+    if (g_loader2) m = g_loader2(ctx, name.c_str(), g_loader_opaque, JS_UNDEFINED);
+    else if (g_loader) m = g_loader(ctx, name.c_str(), g_loader_opaque);
+    else { JS_ThrowReferenceError(ctx, "could not load module '%s': no module loader is set", name.c_str()); return nullptr; }
+    if (!m) return nullptr;
+    if (m->name.empty()) m->name = name;
+    g_mod_by_name[name] = m;
+    return m;
+}
+
+static JSObject *compile_module(JSContext *ctx, JSModuleDef *m, const char *src, size_t len) {
+    SMContext *cx = ctx->rt->cx;
+    JS::CompileOptions options(cx);
+    options.setFileAndLine(m->name.c_str(), 1);
+    JS::SourceText<mozilla::Utf8Unit> st;
+    if (!st.init(cx, src, len, JS::SourceOwnership::Borrowed)) return nullptr;
+    JSObject *rec = JS::CompileModule(cx, options, st);
+    if (!rec) return nullptr;
+    JS::SetModulePrivate(rec, JS::PrivateValue(m));
+    m->record = new JS::PersistentRooted<JSObject *>(cx, rec);
+    return rec;
+}
+
+/* a C module: run its init, then a generated source module that re-exports what the init set */
+static JSObject *record_of(JSContext *ctx, JSModuleDef *m) {
+    if (m->record) return m->record->get();
+    if (!m->is_c) { JS_ThrowInternalError(ctx, "module '%s' has no code", m->name.c_str()); return nullptr; }
+    SMContext *cx = ctx->rt->cx;
+    if (!m->inited) {
+        m->inited = true;
+        if (m->init && m->init(ctx, m) < 0) { if (!JS_IsExceptionPending(cx)) JS_ThrowInternalError(ctx, "module init failed"); return nullptr; }
+        JS::RootedObject eo(cx, JS_NewPlainObject(cx));
+        if (!eo) return nullptr;
+        for (auto &e : m->exports) {
+            JS::RootedValue v(cx, to_sm(e.second));
+            if (!JS_DefineProperty(cx, eo, e.first.c_str(), v, JSPROP_ENUMERATE)) return nullptr;
+        }
+        m->exports_obj = new JS::PersistentRooted<JSObject *>(cx, eo);
+    }
+    std::string src = "const __m = globalThis.__qjs_sm_cmod(" + std::to_string(m->id) + ");\n";
+    int i = 0;
+    for (auto &e : m->exports) {
+        std::string quoted = "\"" + e.first + "\"", v = "__v" + std::to_string(i++);
+        if (e.first == "default") src += "export default __m[\"default\"];\n";
+        else src += "const " + v + " = __m[" + quoted + "]; export { " + v + " as " + quoted + " };\n";
+    }
+    return compile_module(ctx, m, src.data(), src.size());
+}
+
+/* the loading hooks of the engine: SpiderMonkey asks for the module a request stands for, the QuickJS
+   normalize and loader functions answer, and the answer is reported back at once (synchronous loading) */
+static bool sm_module_load(SMContext *cx, JS::Handle<JSScript *> referrer, JS::Handle<JSObject *> request, JS::Handle<JS::Value>,
+                           JS::Handle<JS::Value> payload, uint32_t, JS::ColumnNumberOneOrigin) {
+    JSContext *ctx = g_cur;
+    JS::RootedString spec(cx, JS::GetModuleRequestSpecifier(cx, request));
+    std::string name, base, full;
+    if (!spec || !utf8_of(ctx, spec, name)) return false;
+    if (referrer) {
+        JS::Value priv = JS::GetScriptPrivate(referrer);
+        if (!priv.isUndefined()) base = ((JSModuleDef *)priv.toPrivate())->name;
+    }
+    if (!normalize_name(ctx, base, name, full)) return false;
+    JSModuleDef *def = load_module_def(ctx, full);
+    if (!def) return false;
+    JS::RootedObject rec(cx, record_of(ctx, def));
+    if (!rec) return false;
+    return JS::FinishLoadingImportedModule(cx, referrer, request, payload, rec, false);
+}
+
+/* import.meta: the properties the host put on the object JS_GetImportMeta returned */
+static bool sm_module_meta(SMContext *cx, JS::Handle<JSObject *> record, JS::Handle<JSObject *> meta_object) {
+    JSModuleDef *m = (JSModuleDef *)JS::GetModulePrivate(record).toPrivate();
+    if (!m || !m->meta) return true;
+    JS::RootedObject src(cx, m->meta->get());
+    JS::RootedIdVector ids(cx);
+    if (!js::GetPropertyKeys(cx, src, JSITER_OWNONLY, &ids)) return false;
+    JS::RootedValue v(cx);
+    JS::RootedId id(cx);
+    for (size_t i = 0; i < ids.length(); i++) {
+        id = ids[i];
+        if (!JS_GetPropertyById(cx, src, id, &v) || !JS_DefinePropertyById(cx, meta_object, id, v, JSPROP_ENUMERATE)) return false;
+    }
+    return true;
+}
+
+static void install_module_hooks(SMContext *cx) {
+    auto *srt = JS_GetRuntime(cx);
+    JS::SetModuleLoadHook(srt, sm_module_load);
+    JS::SetModuleMetadataHook(srt, sm_module_meta);
+}
+
+static void free_modules() {
+    for (JSModuleDef *m : g_modules) {
+        delete m->record; m->record = nullptr;
+        delete m->meta; m->meta = nullptr;
+        delete m->exports_obj; m->exports_obj = nullptr;
+        JS_FreeValue(nullptr, m->priv);
+        m->priv = JS_UNDEFINED;
+    }
+    g_modules.clear();
+    g_mod_by_name.clear();
+}
+
+/* load the dependency graph (the hook answers at once), then link */
+struct LoadState { bool done = false, failed = false; JS::PersistentRooted<JS::Value> *err = nullptr; };
+static bool on_loaded(SMContext *, JS::Handle<JS::Value> host) { ((LoadState *)host.toPrivate())->done = true; return true; }
+static bool on_failed(SMContext *cx, JS::Handle<JS::Value> host, JS::Handle<JS::Value> error) {
+    LoadState *s = (LoadState *)host.toPrivate();
+    s->done = s->failed = true;
+    s->err = new JS::PersistentRooted<JS::Value>(cx, error);
+    return true;
+}
+
+static bool link_module(JSContext *ctx, JSModuleDef *m) {
+    if (m->status >= JS_MODULE_STATUS_LINKED) return true;
+    SMContext *cx = ctx->rt->cx;
+    JS::RootedObject rec(cx, record_of(ctx, m));
+    if (!rec) return false;
+    LoadState st;
+    JS::RootedValue host(cx, JS::PrivateValue(&st));
+    if (!JS::LoadRequestedModules(cx, rec, host, on_loaded, on_failed)) return false;
+    if (st.failed) {
+        JS::RootedValue e(cx, st.err->get());
+        delete st.err;
+        JS_SetPendingException(cx, e);
+        return false;
+    }
+    if (!st.done) { JS_ThrowInternalError(ctx, "module '%s': dependencies were not loaded synchronously", m->name.c_str()); return false; }
+    if (!JS::ModuleLink(cx, rec)) return false;
+    m->status = JS_MODULE_STATUS_LINKED;
+    return true;
+}
+
+static JSValue eval_module(JSContext *ctx, const char *input, size_t len, const char *filename, int flags) {
+    ENTER(ctx);
+    JSModuleDef *m = module_new(filename && *filename ? filename : "<input>");
+    if (!compile_module(ctx, m, input, len)) return fail(ctx, "module did not compile");
+    JSValue mv = module_value(m);
+    return (flags & JS_EVAL_FLAG_COMPILE_ONLY) ? mv : JS_EvalFunction(ctx, mv);
+}
+
+/* a module evaluates into a promise, like in QuickJS: a load or link error is thrown, an evaluation error rejects */
+extern "C" JSValue JS_EvalFunction(JSContext *ctx, JSValue fun) {
+    JSModuleDef *m = def_of(fun);
+    if (!m) { JS_FreeValue(ctx, fun); return JS_ThrowInternalError(ctx, "JS_EvalFunction: only modules can be evaluated by the SpiderMonkey adapter"); }
+    ENTER(ctx);
+    SMContext *cx = ctx->rt->cx;
+    if (!link_module(ctx, m)) return JS_EXCEPTION;
+    JS::RootedObject rec(cx, record_of(ctx, m));
+    JS::RootedValue rv(cx);
+    m->status = JS_MODULE_STATUS_EVALUATED;
+    if (!JS::ModuleEvaluate(cx, rec, &rv)) {
+        JS::RootedValue ex(cx);
+        if (!JS_GetPendingException(cx, &ex)) return JS_EXCEPTION;
+        JS_ClearPendingException(cx);
+        JS::RootedObject rejected(cx, JS::CallOriginalPromiseReject(cx, ex));
+        if (!rejected) return JS_EXCEPTION;
+        rv.setObject(*rejected);
+    } else if (!rv.isObject()) {
+        JS::RootedValue undef(cx);
+        JS::RootedObject resolved(cx, JS::CallOriginalPromiseResolve(cx, undef));
+        if (!resolved) return JS_EXCEPTION;
+        rv.setObject(*resolved);
+    }
+    return from_sm(ctx, rv);
+}
+
+extern "C" JSValue JS_LoadModule(JSContext *ctx, const char *basename, const char *filename) {
+    std::string full;
+    if (!normalize_name(ctx, basename ? basename : "", filename, full)) return JS_EXCEPTION;
+    JSModuleDef *m = load_module_def(ctx, full);
+    return m ? JS_EvalFunction(ctx, module_value(m)) : JS_EXCEPTION;
+}
+
+extern "C" int JS_ResolveModule(JSContext *ctx, JSValueConst obj) {
+    JSModuleDef *m = def_of(obj);
+    if (!m) { JS_ThrowTypeError(ctx, "not a module"); return -1; }
+    ENTER(ctx);
+    return link_module(ctx, m) ? 0 : -1;
+}
+
+extern "C" JSValue JS_GetModuleNamespace(JSContext *ctx, JSModuleDef *m) {
+    ENTER(ctx);
+    SMContext *cx = ctx->rt->cx;
+    if (!link_module(ctx, m)) return JS_EXCEPTION;
+    JS::RootedObject rec(cx, record_of(ctx, m));
+    JSObject *ns = JS::GetModuleNamespace(cx, rec);
+    if (!ns) return JS_EXCEPTION;
+    JS::RootedValue v(cx, JS::ObjectValue(*ns));
+    return from_sm(ctx, v);
+}
+
+extern "C" int JS_GetModuleStatus(JSContext *, JSModuleDef *m) { return m->status; }
+extern "C" JS_BOOL JS_IsModuleAsync(JSContext *, JSModuleDef *) { return 0; }   /* the engine does not say */
+
+extern "C" JSValue JS_GetImportMeta(JSContext *ctx, JSModuleDef *m) {
+    ENTER(ctx);
+    if (!m->meta) {
+        JSObject *o = JS_NewPlainObject(ctx->rt->cx);
+        if (!o) return JS_EXCEPTION;
+        m->meta = new JS::PersistentRooted<JSObject *>(ctx->rt->cx, o);
+    }
+    JS::RootedValue v(ctx->rt->cx, JS::ObjectValue(*m->meta->get()));
+    return from_sm(ctx, v);
+}
+
+/* what the QuickJS standalone interpreter puts on import.meta: url and main */
+extern "C" int js_module_set_import_meta(JSContext *ctx, JSValueConst func_val, JS_BOOL use_realpath, JS_BOOL is_main) {
+    JSModuleDef *m = def_of(func_val);
+    if (!m) return -1;
+    JSValue meta = JS_GetImportMeta(ctx, m);
+    if (JS_IsException(meta)) return -1;
+    std::string url = m->name;
+    if (url.find(':') == std::string::npos) {
+        char *rp = use_realpath ? realpath(url.c_str(), nullptr) : nullptr;
+        url = "file://" + std::string(rp ? rp : url.c_str());
+        free(rp);
+    }
+    JS_SetPropertyStr(ctx, meta, "url", JS_NewStringLen(ctx, url.data(), url.size()));
+    JS_SetPropertyStr(ctx, meta, "main", JS_NewBool(ctx, is_main));
+    JS_FreeValue(ctx, meta);
+    return 0;
+}
+
+extern "C" JSValue JS_GetModulePrivateValue(JSContext *ctx, JSModuleDef *m) { return JS_DupValue(ctx, m->priv); }
+extern "C" int JS_SetModulePrivateValue(JSContext *ctx, JSModuleDef *m, JSValue val) {
+    JS_FreeValue(ctx, m->priv);
+    m->priv = val;
+    return 0;
+}
+
+/* adapter extension, not in quickjs.h: run a C module's init and return its exports as one object */
+extern "C" JSValue JS_SM_ModuleExports(JSContext *ctx, JSModuleDef *m) {
+    ENTER(ctx);
+    if (!m || !record_of(ctx, m)) return JS_EXCEPTION;
+    JS::RootedValue v(ctx->rt->cx, JS::ObjectValue(*m->exports_obj->get()));
+    return from_sm(ctx, v);
 }
 extern "C" JSValue JS_ReadObject(JSContext *c, const uint8_t *, size_t, int) {
     return JS_ThrowInternalError(c, "JS_ReadObject: QuickJS bytecode is not supported by the SpiderMonkey adapter");
@@ -1863,11 +2173,3 @@ extern "C" uint8_t *JS_WriteObject2(JSContext *ctx, size_t *psize, JSValueConst,
 extern "C" uint8_t *JS_WriteObject(JSContext *ctx, size_t *psize, JSValueConst obj, int flags) {
     return JS_WriteObject2(ctx, psize, obj, flags, nullptr, nullptr);
 }
-extern "C" JSValue JS_GetImportMeta(JSContext *ctx, JSModuleDef *) {
-    return JS_ThrowInternalError(ctx, "JS_GetImportMeta: modules are not supported by the SpiderMonkey adapter");
-}
-extern "C" JSValue JS_GetModuleNamespace(JSContext *ctx, JSModuleDef *) {
-    return JS_ThrowInternalError(ctx, "JS_GetModuleNamespace: modules are not supported by the SpiderMonkey adapter");
-}
-extern "C" int JS_GetModuleStatus(JSContext *, JSModuleDef *) { return JS_MODULE_STATUS_EVALUATED; }   /* C modules only */
-extern "C" JS_BOOL JS_IsModuleAsync(JSContext *, JSModuleDef *) { return 0; }
