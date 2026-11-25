@@ -8,6 +8,8 @@
 #   make allyesconfig | allnoconfig | alldefconfig | randconfig
 #   make cmake-args       print the cmake -D arguments of .config, one line per project
 #   make check-config     compare the menu with the options the qjs-* projects' cmake accepts
+#   make package          make stack --stage (build + install into build/package/<name>), then a .tar.gz and a glibc-version report (PACKAGEFLAGS)
+#   make toolchains       list the cross compilers and sysroots found; make toolchain-file TC=<id> writes its cmake toolchain file
 #   make stack            configure each enabled project with the target's cfg-* helper (STACKFLAGS="-n" dry run, --engines)
 #
 # The configuration language and its frontends are Buildroot's copy of the kernel's kconfig,
@@ -77,6 +79,16 @@ cmake-args:
 check-config:
 	@sh $(KCONFIG_DIR)/check-options.sh $(CHECKFLAGS)
 
+.PHONY: package
+package:
+	@bash $(KCONFIG_DIR)/package.sh $(PACKAGEFLAGS)
+
+.PHONY: toolchains toolchain-file
+toolchains:
+	@bash $(KCONFIG_DIR)/toolchains.sh list | column -t -s '	'
+toolchain-file:
+	@bash $(KCONFIG_DIR)/toolchains.sh gen $(TC)
+
 .PHONY: stack
 stack:
 	@bash $(KCONFIG_DIR)/stack.sh $(STACKFLAGS)
@@ -88,6 +100,11 @@ sysroot-pi sysroot-termux: sysroot-%:
 	@bash tools/sysroot/sysroot.sh $(SYSROOTFLAGS) $*
 
 sysroots: sysroot-pi sysroot-termux
+
+# an old Debian by debootstrap for portable binaries (needs root; run it yourself): make sysroot-bullseye
+.PHONY: sysroot-bullseye sysroot-buster
+sysroot-bullseye sysroot-buster: sysroot-%:
+	@bash tools/sysroot/debian-sysroot.sh $(SYSROOTFLAGS) $*
 
 kconfig-clean:
 	rm -rf $(KCONFIG_BUILD)

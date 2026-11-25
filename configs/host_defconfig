@@ -1,0 +1,22 @@
+MENU_TARGET__HOST=y
+DEPS_BUILD__ALL=y
+ENG_spidermonkey=y
+ENG_v8=y
+ENG_jsc=y
+WRAP_spidermonkey=y
+WRAP_v8=y
+WRAP_jsc=y
+PROJ_ffi=y
+PROJ_ffi__ENABLE_TCC=y
+PROJ_lws=y
+PROJ_lws__BUILD_LIBWEBSOCKETS=y
+PROJ_lws__WITH_HTTP2=y
+PROJ_opencv=y
+PROJ_opencv__USE_FEATURE2D=y
+PROJ_opencv__USE_BARCODE=y
+PROJ_sound=y
+# PROJ_ort is not set
+PROJ_nanovg=y
+PROJ_glfw=y
+PROJ_debugger=y
+PROJ_opencv__OPENCV_PREFIX="/opt/opencv-5.1.0-x86_64"

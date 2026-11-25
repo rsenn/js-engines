@@ -150,3 +150,57 @@
   menu: MODULE_* of qjs-sound and qjs-modules are plain bools (default y, an unset one is passed as OFF), DEPS_MISSING defaults to FAIL, USE_LIBCAMERA removed; run make olddefconfig after pulling this
   NOTES: SpiderMonkey configure on Termux passes (fake NDK with a real r27c sysroot, pkg rustc, cbindgen, a platform.uname shim)
   build-spidermonkey.sh: Termux mode (fake NDK, pkg rustc, platform shim, Android target), CONFIGURE_ONLY=1
+  build-spidermonkey.sh: libc++_shared.a link script for the Termux mozglue link; SpiderMonkey 153.8.0 js shell built and run on the phone (NDK r29)
+  TODO 10.8: cross-build and adapter requirement for every build-*.sh (requirement only); 10.9: build-opencv.sh delegated to the qjs-opencv session
+  TODO 10.9: Pi cross build: ASM target and TBB fixes in qjs-opencv/build-opencv.sh
+  TODO 10.9: Pi cross build: AVIF and OpenJPEG settings in qjs-opencv/build-opencv.sh
+  TODO 10.9: ORT 1.32.0 for the Pi cross build (repacked NuGet package)
+  TODO 10.9: status of the OpenCV builds for the Pi and Termux, open items, next: full stack via menuconfig
+  TODO 10.9: priority statement (full stack first) and recorded ideas (own ORT models, JIT engines, warm-up of control-rate paths)
+
+2026-11-21  kconfig
+  Config.qjs-projects.in: module prompts read "<module>: <description>" (the .so name, e.g. archive, magic, labsound), other switches "<CMAKE_NAME>: <description>" (WITH_SSL, BUILD_GLFW, ...); symbols and the generated -D options are unchanged
+  configs/host_defconfig (full stack for linux x86_64: three engines and wrappers, all projects, DEPS_BUILD=ALL) and configs/aarch64_defconfig (the former .config) added; make <name>_defconfig loads them
+  make stack STACKFLAGS=-n checked for the host config (14 steps in menu order); make stack configured the 8 projects into build/x86_64-linux-gnu (no --build, no --engines)
+
+2026-11-21  TODO
+  TODO 16.x: portable linux x86_64 build against a debootstrap sysroot with an older glibc (idea recorded)
+  TODO 16.x: CI for binary packages on GitHub (jobs per target, old-glibc container, configs/*_defconfig as input)
+  TODO 16.x: consumers of the full stack named (glassloom, wild-beauty, qjs-sound/tonnetz, bass-doctor)
+  TODO 16.x: host stack build status, qjs-sound -fPIC link failure handed to the qjs-sound session
+  TODO 16.x: qjs-sound -fPIC failure traced to a stale nested build dir; vendoring of the other sound libraries noted for the portable build
+  TODO 16.x: qjs-sound -fPIC failure again, handed to the qjs-sound session (reproduce via the stack path)
+
+2026-11-21  stack
+  cleaned build/x86_64-linux-gnu of the 8 stack projects (modules ffi lws opencv sound nanovg glfw debugger) after the stale qjs-sound sub-builds; .config, configs/, engines and wrapper libraries kept; next: make stack STACKFLAGS=--build from scratch
+  stack.sh: a project with an in-source CMakeCache.txt stops with a message (cmake would configure the source directory and the stack saw "no build directory found")
+  TODO 16.x: the four consumer projects target linux only for now (no Termux, no Pi)
+  TODO 16.x: the four consumer projects run on bun and qjsm only
+  TODO 16.x: qjs-opencv barcode/aruco compile failure against system OpenCV 4.6, handed to the qjs-opencv session
+  TODO 16.x: hand survey of the four consumer projects (native modules used)
+  TODO 16.x: qjs-opencv: bindings must build (user decision), fix via build-opencv.sh and OpenCV_DIR, not by disabling them
+  configs/host_defconfig: PROJ_opencv__OPENCV_PREFIX=/opt/opencv-5.1.0-x86_64 (the host stack builds qjs-opencv against OpenCV 5.1.0, not the system 4.6.0); qjs-opencv build dir of the failed 4.6 attempt removed
+  TODO 16.x: barcode and aruco are required: stay ON in every config, functional smoke test per target
+
+2026-11-21  milestone
+  make stack STACKFLAGS=--build ran end to end for linux x86_64 (configs/host_defconfig): all 8 projects built from clean build dirs; smoke tests next
+  TODO 16.x: host smoke test pass 1 (49 modules load, test_barcode passes); aruco binding is draw-only, feature request pending
+  TODO 16.x: aruco/charuco detection bindings and real barcode decode test handed to the qjs-opencv session
+  TODO 16.x: fisheye camera calib3d needs (undistort pipeline) handed to the qjs-opencv session
+  TODO 16.x: qjs-opencv calib3d gap list confirmed, closing it after the aruco detection work
+  TODO 16.x: priority: menuconfig + stack on every target; binding function tests postponed
+  configs/aarch64_defconfig: engines and wrappers dropped (host builds, not part of a cross target), qjs-opencv gets OPENCV_PREFIX=/opt/opencv-5.1.0-aarch64-stage/opt/opencv-5.1.0-aarch64
+  TODO 16.x: qjs-opencv delivered aruco detection, calib3d gap, fisheye fixes (scratch-dir verified), Pi capture path note
+  TODO 16.x: qjs-opencv work committed by its session (8bb220a cmake barcode/aruco detection, 07af815 aruco/charuco detection, calib3d gap, fisheye fixes, real barcode test)
+  TODO 16.y: SpiderMonkey shim milestone for qjs-sound recorded, awaiting the user go-ahead
+  TODO 16.z: tools/kconfig/toolchains.sh detects cross compilers and sysroots, writes cmake toolchain files; DRIVER_TOOLCHAIN, make toolchains, stack.sh uses it
+  TODO 16.z: toolchains.sh gives each gcc cross entry its sysroot (/usr/T/sysroot, /opt/T/sysroot, /usr/T, /opt/T) as CMAKE_FIND_ROOT_PATH
+  TODO 16.w: stack.sh --stage, make package (package.sh: staging, glibc report, tar.gz), debian-sysroot.sh (make sysroot-bullseye), scripts only, not run
+  TODO 16.w: the Debian sysroot goes to /opt/debian-<suite> (toolchain id clang-debian-<suite>)
+  TODO 16.v: qjs-ort design notes (API from the survey of onnxruntime bindings, ORT 1.32 C API), not started
+  TODO 16.v: qjs-ort project directory created in ~/Sources/quickjs/qjs-ort (README, CLAUDE.md, TODO.md, ChangeLog, BUGS), git init, no commit
+  qjs-ort registered in the menu: PROJ_ort (default off, ORT_PREFIX), defconfigs get "# PROJ_ort is not set"
+  qjs-api-wrap/sm-qjs-wrap.cpp rewritten against the real quickjs.h (117 JS_* functions, was 28), sm-qjs-test.c host, spidermonkey.mk test/syms targets; links mfbt/mozglue objects and allocator shims
+  sm-qjs-wrap.cpp: cutils/libregexp/libunicode linked in, JS_NewTypedArray, JS_ToString, JS_DefineProperty, JS_IsError, JS_EnqueueJob, interrupt and rejection hooks and other small quickjs.h functions, 58 checks
+  sm-qjs-wrap.cpp: exotic classes through a forwarding proxy handler (get_own_property, get_own_property_names, get_property, set_property, has, delete, define), 71 checks
+  sm-qjs-wrap.cpp: ES modules (JS_Eval module, JS_EvalFunction, JS_LoadModule, loader hooks, import.meta, dynamic import, C modules importable by name), 93 checks

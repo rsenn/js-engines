@@ -1,0 +1,161 @@
+#!/bin/bash
+# toolchains.sh list | gen ID [OUTFILE] | env ID - find the cross compilers and sysroots on this machine and
+# write a cmake toolchain file for one of them.
+#
+#   list           one line per toolchain found: ID, KIND, TRIPLE, COMPILER, SYSROOT (tab separated, - for none)
+#   gen ID [FILE]  write the cmake toolchain file of ID (default build/toolchains/ID.cmake), print its path
+#   env ID         print shell assignments (TOOLCHAIN=, PKG_CONFIG=, prefix=, builddir=) for `make stack`
+#
+# Kinds and what is searched:
+#   gcc    <triple>-gcc in PATH, not the host's; sysroot = first of /usr/T/sysroot /opt/T/sysroot /usr/T /opt/T with include/ or usr/lib, used as CMAKE_FIND_ROOT_PATH (aarch64-linux-gnu, i686-linux-gnu, mingw-w64, diet, musl)
+#   clang  a sysroot directory (SYSROOTS, default ~/sysroots/*, and /opt/debian-* from tools/sysroot/debian-sysroot.sh) with usr/lib, built with the host clang --target and lld;
+#          the triple comes from usr/lib/<triple>/ (the Pi copy of tools/sysroot/sysroot.sh)
+#   ndk    Android NDKs with build/cmake/android.toolchain.cmake (r18+; NDK_DIRS, default /opt/*ndk*, SDK ndk/*, $ANDROID_NDK_HOME); older ones (r6b, r10e, r11c here) have no cmake toolchain and are skipped: one entry per ABI at API ANDROID_API (24)
+#   emscripten  $EMSDK, /opt/emsdk: Emscripten.cmake
+#   wasi   WASI_SDK (default /opt/wasi-sdk): wasi-sdk-p1.cmake (preview 1, the default) and the others
+#   musl   musl-gcc in PATH (host architecture, static)
+# The host's own gcc/clang is not listed: a host build needs no toolchain file.
+#
+# Not detected (no way to tell): a Termux sysroot is bionic and needs an NDK compiler; use the `ndk` entries with
+# CMAKE_FIND_ROOT_PATH of that sysroot (see the remote-targets skill, cfg-termux).
+
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(cd "$here/../.." && pwd)
+outdir=${TOOLCHAIN_DIR:-$top/build/toolchains}
+host=$(gcc -dumpmachine 2>/dev/null || echo x86_64-linux-gnu)
+api=${ANDROID_API:-24}
+sysroots=${SYSROOTS:-$HOME/sysroots}
+
+row() { printf '%s\t%s\t%s\t%s\t%s\n' "$@"; }
+
+list() {
+  # gcc cross compilers
+  for c in /usr/bin/*-gcc /usr/local/bin/*-gcc; do
+    [ -x "$c" ] || continue
+    t=$(basename "$c" -gcc)
+    case $t in $host|*-posix|*-win32|"") continue ;; esac
+    case $t in *-*) ;; *) continue ;; esac
+    sr=-
+    for d in /usr/$t/sysroot /opt/$t/sysroot /usr/$t /opt/$t; do [ -d "$d/include" ] || [ -d "$d/usr/include" ] || [ -d "$d/usr/lib" ] && { sr=$d; break; }; done
+    row "$t" gcc "$t" "$c" "$sr"
+  done | sort -u
+  # clang against a sysroot copy
+  if type clang >/dev/null 2>&1 && type ld.lld >/dev/null 2>&1; then
+    for s in "$sysroots"/*/ /opt/debian-*/; do
+      s=${s%/}; [ -d "$s/usr/lib" ] || continue
+      t=$(ls "$s/usr/lib" 2>/dev/null | grep -E -- '-linux-gnu(eabihf)?$' | head -1)
+      [ -n "$t" ] || continue
+      row "clang-$(basename "$s")" clang "$t" "$(command -v clang)" "$s"
+    done
+  fi
+  # android NDKs
+  for n in ${ANDROID_NDK_HOME:-} ${NDK_DIRS:-/opt/*ndk* /opt/*/ndk/* /opt/*/Sdk/ndk/* ${ANDROID_SDK_ROOT:+$ANDROID_SDK_ROOT/ndk/*} $HOME/Android/Sdk/ndk/*}; do
+    [ -f "$n/build/cmake/android.toolchain.cmake" ] || continue
+    v=$(basename "$n"); v=${v#android-ndk-}
+    for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+      row "ndk-$v-$abi" ndk "$abi" "$n/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" "$n"
+    done
+  done
+  # emscripten
+  for e in ${EMSDK:-} /opt/emsdk; do
+    f=$e/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake
+    [ -f "$f" ] && { row emscripten emscripten wasm32-emscripten "$e/upstream/emscripten/emcc" "$e"; break; }
+  done
+  # wasi-sdk
+  w=${WASI_SDK:-/opt/wasi-sdk}
+  if [ -f "$w/share/cmake/wasi-sdk-p1.cmake" ]; then
+    row wasi wasi wasm32-wasip1 "$w/bin/clang" "$w"
+  fi
+  # musl
+  type musl-gcc >/dev/null 2>&1 && row musl-gcc musl "$(uname -m)-linux-musl" "$(command -v musl-gcc)" -
+  return 0
+}
+
+field() { list | awk -F'\t' -v id="$1" -v n="$2" '$1 == id { print $n; exit }'; }
+
+gen() {
+  id=$1; kind=$(field "$id" 2); triple=$(field "$id" 3); cc=$(field "$id" 4); sr=$(field "$id" 5)
+  [ -n "$kind" ] || { echo "toolchains.sh: unknown toolchain '$id' (toolchains.sh list)" >&2; return 1; }
+  out=${2:-$outdir/$id.cmake}
+  mkdir -p "$(dirname "$out")" || return 1
+  case $kind in
+    gcc)
+      arch=${triple%%-*}; os=Linux
+      case $triple in *mingw*) os=Windows ;; esac
+      { echo "set(CMAKE_SYSTEM_NAME $os)"
+        echo "set(CMAKE_SYSTEM_PROCESSOR $arch)"
+        echo "set(CMAKE_C_COMPILER $cc)"
+        [ -x "${cc%-gcc}-g++" ] && echo "set(CMAKE_CXX_COMPILER ${cc%-gcc}-g++)"
+        [ "$os" = Windows ] && [ -x "${cc%-gcc}-windres" ] && echo "set(CMAKE_RC_COMPILER ${cc%-gcc}-windres)"
+        [ "$sr" != - ] && echo "set(CMAKE_FIND_ROOT_PATH $sr)"
+        echo "set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)"
+        echo "set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)"
+        echo "set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)"
+        echo "set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)"
+      } >"$out" ;;
+    clang)
+      arch=${triple%%-*}
+      { echo "set(CMAKE_SYSTEM_NAME Linux)"
+        echo "set(CMAKE_SYSTEM_PROCESSOR $arch)"
+        echo "set(CMAKE_SYSROOT $sr)"
+        echo "set(CMAKE_C_COMPILER clang)"
+        echo "set(CMAKE_CXX_COMPILER clang++)"
+        echo "set(CMAKE_C_COMPILER_TARGET $triple)"
+        echo "set(CMAKE_CXX_COMPILER_TARGET $triple)"
+        for k in EXE SHARED MODULE; do echo "set(CMAKE_${k}_LINKER_FLAGS_INIT \"-fuse-ld=lld\")"; done
+        echo "set(CMAKE_FIND_ROOT_PATH $sr)"
+        echo "set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)"
+        echo "set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)"
+        echo "set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)"
+        echo "set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)"
+      } >"$out" ;;
+    ndk)
+      { echo "set(ANDROID_ABI $triple)"
+        echo "set(ANDROID_PLATFORM android-$api)"
+        echo "set(ANDROID_STL c++_shared)"
+        echo "include($sr/build/cmake/android.toolchain.cmake)"
+      } >"$out" ;;
+    emscripten)
+      echo "include($sr/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake)" >"$out" ;;
+    wasi)
+      echo "include($sr/share/cmake/wasi-sdk-p1.cmake)" >"$out" ;;
+    musl)
+      { echo "set(CMAKE_SYSTEM_NAME Linux)"
+        echo "set(CMAKE_C_COMPILER $cc)"
+        echo "set(CMAKE_EXE_LINKER_FLAGS_INIT \"-static\")"
+      } >"$out" ;;
+  esac
+  echo "$out"
+}
+
+# shell assignments for stack.sh: the toolchain file, a pkg-config that looks into the sysroot, the build directory
+envs() {
+  id=$1; kind=$(field "$id" 2); triple=$(field "$id" 3); sr=$(field "$id" 5)
+  [ -n "$kind" ] || { echo "toolchains.sh: unknown toolchain '$id'" >&2; return 1; }
+  f=$(gen "$id") || return 1
+  echo "TOOLCHAIN=$f"
+  echo "builddir=build/$id"
+  case $kind in
+    clang)
+      pc=$(dirname "$f")/$id-pkg-config
+      { echo '#!/bin/sh'
+        echo "PKG_CONFIG_SYSROOT_DIR=$sr"
+        echo "PKG_CONFIG_LIBDIR=$sr/usr/lib/$triple/pkgconfig:$sr/usr/lib/pkgconfig:$sr/usr/share/pkgconfig"
+        echo 'unset PKG_CONFIG_PATH'
+        echo 'export PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR'
+        echo 'exec pkg-config "$@"'
+      } >"$pc"; chmod +x "$pc"
+      echo "PKG_CONFIG=$pc" ;;
+    gcc)
+      p=${f%/*}; c=$(field "$id" 4)
+      [ -x "${c%-gcc}-pkg-config" ] && echo "PKG_CONFIG=${c%-gcc}-pkg-config" ;;
+  esac
+}
+
+case ${1:-} in
+  list) list ;;
+  gen) [ $# -ge 2 ] || { echo "usage: $0 gen ID [FILE]" >&2; exit 2; }; shift; gen "$@" ;;
+  env) [ $# -ge 2 ] || { echo "usage: $0 env ID" >&2; exit 2; }; envs "$2" ;;
+  *) sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

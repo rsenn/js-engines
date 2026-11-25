@@ -172,6 +172,10 @@ workaround cannot work: Termux has no glibc):
 3. The pkg `rustc`/`cargo` first: `RUSTC=$PREFIX/bin/rustc CARGO=$PREFIX/bin/cargo`, and `~/.cargo/bin` (rustup shims
    with no toolchain) behind `$PREFIX/bin` in `PATH`, else mach runs `rustup which rustc` and fails.
 4. `CBINDGEN=~/.cargo/bin/cbindgen` (0.29.4, built with cargo on the phone, runs fine).
+5b. (found by the first real build) mozglue links with `-static-libstdc++`, but Termux's patched clang still emits
+   `-lc++_shared`, in static mode, so lld wants `libc++_shared.a`: write a linker script
+   `sysroot/usr/lib/aarch64-linux-android/libc++_shared.a` containing `INPUT(libc++_static.a libc++abi.a)` (NDK r29 is
+   clang 21 like Termux's). Without it `libmozglue.so` fails with `unable to find library -lc++_shared`.
 5. A `sitecustomize.py` on `PYTHONPATH` that makes `platform.uname().system` say `Linux` when it says `Android`:
    Python 3.13+ reports `Android`, `mozinfo` falls back to `unknown` and crashes in `config.status` with
    `TypeError: expected string or bytes-like object, got 'unknown'`.
@@ -179,7 +183,11 @@ workaround cannot work: Termux has no glibc):
 No `ulimit -v` on the phone (Python aborts at startup with 6 GB). Scratch files of that run are on the phone in
 `~/tmp/sm-configure/` (`mozconfig`, `shim/sitecustomize.py`, `configure.log`, `obj/`). `build-spidermonkey.sh` now has this as an autodetected Termux mode (`CONFIGURE_ONLY=1` stops after configure;
 tested on the phone 2026-11-20: configure complete). With a real NDK r29 (copy its `source.properties` and sysroot, see
-the script header) the revision spoof is skipped. Not done: `mach build` (hours).
+the script header) the revision spoof is skipped. BUILT 2026-11-20: with a real NDK r29 (`/opt/android-ndk-r29`, aarch64 sysroot rsynced to the phone) the full
+`mach build` took about 22 minutes at `JOBS=4` on the phone (8 cores, 7 GB RAM, 2.5 GB free) and produced
+`dist/bin/js` (`JavaScript-C153.8.0`, 274 MB unstripped, PIE aarch64, RUNPATH into the objdir),
+`dist/bin/libmozglue.so` and `js/src/build/libjs_static.a` (485 MB); `js -e` runs. Not done: the QuickJS API wrapper
+against it (`qjs-api-wrap/spidermonkey.mk` on the phone).
 
 ## Decisions and open questions
 

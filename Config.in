@@ -66,6 +66,10 @@ config DRIVER_CONFIGURE
 	default "cfg-emscripten" if MENU_TARGET__EMSCRIPTEN
 	default "cfg-wasi" if MENU_TARGET__WASI
 	default ""
+# a toolchain found by tools/kconfig/toolchains.sh (make toolchains): `make stack` writes its cmake toolchain file and
+# configures every project with it instead of the helper above
+config DRIVER_TOOLCHAIN
+	string "toolchain id (make toolchains lists them, empty: the helper above)"
 config MENU_STATIC
 	bool "link statically"
 	default y if MENU_TARGET__MUSL || MENU_TARGET__DIET

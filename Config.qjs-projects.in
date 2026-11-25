@@ -17,42 +17,42 @@ config PROJ_modules
 	default y
 if PROJ_modules
 config PROJ_modules__LINK_STATIC
-	bool "LINK_STATIC"
+	bool "LINK_STATIC: link statically"
 	default y if MENU_STATIC
 config PROJ_modules__MODULE_ARCHIVE
-	bool "MODULE_ARCHIVE"
+	bool "archive: read and write tar, zip, 7z and other archives"
 	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
 	default y
 config PROJ_modules__MODULE_MAGIC
-	bool "MODULE_MAGIC"
+	bool "magic: detect file types by content"
 	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
 	default y
 config PROJ_modules__MODULE_MYSQL
-	bool "MODULE_MYSQL"
+	bool "mysql: MySQL / MariaDB client"
 	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
 	default y
 config PROJ_modules__MODULE_PGSQL
-	bool "MODULE_PGSQL"
+	bool "pgsql: PostgreSQL client (libpq)"
 	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
 	default y
 config PROJ_modules__MODULE_SQLITE
-	bool "MODULE_SQLITE"
+	bool "sqlite: SQLite database"
 	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
 	default y
 config PROJ_modules__MODULE_BCRYPT
-	bool "MODULE_BCRYPT"
+	bool "bcrypt: bcrypt password hashing"
 	default y
 config PROJ_modules__MODULE_DIGEST
-	bool "MODULE_DIGEST"
+	bool "digest: MD5, SHA and other message digests"
 	default y
 config PROJ_modules__MODULE_SERIAL
-	bool "MODULE_SERIAL"
+	bool "serial: serial port access"
 	default y
 config PROJ_modules__MODULE_GPIO
-	bool "MODULE_GPIO (Raspberry Pi only)"
+	bool "gpio: GPIO pins (Raspberry Pi only)"
 	default y if MENU_TARGET__AARCH64
 config PROJ_modules__MODULE_WASM
-	bool "MODULE_WASM"
+	bool "wasm: WebAssembly runtime"
 	default y
 endif
 
@@ -60,7 +60,7 @@ config PROJ_ffi
 	bool "qjs-ffi"
 if PROJ_ffi
 config PROJ_ffi__ENABLE_TCC
-	bool "ENABLE_TCC"
+	bool "ENABLE_TCC: compile C from JS with the embedded TinyCC"
 endif
 
 config PROJ_lws
@@ -68,22 +68,22 @@ config PROJ_lws
 	select PROJ_modules
 if PROJ_lws
 config PROJ_lws__BUILD_STATIC
-	bool "BUILD_STATIC"
+	bool "BUILD_STATIC: build static libraries"
 	default y if MENU_STATIC
 	help
 	  also builds lws.a next to the shared module (BUILD_SHARED stays ON).
 config PROJ_lws__BUILD_LIBWEBSOCKETS
-	bool "BUILD_LIBWEBSOCKETS"
+	bool "BUILD_LIBWEBSOCKETS: build libwebsockets from source"
 config PROJ_lws__WITH_SSL
-	bool "WITH_SSL"
+	bool "WITH_SSL: TLS support"
 	default y
 config PROJ_lws__WITH_MBEDTLS
-	bool "WITH_MBEDTLS"
+	bool "WITH_MBEDTLS: use mbedTLS instead of OpenSSL"
 	depends on PROJ_lws__WITH_SSL
 config PROJ_lws__WITH_HTTP2
 	bool "WITH_HTTP2"
 config PROJ_lws__USE_EPOLL
-	bool "USE_EPOLL"
+	bool "USE_EPOLL: use epoll for the event loop"
 	default y
 endif
 
@@ -107,7 +107,7 @@ config PROJ_opencv__OpenCV_DIR
 config PROJ_opencv__USE_FEATURE2D
 	bool "USE_FEATURE2D"
 config PROJ_opencv__USE_BARCODE
-	bool "USE_BARCODE"
+	bool "USE_BARCODE: barcode and QR code reader"
 # libcamera (Raspberry Pi camera): cmake/FindLibcamera.cmake and BuildLibcamera.cmake of qjs-opencv. AUTO is
 # the cmake default and is not passed on. Linux only: a target without libcamera defaults USE_LCCV to OFF.
 choice
@@ -154,7 +154,7 @@ config PROJ_opencv__LIBCAMERA_BUILD_JOBS
 	string "LIBCAMERA_BUILD_JOBS: jobs of the libcamera build (empty: 4)"
 endif
 config PROJ_opencv__ENABLE_LTO
-	bool "ENABLE_LTO"
+	bool "ENABLE_LTO: link time optimization"
 endif
 
 config PROJ_sound
@@ -165,35 +165,48 @@ if PROJ_sound
 # cannot); OFF drops it. Always passed on explicitly, never chosen by which libraries are installed.
 # Where a library comes from is BUILD_<LIB> (AUTO/ON/OFF, made at configure time, not modelled).
 config PROJ_sound__MODULE_LABSOUND
-	bool "MODULE_LABSOUND"
+	bool "labsound: Web Audio style audio graph (LabSound)"
 	default y
 config PROJ_sound__MODULE_STK
-	bool "MODULE_STK"
+	bool "stk: Synthesis ToolKit instruments and filters"
 	default y
 config PROJ_sound__MODULE_PORTAUDIO
-	bool "MODULE_PORTAUDIO"
+	bool "portaudio: audio input and output devices"
 	default y
 config PROJ_sound__MODULE_AUBIO
-	bool "MODULE_AUBIO"
+	bool "aubio: onset, pitch and tempo detection"
 	default y
 config PROJ_sound__MODULE_PORTMIDI
-	bool "MODULE_PORTMIDI"
+	bool "portmidi: MIDI input and output devices"
 	default y
 config PROJ_sound__MODULE_SNDFILE
-	bool "MODULE_SNDFILE"
+	bool "sndfile: read and write audio files (libsndfile)"
 	default y
 config PROJ_sound__MODULE_SAMPLERATE
-	bool "MODULE_SAMPLERATE"
+	bool "samplerate: sample rate conversion (libsamplerate)"
 	default y
 config PROJ_sound__MODULE_SOUNDTOUCH
-	bool "MODULE_SOUNDTOUCH"
+	bool "soundtouch: tempo and pitch changing"
 	default y
 config PROJ_sound__MODULE_RUBBERBAND
-	bool "MODULE_RUBBERBAND"
+	bool "rubberband: time stretching and pitch shifting"
 	default y
 config PROJ_sound__MODULE_SNDOBJ
-	bool "MODULE_SNDOBJ"
+	bool "sndobj: Sound Object Library synthesis"
 	default y
+endif
+
+config PROJ_ort
+	bool "qjs-ort"
+	select PROJ_modules
+if PROJ_ort
+# ONNX Runtime: cmake/FindONNXRuntime.cmake looks at ORT_PREFIX, then pkg-config, then
+# third_party/onnxruntime-* of the project, which tools/fetch-onnxruntime.sh fills.
+config PROJ_ort__ORT_PREFIX
+	string "ORT_PREFIX: installed ONNX Runtime (empty: pkg-config, then third_party/)"
+	help
+	  The prefix that holds include/ and lib/ of ONNX Runtime. Leave it empty and run
+	  qjs-ort/tools/fetch-onnxruntime.sh once to unpack a copy into third_party/.
 endif
 
 config PROJ_nanovg
@@ -204,7 +217,7 @@ config PROJ_glfw
 	depends on !MENU_TARGET__WASI
 if PROJ_glfw
 config PROJ_glfw__BUILD_GLFW
-	bool "BUILD_GLFW"
+	bool "BUILD_GLFW: build GLFW from source"
 config PROJ_glfw__USE_GL3W
 	bool "USE_GL3W"
 endif

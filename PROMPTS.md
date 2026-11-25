@@ -615,3 +615,122 @@ not in the export, so they carry the date only.
 ## 2026-11-20 18:58 - roman
 
 > commit and push
+
+## 2026-11-20 19:05 - roman
+
+> check the build after a while, and if it fails, then fix it and try again
+
+## 2026-11-20 19:40 - auto
+
+> (build failure reported by the watcher: libmozglue.so link, unable to find -lc++_shared; fixed by a libc++_shared.a linker script)
+
+## 2026-11-20 20:10 - roman
+
+> all the build-*.sh should be able to cross-build , for another compiler and sysroot or on the real host and they should build the quickjs module adapter.. record that to the requiements only...  talk to the 'qjs-opencv' session that it should make a ./build-opencv.sh script in the project root that builds opencv for termux, raspberry pi and ubuntu desktop and also is able to cross compile  (~/Sources/opencv/cfg.sh ~/Sources/opencv/build/x86_64-linux-gnu/ is the reference build that)  it from sysroot.. (maybe using /opt/cmake-toolchains/  but the toolchains there are long time not maintained, we'd have to update and test them)
+
+## 2026-11-20 20:40 - roman
+
+> have we got a spidermonkey that can load quickjs compatible modules on termux already?
+
+## 2026-11-20 21:10 - qjs-opencv session (relayed, not typed by roman)
+
+> build-opencv.sh status: ./build-opencv.sh [-n] host|pi|termux|pi-cross|termux-cross [configure|build|install|deploy|smoke|where]; all 5 configure verified, cross core+imgproc built and a getVersionString+blur program ran on the Pi and on the phone; no full build, install, deploy, smoke run. Variables: version (4.13.0), sourcedir, PROFILE=full|min, BUILD_LIST, prefix, STAGE, JOBS, FORCE=1. Prefixes: host /opt/opencv-<ver>-x86_64, pi /opt/opencv-<ver>-aarch64 (cross staged at ...-aarch64-stage), termux /data/data/com.termux/files/usr/opt/opencv-<ver> (cross staged ...-aarch64-termux-stage). OpenCV_DIR = <prefix>/lib/cmake/opencv<major>. Full builds wait for Roman's go.
+
+## 2026-11-21 08:15 - roman
+
+> For the moment qjs-opencv carries the build-opencv.sh script... i'm currently compiling it for all targets natively...
+
+## 2026-11-21 08:40 - roman
+
+> Can we run already a cross-compilation build of opencv for raspberry pi? Give me the command needed for a full build..
+
+## 2026-11-21 09:05 - roman
+
+> I want opencv 5.1 on the pi now
+
+## 2026-11-21 09:25 - roman
+
+> Do me only the configure step. Then give me the command to run the build step myself
+
+## 2026-11-21 09:40 - roman
+
+> Delete them, yes
+
+## 2026-11-21 10:10 - roman
+
+> wow, it builds quite good... but gtk+ 3.0 is missing
+
+## 2026-11-21 10:35 - roman
+
+> install libgtk-3-dev on the pi, copy the missing bits over to our local cross sysroot... the build failed anyway and you need to fix that: (build-opencv: build FAILED (rc=2), see ~/Sources/quickjs/qjs-opencv/build/opencv-5.1.0-pi-full/build.log; gmake: *** [Makefile:166: all] Error 2)
+
+## 2026-11-21 11:20 - roman
+
+> the build runs and it is FAST
+
+## 2026-11-21 12:00 - roman
+
+> one more to fix: (opencv_core parallel.cpp / parallel_tbb.cpp fail: sysroots/pi/usr/include/tbb/task.h:590:28: error: in-class initializer for static data member is not a constant expression; kind_type(bound+1) outside the valid range of values [0, 1])
+
+## 2026-11-21 12:40 - roman
+
+> can i run the same command again?
+
+## 2026-11-21 13:05 - roman
+
+> more problems: (opencv_imgcodecs grfmt_avif.cpp.o fails with 10 errors, "const std::string error(ENCDEC->diag.error)"; build FAILED rc=2 in build/opencv-5.1.0-pi-gtk)
+
+## 2026-11-21 13:50 - roman
+
+> it says "ONNX runtime: NO" ... pity
+
+## 2026-11-21 14:10 - roman
+
+> i thought i could use it to run MobileSAM on it
+
+## 2026-11-21 14:40 - roman
+
+> would be magnificient if you could arrange that (ONNX Runtime on the Pi, to run MobileSAM)
+
+## 2026-11-21 15:30 - roman
+
+> this is great and will be the last requirement.. if it builds we are all set
+
+## 2026-11-21 20:10 - roman
+
+> Not yet.. up next is going "full-stack" on all the targets by using menuconfig and building the whole stack
+
+## 2026-11-21 20:40 - roman
+
+> No, just record the ideas. Going full-stack is the priority until i have the stack working and smoke tested on every target
+
+## 2026-11-21 21:00 - roman
+
+> btw. the menuconfig shouldn't have entries named by the cmake option MODULE_<name> and such... it should be more descriptive:  <module-name-lowercase>: <description>
+
+## 2026-11-21 21:10 - roman
+
+> "libarchive: read and write tar, zip, 7z and other archives" should be "archive: read and write tar, zip, 7z and other archives" .. it always follows the <module-name>.so that will be built... ok?   then please go on, make the "make menuconfig" work for linux x86_64 and test a "make stack --dry-run"
+
+## 2026-11-21 21:15 - roman
+
+> things which aren't quickjs modules, but library flags or such like "ssl: TLS support (WITH_SSL)" are meant to stay "WITH_SSL: TLS support" .. otherwise it will be confusing
+
+## 2026-11-21 21:25 - roman
+
+> we already want the "make stack" for linux x86_64 be binary compatible as much as possible (you know it'll require glibc version of this system at least and the binaries won't be as universal as possible) ... maybe we want to cross-compile against a debootstrap with an older glibc to make it compatible...
+
+## 2026-11-21 21:30 - roman
+
+> we will then make CI for binary packages on github
+
+## 2026-11-21 21:35 - roman
+
+> configure the stack only, and let me launch "make stack --build" myself
+
+## 2026-11-21 21:40 - roman
+
+> you forgot to keep ChangeLog updated...
+
+- 2026-11-24: js-engines should be able to detect all cross compilers and sysroots and generate a cmake toolchain file for the selected one and use it to build the stack
+- 2026-11-24: build a whole stack and make a binary tarball (linux x86_64 most compatible: older glibc)
