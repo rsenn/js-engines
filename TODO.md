@@ -299,16 +299,11 @@ Not directly (speculative JIT code embeds heap pointers, shapes and deopt exits)
 - [ ] Compare with Static Hermes (typed AOT) and `qjsc` (bytecode + interpreter only).
 
 ## 16. Configuration menu: `make menuconfig` / `make stack` (user 2026-11-20)
-- [ ] **IN PROGRESS (2026-11-26): Pi stack through the menu (`make aarch64_defconfig`, clang-pi).** Full clean build after toolchains.sh got
-  `--gcc-install-dir`; earlier partial runs built ffi, lws, opencv and modules (modules needed qjs-modules' BuildLibSQLite fix). Open: sound (STK
-  was the last failure, host libstdc++ headers), nanovg, glfw, debugger not yet built for the Pi; rubberband off (BUGS); ENABLE_TCC off (BUGS); then deploy
-  to the Pi with the tarball (`make package`) and run `tests/termux/smoke.js` there. Remaining `toolchain_cache_args` forwarding: qjs-lws
-  BuildMbedTLS/OpenSSL/LibCap and qjs-sound dependency builds (no ANDROID/target forwarding yet; only matter for those switches).
-Done: vendored kconfig (`tools/kconfig`, `Config.in`, `Config.qjs-projects.in`, `Config.engines.in`), `make check-config` (0 stale), `stack.sh`
-(`make stack [STACKFLAGS="-n --build --install --stage DIR --only a,b --engines"]`), `config2cmake.sh`, `toolchains.sh`, `package.sh`, `sysroot.sh`,
-`cfg-termux`/`cfg-aarch64` in `c-utils/cfg.sh` on the local sysroots (`~/sysroots/{pi,termux}` -> /mnt/data/sysroots). The host stack builds end to end
-(2026-11-21: modules, ffi, lws, opencv 5.1.0, sound (10 modules), nanovg, glfw, debugger; 49 modules load in qjsm).
-- Blacklisted (user 2026-11-20): qjs-imgui and qjs-rgfw (`depends on MENU_BLACKLISTED`).
+- [ ] **IN PROGRESS (2026-11-26): Pi stack through the menu (`make aarch64_defconfig`, clang-pi).** All eight projects build (modules, ffi, lws,
+  opencv, sound, nanovg, glfw, debugger); `make package` makes `build/package/js-engines-clang-pi-<date>.tar.gz`. Open: deploy it to the Pi under
+  `~/deploy`, run `tests/termux/smoke.js` and the DSP/CV examples there, `typeof cv.RaspiCam`, libcamera; TinyCC and rubberband are off (BUGS);
+  `toolchain_cache_args` forwarding still missing for qjs-lws BuildMbedTLS/OpenSSL/LibCap and the FFTW3 stale-cache key; the shared cmake copies
+  need a sync (BUGS); portable x86_64 build waits for the user's `DEBIAN_SYSROOT_DIR=/var/lib/sysroots make sysroot-bullseye`.
 - [x] Host stack rerun 2026-11-26 (`make stack STACKFLAGS="--build --only ..."`, `.config` = host): modules, ffi, lws, opencv, sound, nanovg, glfw, debugger all
   built; the rebuilt `opencv.so` exports aruco (`ArucoDetector`, `generateImageMarker`), `undistort`, `solvePnP`. Two stale in-source cmake stubs
   (`CMakeCache.txt`, `CMakeFiles`) in qjs-modules and qjs-lws stopped the first runs (removed; their origin is unknown, lws had it twice). Not run: `--install`.

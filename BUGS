@@ -56,3 +56,21 @@ sound-rubberband-needs-rubberband-3:
   bullseye, 1.9) does not declare. Needs a version guard or the vendored
   build. The aarch64 config has MODULE_RUBBERBAND off for now.
   Repro: `make aarch64_defconfig`, enable it, `make stack STACKFLAGS="--build --only sound"`.
+
+labsound-scheduler-epoch-patch-does-not-apply:
+  qjs-sound `patches/labsound-scheduler-epoch-inconsistent-start-stop.patch`
+  fails against the local third_party/LabSound tree (`error: patch failed:
+  src/core/AudioNode.cpp:233`), so `cmake/ApplyPatches.cmake` aborts and
+  the patches sorted after it (labsound-stopped-source-stuck-stopping) are
+  not applied by the build. The submodule carries local edits to
+  AudioNode.cpp/AudioContext.cpp/AudioNode.h that probably overlap.
+  Repro: `cmake -DSOURCE_DIR=<qjs-sound>/third_party/LabSound
+  "-DPATCHES=<patch>" -P cmake/ApplyPatches.cmake`.
+
+quickjs-cmake-copies-drift:
+  cmake/QuickJSModule.cmake and UseMultiArch.cmake differ between the qjs-*
+  projects (md5) and the skill's canonical copy
+  (rsenn/skills/quickjs-native-bindings/cmake) has no hide_static_symbols.
+  Fixes land in one copy only (hide_static_symbols cross flags: qjs-lws,
+  qjs-nanovg, qjs-glfw; UseMultiArch Android/target: all but modules).
+  Needs a sync from one canonical copy.

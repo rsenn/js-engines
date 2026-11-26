@@ -8,7 +8,7 @@
 #
 # Kinds and what is searched:
 #   gcc    <triple>-gcc in PATH, not the host's; sysroot = first of /usr/T/sysroot /opt/T/sysroot /usr/T /opt/T with include/ or usr/lib, used as CMAKE_FIND_ROOT_PATH (aarch64-linux-gnu, i686-linux-gnu, mingw-w64, diet, musl)
-#   clang  a sysroot directory (SYSROOTS, default ~/sysroots/*, and /opt/debian-* from tools/sysroot/debian-sysroot.sh) with usr/lib, built with the host clang --target and lld;
+#   clang  a sysroot directory (SYSROOTS, default ~/sysroots/*, and /opt/debian-* (or $DEBIAN_SYSROOT_DIR/debian-*) from tools/sysroot/debian-sysroot.sh) with usr/lib, built with the host clang --target and lld;
 #          the triple comes from usr/lib/<triple>/ (the Pi copy of tools/sysroot/sysroot.sh)
 #   ndk    Android NDKs with build/cmake/android.toolchain.cmake (r18+; NDK_DIRS, default /opt/*ndk*, SDK ndk/*, $ANDROID_NDK_HOME); older ones (r6b, r10e, r11c here) have no cmake toolchain and are skipped: one entry per ABI at API ANDROID_API (24)
 #   emscripten  $EMSDK, /opt/emsdk: Emscripten.cmake
@@ -43,7 +43,7 @@ list() {
   done | sort -u
   # clang against a sysroot copy
   if type clang >/dev/null 2>&1 && type ld.lld >/dev/null 2>&1; then
-    for s in "$sysroots"/*/ /opt/debian-*/; do
+    for s in "$sysroots"/*/ /opt/debian-*/ "${DEBIAN_SYSROOT_DIR:-/opt}"/debian-*/; do
       s=${s%/}; [ -d "$s/usr/lib" ] || continue
       t=$(ls "$s/usr/lib" 2>/dev/null | grep -E -- '-linux-gnu(eabihf)?$' | head -1)
       [ -n "$t" ] || continue
