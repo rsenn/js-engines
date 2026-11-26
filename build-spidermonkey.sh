@@ -15,12 +15,9 @@
 #   N=/opt/android-ndk-r29; T=toolchains/llvm/prebuilt
 #   rsync -a $N/source.properties termux:<repo>/build/fake-ndk/
 #   rsync -a $N/$T/linux-x86_64/sysroot/ termux:<repo>/build/fake-ndk/$T/linux-aarch64/sysroot/
-<<<<<<< HEAD
 # Cross build for a Linux/glibc board (the Raspberry Pi): SYSROOT=<dir of a target sysroot copy, see `make sysroot-pi`>
 # and TARGET=aarch64-linux-gnu (default for a SYSROOT build). The objdir is then build/spidermonkey-esr153-<arch>-obj, the
 # rust target must be installed (`rustup target add aarch64-unknown-linux-gnu`), the compiler is the host clang with lld.
-=======
->>>>>>> a339703 (...)
 # CONFIGURE_ONLY=1 stops after `mach configure`. See NOTES.md, "SpiderMonkey on Termux".
 
 set -euo pipefail
@@ -128,7 +125,6 @@ ac_add_options --disable-tests
 mk_add_options MOZ_OBJDIR=${OBJ}
 mk_add_options MOZ_MAKE_FLAGS=-j${JOBS}
 EOC
-<<<<<<< HEAD
 if [[ -n "${SYSROOT}" ]]; then
     cat >> "${MOZCONFIG}" <<EOC
 HOST_CC=clang
@@ -137,8 +133,6 @@ ac_add_options --target=${TARGET}
 ac_add_options --with-sysroot=${SYSROOT}
 EOC
 fi
-=======
->>>>>>> a339703 (...)
 if [[ "${TERMUX}" == 1 ]]; then
     cat >> "${MOZCONFIG}" <<EOC
 ac_add_options --target=aarch64-unknown-linux-android24
