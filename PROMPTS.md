@@ -770,3 +770,15 @@ not in the export, so they carry the date only.
 ## 2026-11-26 15:37 - roman
 
 > fix the compilation bug in /home/roman/mnt/termux/home/js-engines/stack.log
+
+## 2026-11-26 15:54 - roman
+
+> fix the TinyCC triple error in qjs-ffi
+
+## 2026-11-26 16:07 - roman
+
+> init the qjs-opencv submodule and run make package again
+
+## 2026-11-26 16:53 - roman
+
+> i'm doing a "make stack" build ... log is at /home/roman/mnt/termux/home/Sources/js-engines/stack2.log
