@@ -74,3 +74,12 @@ quickjs-cmake-copies-drift:
   Fixes land in one copy only (hide_static_symbols cross flags: qjs-lws,
   qjs-nanovg, qjs-glfw; UseMultiArch Android/target: all but modules).
   Needs a sync from one canonical copy.
+
+glfw-module-aborts-without-display:
+  qjs-glfw `glfw.c:907` `glfw_init()` asserts `glfw_initialize(ctx)`: importing
+  `glfw.so` on a headless machine (the Pi with no X/Wayland session) aborts
+  the whole qjsm process ("Assertion `glfw_initialize(ctx)' failed"), so even
+  `import "glfw.so"` to probe it kills the interpreter. Should throw an
+  exception or defer the init to the first glfw.init() call.
+  Repro (Pi): `echo 'import "glfw.so"; console.log("ok")' > t.js; qjsm t.js`
+  with QUICKJS_MODULE_PATH set to the module dir, no DISPLAY.

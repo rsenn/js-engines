@@ -300,8 +300,8 @@ Not directly (speculative JIT code embeds heap pointers, shapes and deopt exits)
 
 ## 16. Configuration menu: `make menuconfig` / `make stack` (user 2026-11-20)
 - [ ] **IN PROGRESS (2026-11-26): Pi stack through the menu (`make aarch64_defconfig`, clang-pi).** All eight projects build (modules, ffi, lws,
-  opencv, sound, nanovg, glfw, debugger); `make package` makes `build/package/js-engines-clang-pi-<date>.tar.gz`. Open: deploy it to the Pi under
-  `~/deploy`, run `tests/termux/smoke.js` and the DSP/CV examples there, `typeof cv.RaspiCam`, libcamera; TinyCC and rubberband are off (BUGS);
+  opencv, sound, nanovg, glfw, debugger); `make package` makes `build/package/js-engines-clang-pi-<date>.tar.gz`. Deployed to the Pi 2026-11-26 (`docs/pi-stack.md`): 30/31 modules load, smoke test and examples pass. Open: `glfw.so` aborts without a display (BUGS);
+  `cv.RaspiCam` is undefined (libcamera off in the config), libcamera cross build; TinyCC and rubberband are off (BUGS);
   `toolchain_cache_args` forwarding still missing for qjs-lws BuildMbedTLS/OpenSSL/LibCap and the FFTW3 stale-cache key; the shared cmake copies
   need a sync (BUGS); portable x86_64 build waits for the user's `DEBIAN_SYSROOT_DIR=/var/lib/sysroots make sysroot-bullseye`.
 - [x] Host stack rerun 2026-11-26 (`make stack STACKFLAGS="--build --only ..."`, `.config` = host): modules, ffi, lws, opencv, sound, nanovg, glfw, debugger all

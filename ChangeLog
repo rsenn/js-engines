@@ -215,3 +215,4 @@
   qjs-ffi/lws/opencv/sound and quickjs cmake/UseMultiArch.cmake: Android installs into plain lib/ (no x86_64-linux-gnu dir) and clang's CMAKE_C_COMPILER_TARGET gives the target system; qjs-opencv exif-find builds with exiv2 < 0.27.4; qjs-sound sndfile builds with libsndfile < 1.1 (no SF_FORMAT_MPEG)
   Pi stack builds through the menu (make aarch64_defconfig, clang-pi): modules, ffi, lws, opencv, sound, nanovg, glfw, debugger; TinyCC and rubberband are off in that config (BUGS)
   qjs-sound: STK, FFTW3, LabSound and its nyquist get the cross toolchain file; sndfile builds with libsndfile < 1.1; qjs-glfw/nanovg install into lib/<target-triple> when cross compiling; hide_static_symbols links for the target
+  Pi stack deployed and verified on the Raspberry Pi 4: 30 of 31 modules load, smoke test (incl. lws loopback) and DSP/CV examples pass; docs/pi-stack.md
