@@ -100,12 +100,20 @@ gen() {
       { echo "set(CMAKE_SYSTEM_NAME Linux)"
         echo "set(CMAKE_SYSTEM_PROCESSOR $arch)"
         echo "set(CMAKE_SYSROOT $sr)"
-        echo "set(CMAKE_C_COMPILER clang)"
-        echo "set(CMAKE_CXX_COMPILER clang++)"
+        # nested builds (autoconf, a sub-cmake) take only the compiler path: wrappers carry target, sysroot, gcc install and lld
+        gi=$(ls -d "$sr"/usr/lib/gcc/*/[0-9]* 2>/dev/null | sort -V | tail -1)
+        wd=$(dirname "$out")
+        for pair in "clang:$id-cc" "clang++:$id-c++"; do
+          { echo '#!/bin/sh'
+            echo "exec ${pair%%:*} --target=$triple --sysroot=$sr${gi:+ --gcc-install-dir=$gi} -fuse-ld=lld -Wno-unused-command-line-argument \"\$@\""
+          } >"$wd/${pair#*:}"
+          chmod +x "$wd/${pair#*:}"
+        done
+        echo "set(CMAKE_C_COMPILER $wd/$id-cc)"
+        echo "set(CMAKE_CXX_COMPILER $wd/$id-c++)"
         echo "set(CMAKE_C_COMPILER_TARGET $triple)"
         echo "set(CMAKE_CXX_COMPILER_TARGET $triple)"
         # the sysroot'"'"'s own libstdc++ headers and crt files, not the host gcc'"'"'s
-        gi=$(ls -d "$sr"/usr/lib/gcc/*/[0-9]* 2>/dev/null | sort -V | tail -1)
         if [ -n "$gi" ]; then
           echo "set(CMAKE_C_FLAGS_INIT \"--gcc-install-dir=$gi\")"
           echo "set(CMAKE_CXX_FLAGS_INIT \"--gcc-install-dir=$gi\")"

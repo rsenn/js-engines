@@ -24,4 +24,5 @@ command -v debootstrap >/dev/null || { echo "install it first: sudo apt install 
 mkdir -p "$(dirname "$dest")" 2>/dev/null || sudo mkdir -p "$(dirname "$dest")"
 "${cmd[@]}"
 sudo chown -R "$(id -un):$(id -gn)" "$dest"
+bash "$(dirname "$0")/relink.sh" "$dest"
 echo "done: $dest; make toolchains should list clang-debian-$suite"
