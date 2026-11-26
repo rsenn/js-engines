@@ -762,3 +762,7 @@ not in the export, so they carry the date only.
 ## 2026-11-26 06:30 - roman
 
 > do 1, 2, 3, 4 ,5
+
+## 2026-11-26 15:05 - roman
+
+> fix the compilation errors here: ~/mnt/termux/home/js-engines/package.log

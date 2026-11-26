@@ -30,7 +30,7 @@ Experiment makefiles: `make -C qjs-api-wrap -f {jsc,v8,spidermonkey}.mk [check]`
 - [ ] **IN PROGRESS (user 2026-11-24): bundle the stack for Termux and Pi with SpiderMonkey + the adapter, DSP and CV examples on both.**
   Pi and Termux both ran `examples/{gen-wav,dsp-report,cv-edges}.js` with output identical to qjsm (2026-11-25); bundles
   `build/bundle/qjs-sm-{pi,termux}.tar.gz` built with `tools/bundle/make-bundle.sh`. Remaining:
-  - [ ] Termux adapter relink with `SONAME=libquickjs.so.1.4` and `SYSLIBS=-llog <ndk>/libc++_static.a <ndk>/libc++abi.a` is the recipe; script it.
+  - [ ] Termux adapter relink: `spidermonkey.mk` now adds `-llog` and the static libc++ by itself (2026-11-26); still to script: `SONAME=libquickjs.so.1.4` for the bundle.
   - [ ] `tools/bundle/build-termux-modules.sh`: aubio.so against a static libaubio built from the vendored sources with the NDK (no ffmpeg),
     opencv.so with cfg-termux and the flags in remote-targets `knowledge/targets/termux.md` (done by hand in a scratch dir only).
   - [ ] Upstream fixes wanted: qjs-sound BuildFFTW3/BuildAubio and qjs-modules libpq/libmariadb sub-builds must pass the toolchain file;

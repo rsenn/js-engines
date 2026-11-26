@@ -10,6 +10,13 @@ ROOT   := $(abspath $(HERE)..)
 SMOBJ  ?= $(ROOT)/build/spidermonkey-esr153-obj
 OUT    ?= $(ROOT)/build/qjs-api-wrap
 SYSLIBS ?= -ldl -lpthread
+# bionic (Android, Termux): mozglue logs through liblog, and the libc++ symbols it uses (std::string::push_back is
+# hidden in libc++_shared) come from the static libc++ of the NDK sysroot (the fake NDK of build-spidermonkey.sh's
+# Termux mode, or NDKLIB=<sysroot>/usr/lib/<triple>)
+ifneq ($(findstring android,$(shell $(CXX) -dumpmachine 2>/dev/null)),)
+NDKLIB ?= $(firstword $(wildcard $(ROOT)/build/fake-ndk/toolchains/llvm/prebuilt/*/sysroot/usr/lib/aarch64-linux-android))
+SYSLIBS := -llog $(NDKLIB)/libc++_static.a $(NDKLIB)/libc++abi.a -Wl,--exclude-libs,libc++_static.a:libc++abi.a
+endif
 # modules built for QuickJS list libquickjs.so.<ver> as a dependency; a bundle gives the adapter that soname (and file name)
 SONAME ?= libqjs-sm.so
 RUSTLIB := $(wildcard $(SMOBJ)/*/release/libjsrust.a)
