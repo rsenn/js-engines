@@ -38,6 +38,7 @@ mconf/nconf, Qt/GTK dev packages for qconf/gconf). bison/flex are not needed (`z
 | `ENG_<e>` / `ENG_<e>__<VAR>` | engine `<e>` (spidermonkey, v8, jsc) is built with `build-<e>.sh`; the environment variable `VAR` of that script (bool: `VAR=1`, string: `VAR=value`, empty: left out) |
 | `WRAP_<e>` / `WRAP_<e>__<VAR>` | `qjs-api-wrap/<e>.mk` is built; `VAR` is a make variable of it, `CHECK` is the `check` target (syntax-only compile). A wrapper also gets its engine's directory: `BUILD`->`JSC`, `OUT`->`V8OUT`, `OBJ`->`SMOBJ` |
 | `DRIVER_*` | not a cmake variable but an input for whatever runs the configure; `make cmake-args` prints `driver key=value` |
+| `DRIVER_FIND_ROOT` | extra cmake find roots (semicolon list); `stack.sh` exports it as `CROSS_FIND_ROOT`, which `cfg-termux` and `cfg-aarch64` append to `CMAKE_FIND_ROOT_PATH`; see `docs/termux-stack.md` |
 
 There is no `CONFIG_` prefix (the kconfig build sets `-DCONFIG_=""`).
 

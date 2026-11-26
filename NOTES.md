@@ -204,3 +204,67 @@ against it (`qjs-api-wrap/spidermonkey.mk` on the phone).
   tree as it was, and no WebKit patch was needed.
 - Not yet done: public `quickjs.h`-compatible header for the wrappers, a loader for `.so` modules, tests with the
   examples above, ASan/valgrind run.
+
+## Facts moved out of TODO.md (2026-11-26 cleanup; full history in `git log -p TODO.md`)
+
+### Raspberry Pi (`raspi4`): network setup (applied 2026-11-19)
+- Problem was an unsupervised `dhclient` plus three network stacks at once (ifupdown, NetworkManager, systemd-networkd). Fix, applied with a
+  timed rollback: NM `managed=true`, profile `eth0-dhcp` (dhcp-timeout infinite, autoconnect), eth0 stanza commented out in
+  `/etc/network/interfaces`, `eth0.network` renamed `.disabled`, systemd-networkd disabled, persistent journal (`/var/log/journal`).
+  Backup `/root/net-backup`, rollback `/root/net-rollback.sh`. The dhclient `ntp` hook no longer runs (ntpd uses its own servers).
+- WiFi: NM profile `ankh-morporkh` (route-metric 600, key only in the root-only keyfile on the Pi). Dispatcher
+  `/etc/NetworkManager/dispatcher.d/90-wifi-off-on-ethernet` (copy `tools/pi/90-wifi-off-on-ethernet`): wlan0 disconnected while eth0 is up and
+  its gateway answers ping. Verified by hand (wifi dropped; with eth0 down for 50 s wlan0 took over, ssh on 192.168.178.67).
+  `nmcli dev connect wlan0` fails; use `nmcli con up id <profile> ifname wlan0`.
+- Not verified: a real renewal after 5 days, a cable replug, boot without cable, cable pull with the link up. `wpa_supplicant.conf` has
+  `country=US`; set the right country if a 5 GHz DFS channel misbehaves. `dump1090-fa` crash-loops (no SDR stick): unrelated, untouched.
+
+### OpenCV 5.1.0 builds for the Pi and Termux (2026-11-21, `build-opencv.sh` in qjs-opencv)
+- Usage: `./build-opencv.sh [-n] host|pi|termux|pi-cross|termux-cross [configure|build|install|deploy|smoke|where]`; variables `version`, `sourcedir`,
+  `PROFILE=full|min`, `BUILD_LIST`, `prefix`, `STAGE`, `JOBS`, `FORCE=1`. Toolchain files are generated per run. Prefixes: host
+  `/opt/opencv-<ver>-x86_64`, pi `/opt/opencv-<ver>-aarch64` (cross stage `...-aarch64-stage`), termux `$PREFIX/opt/opencv-<ver>` (cross stage
+  `...-aarch64-termux-stage`). `OpenCV_DIR` is `<prefix>/lib/cmake/opencv<major>` everywhere.
+- Pi cross traps fixed: mlas needs `CMAKE_ASM_COMPILER_TARGET`; the Pi's TBB 2020.3 breaks clang 22 (`WITH_TBB=OFF`, pthreads); libavif 0.8.4 too
+  old (`WITH_AVIF=OFF`); the sysroot's OpenJPEG cmake config names missing files (bundled OpenJPEG). ORT 1.32.0 comes from a repacked NuGet tgz
+  (github releases 404 here; `-DWITH_ONNXRUNTIME=ON -DDOWNLOAD_ONNXRUNTIME=ON -DONNXRUNTIME_VERSION=1.32.0`); the NuGet lib has no versioned
+  name, so `libonnxruntime.so.1` needs a symlink by hand.
+- Pi: full profile with GTK3, FFmpeg, GStreamer, V4L, ORT, no AVIF; deployed to `pi@...:~/ci-work/deploy/opencv-5.1.0-aarch64`, smoke tested.
+- Termux: full profile, GStreamer 1.28.9, ORT (Termux package), TBB (OpenCV's bundled 2022.1, not the installed 2023.2), Tesseract; no FFmpeg,
+  gphoto2, GTK or MediaNDK. The NDK camera lists 4 cameras but `openCamera` is PERMISSION DENIED from Termux, `/dev/video*` too (SM-G991B,
+  Android 15). Deployed stripped (106 MB); stage `/opt/opencv-5.1.0-aarch64-termux-stage/`.
+- The Termux sysroot copy is refreshed by hand (`make sysroot-termux` over `~/mnt/termux`, mounted through the tunnel
+  `sshfs -p 22222 localhost:.. ~/mnt/termux`). Needed cmake on the Pi for qjs-opencv: 3.28 (`/opt/cmake-3.28.3-linux-aarch64`).
+
+### opencv.js (wasm) versus native qjs-opencv (measured 2026-11-18)
+- `@techstark/opencv-js` 5.0.0 (single thread) under Node, models from `~/.local/share/opencv-imgproc/models/`: all four load (u2netp 109 ms,
+  MobileSAM encoder 351 ms, decoder 185 ms, MI-GAN 239 ms). u2netp forward 320x320: wasm 9056 ms vs native 218 ms (about 40x), same saliency.
+- MobileSAM does not run as the production code uses it: opencv.js has no `Mat.reshape`, no n-d Mat constructor, no `cv.CV_64S`, no
+  `Net.getLayerNames/getLayer/dump`, no `setPreferableTarget`, no `imwrite`; an NCHW `blobFromImage` input throws a native exception. Native
+  MobileSAM encoder (8 cores, 1024x1024): load 195 ms, forward 757 ms.
+- Conclusion: heavy models stay native on the server; wasm is for the in-browser cell and small models (u2netp, YuNet). Closing the gap needs a
+  custom emscripten build of qjs-opencv or an extended whitelist, plus threads+SIMD (COOP/COEP).
+
+### Local sub-agent harness: `ollama-repl` with the freellmapi gateway (2026-11-19, from the qjs-lws session)
+- Installed in `/usr/local/bin` (`ollama-repl`, `ollama-repl-ctl`, `lib/*.js`); the binary will be renamed (TUI rework), qjs-lws will tell.
+- Start: `FREELLMAPI_KEY=<unified key> ollama-repl --provider freellm --model auto:fast --root <dir> --listen --name je1 --yes` (the key only in the
+  command's environment, never in the repo; `FREELLMAPI_URL` defaults to `http://localhost:3001/v1`). `--provider freellmapi` is rejected.
+  Models `auto:fast`, `auto:smart`, `auto:<profile>` or an id from `/gateway models`. Modes `--mode plan|auto|manual|edits` (`--yes` = auto);
+  `manual` blocks under ctl (exit 3), so unattended runs use `auto` or `edits`. `--failsafe` = no tools, `--verbose` shows reasoning.
+- Drive: `ollama-repl-ctl list`; `ollama-repl-ctl -s je1 send '<prompt|/command>'` (exit 0 done, 3 waiting for the human, 124 timeout `-t`,
+  1 error); `watch`, `--json`. Without a socket: `printf 'prompt\n/usage\n' | ollama-repl --provider freellm`.
+- Bulk: one fresh conversation per item; `/each <shell cmd> :: <task with {}>`; check every result with `/diff`, `/undo` restores; `/clear` wipes
+  context, `/reset` keeps system prompt and scan; state in `<model>.json` in the cwd. Cost: `/last`, `/requests`, `/usage`, `/gateway ...`.
+- Whether this use is within Anthropic's terms was asked and not answered with a citation: the user checks the current terms if it matters.
+
+### Termux stack, cross build from this host (verified 2026-11-26)
+- `make termux_defconfig && make stack STACKFLAGS="--build"` (`cfg-termux`: NDK r27c clang, `~/sysroots/termux/usr`) builds modules, ffi, lws, opencv, sound
+  and debugger; every `.so` is aarch64 with RUNPATH `/data/data/com.termux/files/usr/lib`. `make termux_defconfig` overwrites `.config`: keep a copy.
+- Remove `build/termux` of a project before a rerun unless `c-utils/cfg.sh` has the 2026-11-26 patch: `cfg()` used to pass `-DCMAKE_C_COMPILER=gcc` next to the
+  toolchain file, so a second configure of an existing dir rebuilt the cache with host gcc.
+- Traps that cost runs: (1) nested ExternalProject/sub-builds get the toolchain file but not `ANDROID_ABI`/`ANDROID_PLATFORM`, so they build armeabi-v7a at API 21
+  (`libquickjs.so` 32-bit ARM, `getifaddrs` undeclared): forward the `ANDROID_*` cache variables (`toolchain_cache_args()`); (2) the cross build needs a HOST `qjsc`
+  (`quickjs-host-build`); (3) two ExternalProjects configuring one source dir race (libserialport `config.h`, libressl download dir); (4) pkg-config output
+  `-idirafter <dir>` is parsed by cmake as an include dir called `-idirafter`: leave the sysroot include dir out and put `-idirafter` in CMAKE_C/CXX_FLAGS;
+  (5) `pkg_check_modules` `_LIBRARIES` are bare names, use `_LINK_LIBRARIES` (full paths) so no sysroot-wide `-L` shadows a newer staged OpenCV; (6) a prefix outside the
+  sysroot (the OpenCV stage) is invisible to `find_package` unless it is in `CMAKE_FIND_ROOT_PATH` (`DRIVER_FIND_ROOT`); (7) a stray in-source configure of the vendored
+  libwebsockets (`lws_config.h` with `LWS_WITH_ROUTING`) shadowed the build dir's config: undefined `_lws_route_*` at link time.

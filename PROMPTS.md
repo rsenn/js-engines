@@ -734,3 +734,27 @@ not in the export, so they carry the date only.
 
 - 2026-11-24: js-engines should be able to detect all cross compilers and sysroots and generate a cmake toolchain file for the selected one and use it to build the stack
 - 2026-11-24: build a whole stack and make a binary tarball (linux x86_64 most compatible: older glibc)
+
+## 2026-11-26 02:46 - roman
+
+> clean up TODO.md ...
+
+## 2026-11-26 03:05 - roman
+
+> do 1. & 2.
+
+## 2026-11-26 03:40 - roman
+
+> hand it to the qjs-modules session
+
+## 2026-11-26 04:05 - roman
+
+> "1. Propagate the fix" -> yes, please do ......      "2. c-utils/cfg.sh: apply the.." -> yes, please do
+
+## 2026-11-26 05:10 - roman
+
+> yes, apply the cfg.sh fix
+
+## 2026-11-26 05:50 - roman
+
+> do 1., 2. & 3....  update TODO.md ChangeLog BUGS doc/    and then commit and push

@@ -55,11 +55,13 @@ done
 [ -f "$conf" ] || die "no $conf: run make menuconfig (or make <name>_defconfig) first"
 plan=$(sh "$here/config2cmake.sh" "$conf") || die "cannot read $conf"
 
-configure=; jobs=; toolchain=
+configure=; jobs=; toolchain=; find_root=
 for kv in $(printf '%s\n' "$plan" | sed -n 's/^driver //p'); do
-  case $kv in configure=*) configure=${kv#configure=} ;; jobs=*) jobs=${kv#jobs=} ;; toolchain=*) toolchain=${kv#toolchain=} ;; esac
+  case $kv in configure=*) configure=${kv#configure=} ;; jobs=*) jobs=${kv#jobs=} ;; toolchain=*) toolchain=${kv#toolchain=} ;; find_root=*) find_root=${kv#find_root=} ;; esac
 done
 helper=${configure:-cfg}
+# extra find roots for the cross helpers (the cfg-* helpers append CROSS_FIND_ROOT to CMAKE_FIND_ROOT_PATH)
+[ -n "$find_root" ] && export CROSS_FIND_ROOT=$find_root
 # a detected toolchain replaces the target helper: plain cfg with TOOLCHAIN (and builddir, PKG_CONFIG) of toolchains.sh
 if [ -n "$toolchain" ]; then
   helper=cfg

@@ -108,6 +108,12 @@ config PROJ_opencv__USE_FEATURE2D
 	bool "USE_FEATURE2D"
 config PROJ_opencv__USE_BARCODE
 	bool "USE_BARCODE: barcode and QR code reader"
+config PROJ_opencv__USE_EXIV2
+	bool "USE_EXIV2: build tools/exif-find (needs exiv2 through pkg-config)"
+	default y if !MENU_TARGET__TERMUX
+	help
+	  Only the exif-find tool, not a module. Off for Termux: the cfg-termux pkg-config wrapper turns
+	  -I<sysroot>/include into "-idirafter <dir>", which cmake's IMPORTED_TARGET takes as an include path.
 # libcamera (Raspberry Pi camera): cmake/FindLibcamera.cmake and BuildLibcamera.cmake of qjs-opencv. AUTO is
 # the cmake default and is not passed on. Linux only: a target without libcamera defaults USE_LCCV to OFF.
 choice

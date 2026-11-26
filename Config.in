@@ -70,6 +70,10 @@ config DRIVER_CONFIGURE
 # configures every project with it instead of the helper above
 config DRIVER_TOOLCHAIN
 	string "toolchain id (make toolchains lists them, empty: the helper above)"
+# more cmake find roots for a cross build (an OpenCV stage outside the target sysroot is invisible to find_package otherwise):
+# `make stack` passes them to the helper as CROSS_FIND_ROOT, which it appends to CMAKE_FIND_ROOT_PATH
+config DRIVER_FIND_ROOT
+	string "extra cmake find roots, semicolon separated (CROSS_FIND_ROOT of the cfg-* helper)"
 config MENU_STATIC
 	bool "link statically"
 	default y if MENU_TARGET__MUSL || MENU_TARGET__DIET

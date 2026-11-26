@@ -15,7 +15,7 @@
 awk -F= '
 function step(k) { if (!(k in seen)) { seen[k] = 1; order[++n] = k } }
 function arg(k, s) { a[k] = a[k] " " s }
-/^# PROJ_[a-z0-9]+__MODULE_[A-Z0-9_]+ is not set$/ { nm = $0; sub(/^# PROJ_/, "", nm); sub(/ is not set$/, "", nm); split(nm, q, "__"); arg("qjs-" q[1], "-D" q[2] "=OFF"); next }  # an unset MODULE_ bool is OFF (the cmake default is ON)
+/^# PROJ_[a-z0-9]+__(MODULE_[A-Z0-9_]+|USE_EXIV2) is not set$/ { nm = $0; sub(/^# PROJ_/, "", nm); sub(/ is not set$/, "", nm); split(nm, q, "__"); arg("qjs-" q[1], "-D" q[2] "=OFF"); next }  # an unset MODULE_ bool (and USE_EXIV2) is OFF (the cmake default is ON)
 /^#/ || /^$/ { next }
 { k = $1; v = $2; sub(/^"/, "", v); sub(/"$/, "", v) }
 k ~ /^MENU_/ { next }

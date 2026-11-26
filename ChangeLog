@@ -204,3 +204,8 @@
   sm-qjs-wrap.cpp: cutils/libregexp/libunicode linked in, JS_NewTypedArray, JS_ToString, JS_DefineProperty, JS_IsError, JS_EnqueueJob, interrupt and rejection hooks and other small quickjs.h functions, 58 checks
   sm-qjs-wrap.cpp: exotic classes through a forwarding proxy handler (get_own_property, get_own_property_names, get_property, set_property, has, delete, define), 71 checks
   sm-qjs-wrap.cpp: ES modules (JS_Eval module, JS_EvalFunction, JS_LoadModule, loader hooks, import.meta, dynamic import, C modules importable by name), 93 checks
+  TODO.md cleaned up: done items removed, open work kept per section; verified facts (Pi network, OpenCV builds, opencv.js measurements, ollama-repl recipe) moved to NOTES.md
+  configs/termux_defconfig: Termux stack (modules, ffi, lws, opencv, sound with aubio/sndfile/samplerate, debugger); make termux_defconfig
+  c-utils cfg(): a toolchain file is no longer overridden by -DCMAKE_C_COMPILER/-DCMAKE_CXX_COMPILER, so a reconfigure keeps the cross toolchain
+  make stack for the Termux target builds all six projects (modules, ffi, lws, opencv, sound, debugger) as aarch64 from clean build dirs: configs/termux_defconfig, DRIVER_FIND_ROOT (extra cmake find roots for a cross build, passed to the cfg-* helper as CROSS_FIND_ROOT), PROJ_opencv__USE_EXIV2
+  Termux stack verified on the phone: qjsm starts, all 23 native modules load, opencv.so runs; docs/termux-stack.md (build, deploy, run), BUGS file started

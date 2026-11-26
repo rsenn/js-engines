@@ -1,0 +1,54 @@
+qjs-lws-in-source-configure-debris: an in-source configure of the vendored
+  libwebsockets (2026-11-25 16:35) left an untracked lws_config.h (with
+  LWS_WITH_ROUTING), lws_config_private.h, lws_build_hash.h, CPack*.cmake,
+  compile_commands.json, src/, tmp/ and an ignored CMakeCache.txt,
+  CMakeFiles/ and Makefile in `qjs-lws/libwebsockets`. The headers shadow the
+  build directory's lws_config.h and broke the Termux cross build (undefined
+  `_lws_route_*` at link). Four headers were removed 2026-11-26, the rest is
+  still there. Origin unknown; the same time stamp as the in-source
+  CMakeCache.txt stubs that stopped `make stack` in qjs-lws and qjs-modules.
+  Check: `git -C ~/Sources/quickjs/qjs-lws/libwebsockets status --short`.
+
+termux-exif-find-disabled: `tools/exif-find` in qjs-opencv is off for the
+  Termux target (`PROJ_opencv__USE_EXIV2` unset) since the pkg-config
+  wrapper of `cfg-termux` used to hand cmake "-idirafter" as an include dir.
+  The wrapper no longer prints the sysroot include dir (c-utils/cfg.sh,
+  2026-11-26), so exiv2 may work now: untested. Repro: set
+  `PROJ_opencv__USE_EXIV2=y` in `.config`, `make stack STACKFLAGS="--build
+  --only opencv"` with the Termux target.
+
+termux-pkgconfig-bare-names-elsewhere: qjs-opencv linked `${PNG_LIBRARIES}` and
+  qjs-sound's `vendored_find_system_library` used `_PC_LIBRARIES`: bare
+  library names with no -L, which only works for host system libraries. Both
+  fixed (use `_LINK_LIBRARIES`). Other `pkg_check_modules` users in the qjs-*
+  projects probably have the same defect on any sysroot cross build:
+  `grep -rn '_LIBRARIES' ~/Sources/quickjs/qjs-*/CMakeLists.txt
+  ~/Sources/quickjs/qjs-*/cmake`.
+
+cross-nested-builds-without-android-abi: only the nested builds on the Termux
+  path got the toolchain forwarding (`toolchain_cache_args()`): qjs-modules
+  all Build*.cmake, qjs-lws Libwebsockets/LibreSSL/Brotli/Zlib. qjs-lws
+  BuildOpenSSL, BuildMbedTLS, BuildLibCap and the Build*.cmake of qjs-opencv
+  and qjs-sound (aubio, soundtouch, rubberband, ...) still forward at most
+  CMAKE_TOOLCHAIN_FILE, so a nested build there comes out armeabi-v7a at API
+  21 as soon as the target needs it (aubio is the next one for Termux).
+
+make-defconfig-overwrites-dotconfig: `make <name>_defconfig` replaces `.config`
+  without a backup, and `make stack` has no cross-target state of its own, so
+  a Termux run leaves the next `make stack` on the Termux plan unless the old
+  `.config` is put back by hand.
+
+misc-module-no-futimes-on-android: on the Termux build `misc.so` of qjs-modules
+  does not export `futimes`, so the node-compat preload `lib/globals.js`
+  fails ("Could not find export 'futimes' in module 'misc'") and every
+  qjsm start prints "Possibly unhandled promise rejection: Failed loading
+  module 'globals'". Scripts and the native modules still work.
+  Repro on the phone: `qjsm` any script with the 2026-11-26 deploy of
+  `docs/termux-stack.md`, or `import('globals')`.
+
+install-libdir-named-x86_64-linux-gnu-when-cross: the install of the cross
+  builds puts libquickjs.so and the native modules under
+  `lib/x86_64-linux-gnu/` (the multiarch directory is probed from the host:
+  "Architecture-specific library directory: lib/x86_64-linux-gnu" in the
+  configure log), although the files are aarch64. Harmless for a deploy
+  that sets LD_LIBRARY_PATH, wrong for a package.
