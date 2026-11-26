@@ -268,3 +268,9 @@ against it (`qjs-api-wrap/spidermonkey.mk` on the phone).
   (5) `pkg_check_modules` `_LIBRARIES` are bare names, use `_LINK_LIBRARIES` (full paths) so no sysroot-wide `-L` shadows a newer staged OpenCV; (6) a prefix outside the
   sysroot (the OpenCV stage) is invisible to `find_package` unless it is in `CMAKE_FIND_ROOT_PATH` (`DRIVER_FIND_ROOT`); (7) a stray in-source configure of the vendored
   libwebsockets (`lws_config.h` with `LWS_WITH_ROUTING`) shadowed the build dir's config: undefined `_lws_route_*` at link time.
+
+## Termux clang and aligned_alloc (2026-11-26)
+
+Termux's clang defaults to `aarch64-unknown-linux-android24` (`__ANDROID_API__` 24) although the phone runs SDK 35, so APIs introduced later are
+not declared: `aligned_alloc` (API 28) broke `bmalloc/SystemHeap.cpp`. `-D__ANDROID_API__=28` does not help (the macro comes from the target);
+`--target=aarch64-unknown-linux-android28` does (syntax check of SystemHeap.cpp clean). `build-jsc.sh` passes it on Android.

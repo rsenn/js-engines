@@ -217,3 +217,4 @@
   qjs-sound: STK, FFTW3, LabSound and its nyquist get the cross toolchain file; sndfile builds with libsndfile < 1.1; qjs-glfw/nanovg install into lib/<target-triple> when cross compiling; hide_static_symbols links for the target
   Pi stack deployed and verified on the Raspberry Pi 4: 30 of 31 modules load, smoke test (incl. lws loopback) and DSP/CV examples pass; docs/pi-stack.md
   qjs-api-wrap/spidermonkey.mk: on an Android target it links -llog and the static libc++ of the fake NDK itself, so make package on Termux links libqjs-sm.so (no SYSLIBS by hand)
+  build-jsc.sh: on Termux the JSC configure passes --target=<triple>android28, so bmalloc SystemHeap.cpp finds aligned_alloc() (Termux clang defaults to API 24)

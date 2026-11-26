@@ -30,6 +30,16 @@ Experiment makefiles: `make -C qjs-api-wrap -f {jsc,v8,spidermonkey}.mk [check]`
 - [ ] **IN PROGRESS (user 2026-11-24): bundle the stack for Termux and Pi with SpiderMonkey + the adapter, DSP and CV examples on both.**
   Pi and Termux both ran `examples/{gen-wav,dsp-report,cv-edges}.js` with output identical to qjsm (2026-11-25); bundles
   `build/bundle/qjs-sm-{pi,termux}.tar.gz` built with `tools/bundle/make-bundle.sh`. Remaining:
+  - [ ] `make package` on the phone with a scratch config (only `WRAP_spidermonkey`, `~/tmp/sm-only.config`) passes `wrap-spidermonkey` and `qjs-modules`
+    (2026-11-26) and fails in `qjs-ffi`: libtcc's `tcov.o` stops with `#error Unversioned target triples are not supported!`
+    (`/data/data/com.termux/files/usr/include/sys/cdefs.h:365`, `~/tmp/package-sm4.log`); TinyCC builds with an unversioned `aarch64-linux-android`
+    triple, Termux's headers want `android24`. Fix, then rerun the package until a tarball appears.
+  - [ ] `qjs-modules` stage install prints `CMake Error: failed to create symbolic link '/usr/local/bin/list-imports.js'` (symlinks ignore DESTDIR);
+    the stack still says "built, installed". Check whether the tarball has the symlinks.
+  - [ ] `qjs-modules` fixes made on the phone (`quickjs-misc.c` futimes/lutimes guards, `cmake/deps/android-compat.h` + `BuildLibreSSL.cmake`) are uncommitted
+    in `~/Sources/quickjs/qjs-modules` (git refuses over sshfs, commit on the phone, then push).
+  - [ ] JSC on the phone: `build-jsc.sh` now sets `--target=...android28` on Termux (bmalloc `aligned_alloc`); the engine build itself was not rerun
+    (`make stack` with `--engines`, hours): run it and check the next error.
   - [ ] Termux adapter relink: `spidermonkey.mk` now adds `-llog` and the static libc++ by itself (2026-11-26); still to script: `SONAME=libquickjs.so.1.4` for the bundle.
   - [ ] `tools/bundle/build-termux-modules.sh`: aubio.so against a static libaubio built from the vendored sources with the NDK (no ffmpeg),
     opencv.so with cfg-termux and the flags in remote-targets `knowledge/targets/termux.md` (done by hand in a scratch dir only).

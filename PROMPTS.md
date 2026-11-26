@@ -766,3 +766,7 @@ not in the export, so they carry the date only.
 ## 2026-11-26 15:05 - roman
 
 > fix the compilation errors here: ~/mnt/termux/home/js-engines/package.log
+
+## 2026-11-26 15:37 - roman
+
+> fix the compilation bug in /home/roman/mnt/termux/home/js-engines/stack.log

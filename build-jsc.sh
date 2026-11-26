@@ -30,9 +30,17 @@ done
 
 mkdir -p "${BUILD}"
 
-if [[ ! -f "${BUILD}/CMakeCache.txt" ]]; then
+# Termux's clang targets Android API 24 whatever the device runs, which hides aligned_alloc() (API 28,
+# used by bmalloc's SystemHeap.cpp); raise the target API to 28 (the device has it: Android 9+)
+ANDROID_FLAGS=()
+if [[ $(uname -o) = Android ]]; then
+    triple=$(clang -dumpmachine | sed 's/android[0-9]*$/android28/')
+    ANDROID_FLAGS=("-DCMAKE_C_FLAGS=--target=${triple}" "-DCMAKE_CXX_FLAGS=--target=${triple}")
+fi
+
+if [[ ! -f "${BUILD}/CMakeCache.txt" ]] || { [[ ${#ANDROID_FLAGS[@]} -gt 0 ]] && ! grep -q 'CMAKE_CXX_FLAGS:STRING=--target=.*android28' "${BUILD}/CMakeCache.txt"; }; then
     echo "=== configure ==="
-    cmake -S "${WEBKIT_DIR}" -B "${BUILD}" -G Ninja \
+    cmake -S "${WEBKIT_DIR}" -B "${BUILD}" -G Ninja "${ANDROID_FLAGS[@]}" \
         -DPORT=JSCOnly \
         -DCMAKE_BUILD_TYPE=Release \
         -DENABLE_STATIC_JSC="$([[ ${STATIC} = 1 ]] && echo ON || echo OFF)" \
