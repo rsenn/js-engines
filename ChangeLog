@@ -218,3 +218,4 @@
   Pi stack deployed and verified on the Raspberry Pi 4: 30 of 31 modules load, smoke test (incl. lws loopback) and DSP/CV examples pass; docs/pi-stack.md
   qjs-api-wrap/spidermonkey.mk: on an Android target it links -llog and the static libc++ of the fake NDK itself, so make package on Termux links libqjs-sm.so (no SYSLIBS by hand)
   build-jsc.sh: on Termux the JSC configure passes --target=<triple>android28, so bmalloc SystemHeap.cpp finds aligned_alloc() (Termux clang defaults to API 24)
+  build-jsc.sh: on Termux it applies patches/PatchWebKitAndroid.cmake to WebKit, so JavaScriptCore builds, links and runs there (WTF gets HighPriorityThreads, CurrentProcessMemoryStatus, LoggingAndroid and -llog; CMake calls the system "Android"); the smoke test puts $PREFIX/lib on LD_LIBRARY_PATH for libicu

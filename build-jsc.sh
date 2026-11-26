@@ -38,6 +38,12 @@ if [[ $(uname -o) = Android ]]; then
     ANDROID_FLAGS=("-DCMAKE_C_FLAGS=--target=${triple}" "-DCMAKE_CXX_FLAGS=--target=${triple}")
 fi
 
+# CMake names the system "Android" there, so WTF's JSCOnly port skips some Linux sources and -llog
+# (patches/PatchWebKitAndroid.cmake, idempotent, no upstream fix)
+if [[ $(uname -o) = Android ]]; then
+    cmake -DSOURCE_DIR="${WEBKIT_DIR}" -P "${SCRIPT_DIR}/patches/PatchWebKitAndroid.cmake"
+fi
+
 if [[ ! -f "${BUILD}/CMakeCache.txt" ]] || { [[ ${#ANDROID_FLAGS[@]} -gt 0 ]] && ! grep -q 'CMAKE_CXX_FLAGS:STRING=--target=.*android28' "${BUILD}/CMakeCache.txt"; }; then
     echo "=== configure ==="
     cmake -S "${WEBKIT_DIR}" -B "${BUILD}" -G Ninja "${ANDROID_FLAGS[@]}" \
@@ -57,5 +63,6 @@ JSC="${BUILD}/bin/jsc"
 echo "ok: ${JSC}"
 ls -la "${BUILD}"/lib/libJavaScriptCore.* 2>/dev/null || true
 echo 'print("JavaScriptCore ok " + (1+1))' > "${BUILD}/.smoke.js"
-LD_LIBRARY_PATH="${BUILD}/lib" "${JSC}" "${BUILD}/.smoke.js"
+# Android's linker does not search Termux's $PREFIX/lib (libicu*.so live there)
+LD_LIBRARY_PATH="${BUILD}/lib${PREFIX:+:${PREFIX}/lib}" "${JSC}" "${BUILD}/.smoke.js"
 rm -f "${BUILD}/.smoke.js"

@@ -274,3 +274,18 @@ against it (`qjs-api-wrap/spidermonkey.mk` on the phone).
 Termux's clang defaults to `aarch64-unknown-linux-android24` (`__ANDROID_API__` 24) although the phone runs SDK 35, so APIs introduced later are
 not declared: `aligned_alloc` (API 28) broke `bmalloc/SystemHeap.cpp`. `-D__ANDROID_API__=28` does not help (the macro comes from the target);
 `--target=aarch64-unknown-linux-android28` does (syntax check of SystemHeap.cpp clean). `build-jsc.sh` passes it on Android.
+
+## JSC link on Termux (2026-11-26)
+
+Linking libJavaScriptCore.so on the phone failed with undefined `__android_log_write/print`, `WTF::logLevelString()` and
+`WTF::HighPriorityThreads::*`. Termux's CMake reports `CMAKE_SYSTEM_NAME=Android`, so `PlatformJSCOnly.cmake` takes its generic branch
+(no `linux/HighPriorityThreads.cpp`), `unix/LoggingUnix.cpp` is empty under `OS(ANDROID)` and nothing lists `android/LoggingAndroid.cpp`
+or `log`. Flags cannot add sources, so `patches/PatchWebKitAndroid.cmake` (one block in `PlatformJSCOnly.cmake`, idempotent, no git; the unix MemoryPressureHandler is not usable on Android, so only the three missing pieces are added) is applied by
+`build-jsc.sh` when `uname -o` is Android. Untested on the phone yet: rerun `make stack` there (the patch file must be in the phone checkout).
+
+Verified on the phone 2026-11-26: with the patch (adds `android/LoggingAndroid.cpp`, `linux/HighPriorityThreads.cpp`,
+`linux/CurrentProcessMemoryStatus.cpp`, the `linux/` public headers `jsc.cpp` includes, and `-llog`) `build-jsc.sh` links
+`libJavaScriptCore.so` and `jsc` prints `JavaScriptCore ok 2`; `jsc` needs `$PREFIX/lib` on `LD_LIBRARY_PATH` (libicu).
+Traps: the phone's `WebKit/.git` has no valid HEAD (do not `git checkout` files there; it deleted
+`PlatformJSCOnly.cmake`), and CMake does not track an include file that was missing at configure time: after restoring it
+run `cmake .` in `build/jsc`. `make stack` skips engines unless `--engines`; run `build-jsc.sh` first.
