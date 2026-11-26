@@ -89,9 +89,13 @@ toolchains:
 toolchain-file:
 	@bash $(KCONFIG_DIR)/toolchains.sh gen $(TC)
 
-.PHONY: stack
+.PHONY: stack stack-clean
 stack:
 	@bash $(KCONFIG_DIR)/stack.sh $(STACKFLAGS)
+
+# remove the build directories and in-source cmake debris of the projects of .config (STACKFLAGS="-n" lists them)
+stack-clean:
+	@bash $(KCONFIG_DIR)/stack.sh --clean $(STACKFLAGS)
 
 .PHONY: kconfig-clean
 # local copies of the target sysroots (tools/sysroot/sysroot.sh): SYSROOT_DIR (default ~/sysroots), NO_STATIC=1, SYSROOTFLAGS="-n"

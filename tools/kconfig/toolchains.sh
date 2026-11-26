@@ -17,7 +17,8 @@
 # The host's own gcc/clang is not listed: a host build needs no toolchain file.
 #
 # Not detected (no way to tell): a Termux sysroot is bionic and needs an NDK compiler; use the `ndk` entries with
-# CMAKE_FIND_ROOT_PATH of that sysroot (see the remote-targets skill, cfg-termux).
+# CMAKE_FIND_ROOT_PATH of that sysroot (see the remote-targets skill, cfg-termux). CROSS_FIND_ROOT (DRIVER_FIND_ROOT in the menu) is appended to the
+# find roots of the gcc and clang toolchain files.
 
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -88,7 +89,7 @@ gen() {
         echo "set(CMAKE_C_COMPILER $cc)"
         [ -x "${cc%-gcc}-g++" ] && echo "set(CMAKE_CXX_COMPILER ${cc%-gcc}-g++)"
         [ "$os" = Windows ] && [ -x "${cc%-gcc}-windres" ] && echo "set(CMAKE_RC_COMPILER ${cc%-gcc}-windres)"
-        [ "$sr" != - ] && echo "set(CMAKE_FIND_ROOT_PATH $sr)"
+        [ "$sr" != - ] && echo "set(CMAKE_FIND_ROOT_PATH $sr${CROSS_FIND_ROOT:+;$CROSS_FIND_ROOT})"
         echo "set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)"
         echo "set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)"
         echo "set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)"
@@ -103,8 +104,14 @@ gen() {
         echo "set(CMAKE_CXX_COMPILER clang++)"
         echo "set(CMAKE_C_COMPILER_TARGET $triple)"
         echo "set(CMAKE_CXX_COMPILER_TARGET $triple)"
+        # the sysroot'"'"'s own libstdc++ headers and crt files, not the host gcc'"'"'s
+        gi=$(ls -d "$sr"/usr/lib/gcc/*/[0-9]* 2>/dev/null | sort -V | tail -1)
+        if [ -n "$gi" ]; then
+          echo "set(CMAKE_C_FLAGS_INIT \"--gcc-install-dir=$gi\")"
+          echo "set(CMAKE_CXX_FLAGS_INIT \"--gcc-install-dir=$gi\")"
+        fi
         for k in EXE SHARED MODULE; do echo "set(CMAKE_${k}_LINKER_FLAGS_INIT \"-fuse-ld=lld\")"; done
-        echo "set(CMAKE_FIND_ROOT_PATH $sr)"
+        echo "set(CMAKE_FIND_ROOT_PATH $sr${CROSS_FIND_ROOT:+;$CROSS_FIND_ROOT})"
         echo "set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)"
         echo "set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)"
         echo "set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)"

@@ -299,6 +299,11 @@ Not directly (speculative JIT code embeds heap pointers, shapes and deopt exits)
 - [ ] Compare with Static Hermes (typed AOT) and `qjsc` (bytecode + interpreter only).
 
 ## 16. Configuration menu: `make menuconfig` / `make stack` (user 2026-11-20)
+- [ ] **IN PROGRESS (2026-11-26): Pi stack through the menu (`make aarch64_defconfig`, clang-pi).** Full clean build after toolchains.sh got
+  `--gcc-install-dir`; earlier partial runs built ffi, lws, opencv and modules (modules needed qjs-modules' BuildLibSQLite fix). Open: sound (STK
+  was the last failure, host libstdc++ headers), nanovg, glfw, debugger not yet built for the Pi; rubberband off (BUGS); ENABLE_TCC off (BUGS); then deploy
+  to the Pi with the tarball (`make package`) and run `tests/termux/smoke.js` there. Remaining `toolchain_cache_args` forwarding: qjs-lws
+  BuildMbedTLS/OpenSSL/LibCap and qjs-sound dependency builds (no ANDROID/target forwarding yet; only matter for those switches).
 Done: vendored kconfig (`tools/kconfig`, `Config.in`, `Config.qjs-projects.in`, `Config.engines.in`), `make check-config` (0 stale), `stack.sh`
 (`make stack [STACKFLAGS="-n --build --install --stage DIR --only a,b --engines"]`), `config2cmake.sh`, `toolchains.sh`, `package.sh`, `sysroot.sh`,
 `cfg-termux`/`cfg-aarch64` in `c-utils/cfg.sh` on the local sysroots (`~/sysroots/{pi,termux}` -> /mnt/data/sysroots). The host stack builds end to end
@@ -309,9 +314,9 @@ Done: vendored kconfig (`tools/kconfig`, `Config.in`, `Config.qjs-projects.in`, 
   (`CMakeCache.txt`, `CMakeFiles`) in qjs-modules and qjs-lws stopped the first runs (removed; their origin is unknown, lws had it twice). Not run: `--install`.
 - [x] **Termux stack builds (2026-11-26)**: `make termux_defconfig && make stack STACKFLAGS="--build"` from clean `build/termux` dirs: qjs-modules (35 `.so`), ffi,
   lws, opencv, sound (aubio-less set: sndfile, samplerate + 2), debugger (JS only), all ELF aarch64 with RUNPATH `/data/data/com.termux/files/usr/lib`.
-  Clean rerun and a `--stage build/stage-termux` rerun on the existing dirs both pass (66 MB). ON THE PHONE (SM-G991B, 2026-11-26, deployed to
-  `~/deploy/qjs-stack-termux`, recipe in `docs/termux-stack.md`): `qjsm` runs, all 23 installed native modules load, opencv.so makes a Mat and has
-  aruco + solvePnP. Not tested on the phone: sound/lws/ffi functionally, `.tar.gz` packaging (`make package`). Facts and traps in `NOTES.md`.
+  `make package` (tarball + sha256, `--root` strips the staging prefix) and the phone: qjsm runs, all 23 native modules load, `tests/termux/smoke.js`
+  passes (sndfile, samplerate, ffi, OpenCV Canny + ArUco, lws loopback), examples match (recipe `docs/termux-stack.md`). Not tested on the phone: barcode/QR, fisheye,
+  the other sound modules (only aubio, sndfile, samplerate are in the Termux config). Facts and traps in `NOTES.md`.
   Uncommitted work this needed (nothing committed): c-utils `cfg.sh` (3 edits: compiler args only without a toolchain, `CROSS_FIND_ROOT` in cfg-termux,
   sysroot include dir out of the pkg-config wrapper + `-idirafter` in CMAKE_C/CXX_FLAGS); qjs-ffi/lws/opencv/sound `cmake/BuildQuickJS.cmake` (ABI + host
   qjsc, from qjs-modules 529f4846); qjs-lws `cmake/Functions.cmake` (`toolchain_cache_args()`) + BuildLibwebsockets/LibreSSL/Brotli/Zlib; qjs-opencv

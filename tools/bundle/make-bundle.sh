@@ -5,16 +5,20 @@
 # OUT_DIR/NAME/ and OUT_DIR/NAME.tar.gz:
 #
 #   bin/qjs-sm          the interpreter (plain), bin/run: launcher that sets LD_LIBRARY_PATH and QUICKJS_MODULE_PATH
-#   lib/libquickjs.so.1.4   the adapter (SpiderMonkey inside), named like the library the modules were linked against
+#   lib/$ADAPTER_SONAME   the adapter (SpiderMonkey inside), named like the library the modules were linked against
 #   lib/quickjs/*.so    the native modules
 #   lib/ext/            shared libraries the modules need that the target does not have (OpenCV)
 #   share/examples/     scripts
 #
 # ADAPTER_DIR holds libqjs-sm.so (built with SONAME=libquickjs.so.1.4) and qjs-sm, see qjs-api-wrap/spidermonkey.mk.
 # STRIP (default llvm-strip) shrinks the adapter, which carries the whole engine.
+# ADAPTER_SONAME (default libquickjs.so.1.4) is the file name the adapter gets in lib/: the name qjs-sm lists as NEEDED.
+# ADAPTER_ALIAS (default none) is a symlink to it: the name the modules list as NEEDED (`readelf -d MODULE.so`); modules built by
+# `make stack` (QuickJS's own library) ask for libquickjs.so while the adapter keeps its SONAME libquickjs.so.1.4.
 set -eu
 name=$1 adapter=$2 out=$3; shift 3
 strip=${STRIP:-llvm-strip}
+soname=${ADAPTER_SONAME:-libquickjs.so.1.4}
 modules=() libs=() examples=
 while [ $# -gt 0 ]; do
   case $1 in
@@ -27,8 +31,9 @@ done
 d=$out/$name
 rm -rf "$d"; mkdir -p "$d/bin" "$d/lib/quickjs" "$d/lib/ext" "$d/share/examples"
 cp "$adapter/qjs-sm" "$d/bin/qjs-sm"
-cp "$adapter/libqjs-sm.so" "$d/lib/libquickjs.so.1.4"
-$strip --strip-unneeded "$d/lib/libquickjs.so.1.4" "$d/bin/qjs-sm"
+cp "$adapter/libqjs-sm.so" "$d/lib/$soname"
+$strip --strip-unneeded "$d/lib/$soname" "$d/bin/qjs-sm"
+[ -z "${ADAPTER_ALIAS:-}" ] || ln -s "$soname" "$d/lib/$ADAPTER_ALIAS"
 for m in "${modules[@]}"; do cp "$m" "$d/lib/quickjs/"; $strip --strip-unneeded "$d/lib/quickjs/$(basename "$m")"; done
 for l in "${libs[@]}"; do
   # the files the dynamic linker asks for by soname (libX.so.N), symlinks followed

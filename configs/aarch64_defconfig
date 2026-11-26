@@ -1,8 +1,10 @@
 MENU_TARGET__AARCH64=y
+DRIVER_TOOLCHAIN="clang-pi"
+DRIVER_FIND_ROOT="/opt/opencv-5.1.0-aarch64-stage"
 DEPS_BUILD__ALL=y
 # PROJ_modules__MODULE_GPIO is not set
 PROJ_ffi=y
-PROJ_ffi__ENABLE_TCC=y
+# PROJ_ffi__ENABLE_TCC is not set
 PROJ_lws=y
 PROJ_lws__BUILD_LIBWEBSOCKETS=y
 PROJ_lws__WITH_HTTP2=y
@@ -10,6 +12,7 @@ PROJ_opencv=y
 PROJ_opencv__USE_FEATURE2D=y
 PROJ_opencv__USE_BARCODE=y
 PROJ_sound=y
+# PROJ_sound__MODULE_RUBBERBAND is not set
 # PROJ_ort is not set
 PROJ_nanovg=y
 PROJ_glfw=y

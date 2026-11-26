@@ -17,11 +17,16 @@
 #   --build         cmake --build each configured project
 #   --install       --build, then cmake --install (into the helper's prefix, may need rights)
 #   --stage DIR     --install with DESTDIR=DIR (no rights needed): everything lands under DIR/<prefix>, like a package build
+#   --clean         remove what earlier runs left for these projects (the build directory each one recorded in build/stack/<name>.builddir,
+#                   and an in-source CMakeCache.txt/CMakeFiles/Makefile/... that git does not track), then stop; with -n only list it
 #   --only a,b      only these steps: names without the prefix (v8 is the engine and its wrapper, lws a project)
 #
 # QJS_SRC  (default ~/Sources/quickjs) holds the qjs-<name> directories
 # CFG_SH   colon separated files that define the helpers (default: c-utils/cfg.sh, then
 #          shish/cfg-cmake.sh); the first one that defines the helper is used. The helper runs in a child bash.
+#
+# A cross build (a helper or a toolchain) is refused when its recorded build directory still has a cache whose C compiler is the host's
+# gcc/cc: a reconfigure would keep that compiler and ignore the toolchain (make stack-clean, or remove the directory).
 #
 # Limits: the -D arguments and VAR=val pairs are split at spaces, so a value with a space (a path) does not
 # work. The order is the menu order (engines, wrappers, then modules before the projects that select it); a
@@ -32,7 +37,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
 src=${QJS_SRC:-$HOME/Sources/quickjs}
 cfgfiles=${CFG_SH:-$HOME/Sources/c-utils/cfg.sh:$HOME/Sources/shish/cfg-cmake.sh}
-dry=0; build=0; install=0; stage=; engines=0; only=; conf=$top/.config
+dry=0; build=0; install=0; stage=; engines=0; only=; clean=0; conf=$top/.config
 
 die() { echo "stack.sh: $*" >&2; exit 1; }
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
@@ -41,6 +46,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     -n|--dry-run) dry=1 ;;
     --engines) engines=1 ;;
+    --clean) clean=1 ;;
     --build) build=1 ;;
     --install) build=1; install=1 ;;
     --stage) [ $# -ge 2 ] || usage 2; build=1; install=1; stage=$(realpath -m "$2"); shift ;;   # DESTDIR must be absolute
@@ -145,11 +151,33 @@ while IFS= read -r line; do
     qjs-*)
       dir=$src/$name
       if [ ! -d "$dir" ]; then echo "$name: $dir is missing" >&2; summary="$summary$name: MISSING"$'\n'; failed=1; break; fi
+      state=$top/build/stack/$name.builddir
+      if [ "$clean" = 1 ]; then
+        old=$(cat "$state" 2>/dev/null)
+        if [ -n "$old" ] && [ -d "$old" ] && case $old in "$dir"/build/*) true ;; *) false ;; esac; then
+          echo "$name: remove $old"; [ "$dry" = 1 ] || rm -rf "$old"
+        fi
+        [ "$dry" = 1 ] || rm -f "$state"
+        for f in CMakeCache.txt CMakeFiles Makefile cmake_install.cmake CTestTestfile.cmake; do
+          [ -e "$dir/$f" ] || continue
+          if git -C "$dir" ls-files --error-unmatch "$f" >/dev/null 2>&1; then continue; fi   # tracked: a real file of the project
+          echo "$name: remove in-source $f"; [ "$dry" = 1 ] || rm -rf "$dir/$f"
+        done
+        summary="$summary$name: cleaned"$'\n'; continue
+      fi
       if [ "$dry" = 1 ]; then
         echo "(cd $dir && $helper $global $args)"
         [ "$build" = 1 ] && echo "(cmake --build <builddir printed by the helper>)"
         [ "$install" = 1 ] && echo "(${stage:+DESTDIR=$stage }cmake --install <builddir>)"
         summary="$summary$name: dry run"$'\n'; continue
+      fi
+      # a cross build must not reconfigure a directory whose cache holds the host compiler
+      if [ -n "$configure$toolchain" ] && [ -f "$state" ]; then
+        oldbd=$(cat "$state")
+        if [ -f "$oldbd/CMakeCache.txt" ] && grep -Eq '^CMAKE_C_COMPILER:[A-Z]+=/usr/bin/(gcc|cc)$' "$oldbd/CMakeCache.txt"; then
+          echo "$name: $oldbd was configured with the host compiler: a cross reconfigure would keep it (make stack-clean)" >&2
+          summary="$summary$name: stale host-compiler cache"$'\n'; failed=1; break
+        fi
       fi
       # an in-source CMakeCache.txt makes cmake configure the source directory and ignore the build directory
       if [ -f "$dir/CMakeCache.txt" ]; then
@@ -165,6 +193,7 @@ while IFS= read -r line; do
       rc=${PIPESTATUS[0]}
       bd=$(sed -n 's/^builddir=//p' "$log" | tail -1); rm -f "$log"
       if [ "$rc" != 0 ]; then summary="$summary$name: configure FAILED ($rc)"$'\n'; failed=1; break; fi
+      mkdir -p "$top/build/stack" && printf '%s\n' "$dir/$bd" >"$top/build/stack/$name.builddir"
       st="configured ($bd)"
       if [ "$build" = 1 ]; then
         if [ -z "$bd" ] || [ ! -f "$dir/$bd/CMakeCache.txt" ]; then st="configured, but no build directory found"; failed=1

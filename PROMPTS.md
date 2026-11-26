@@ -758,3 +758,7 @@ not in the export, so they carry the date only.
 ## 2026-11-26 05:50 - roman
 
 > do 1., 2. & 3....  update TODO.md ChangeLog BUGS doc/    and then commit and push
+
+## 2026-11-26 06:30 - roman
+
+> do 1, 2, 3, 4 ,5
