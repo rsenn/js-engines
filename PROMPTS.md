@@ -782,3 +782,7 @@ not in the export, so they carry the date only.
 ## 2026-11-26 16:53 - roman
 
 > i'm doing a "make stack" build ... log is at /home/roman/mnt/termux/home/Sources/js-engines/stack2.log
+
+## 2026-11-27 03:29 - roman
+
+> For the compiler explorer webinterface we want to make we take some ideas from ../javascriptmusic ... i think it has assemblyscript compiling...   and we could have a faust or C++ to wasm (emscripten) for having dsp processing.. record all the ideas and plans

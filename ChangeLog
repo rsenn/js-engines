@@ -220,3 +220,4 @@
   build-jsc.sh: on Termux the JSC configure passes --target=<triple>android28, so bmalloc SystemHeap.cpp finds aligned_alloc() (Termux clang defaults to API 24)
   Termux package: qjs-modules (futimes/lutimes guards, LibreSSL syslog_data shim) and qjs-ffi (TinyCC libtcc1.a with __ANDROID_MIN_SDK_VERSION__, static libtcc) build on the phone
   build-jsc.sh: on Termux it applies patches/PatchWebKitAndroid.cmake to WebKit, so JavaScriptCore builds, links and runs there (WTF gets HighPriorityThreads, CurrentProcessMemoryStatus, LoggingAndroid and -llog; CMake calls the system "Android"); the smoke test puts $PREFIX/lib on LD_LIBRARY_PATH for libicu
+  TODO.md section 17: explorer compile-to-wasm panes (AssemblyScript, Faust, C++/emscripten) planned from the javascriptmusic ideas, no code yet

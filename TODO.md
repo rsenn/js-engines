@@ -126,6 +126,7 @@ Decision 8.6: ONE repo; submodules stay opt-in; layout to grow into: `runner/` (
   qjs-lws (dogfooding). Layout (user): three panes from the left: project/examples tree | code | output (tabs profile/call trace/metrics/diff;
   runtime picker + Run/Share in a top bar). Landscape research: `docs/landscape.md`. Reuse speedscope/Firefox Profiler formats and godbolt-style
   API + short links.
+- [ ] 8.4a Compile-to-wasm panes (AssemblyScript, Faust, C++/emscripten): see section 17.
 - [ ] 8.5 Isomorphic demos + placement metric (where is it faster, incl. WebSocket transfer cost).
   - Offline render diff: same graph by browser Web Audio and server LabSound `OfflineAudioContext`; compare waveforms.
   - Gap: no AudioWorklet/ScriptProcessorNode in quickjs-labsound.cpp; a worklet facade (`process(inputs, outputs, params)` per 128-frame block over
@@ -397,3 +398,71 @@ Proposed API (module `ort`, ORT 1.32 C API, headers in the `~/sysroots` ort-1.32
 - CMake: FindONNXRuntime (ORT_PREFIX, pkg-config, else NuGet fetch like `fetch_onnxruntime`), module `ort`, `doc/native/ort.md`, `tests/ort-test.js`
   with a tiny model generated in the test. Runs on Bun/Node/Deno through the N-API adapter once the stack milestone is done.
 - Use cases: user-trained sequence models for sound design / synth parameters / basslines (train on the workstation, export ONNX, run on Pi and phone).
+
+## 17. Explorer web UI: compile-to-wasm languages (AssemblyScript, Faust, C++/emscripten) (user 2026-11-27, ideas only, nothing started)
+Feeds 8.4 (web UI), 8.5 (isomorphic DSP demos) and 8.9 (server in the browser). Source of ideas: `~/Sources/javascriptmusic`
+(Peter Salomonsen's WebAssembly Music; GPL-3.0 with a content exception, `LICENSE-EXCEPTION.md`: reuse of code means GPL
+obligations for the explorer, check before copying anything, linking to or re-implementing the pattern is free).
+Idea: the explorer gets "compile" panes next to the "run" panes: source language -> wasm -> run in a runtime pane (browser
+AudioWorklet, Node/Bun/Deno wasm, QuickJS-in-wasm) and measure, so a DSP kernel is one source with several placements.
+- [ ] 17.1 What javascriptmusic already has (verified by reading 2026-11-27, `wasmaudioworklet/`):
+  - **AssemblyScript in the browser**: `synth1/browsercompilerwebworker.js` runs `asc.main(...)` inside a Web Worker;
+    `synth1/moduleworkerloader.js` maps `assemblyscript/asc` to the jsDelivr `assemblyscript@0.28.9/dist/asc.js`; sources
+    are shipped as one JSON bundle (`npm run createbrowsersourcebundle` -> `synth1/createbrowsertsbundle.js`) that the
+    worker feeds to asc as a virtual file system. Flags: `--runtime stub`, `-Oz` (`asbuild`) or fast build + `.wat`
+    (`fastbuild`); the UI has an "Optimize AssemblyScript" checkbox (slow compile, fast wasm). Modules are small (<16 kB).
+  - **Playback**: `audioworkletnode.js` / `audioworkletprocessor.js` (wasm in an AudioWorklet), `audioworkletpolyfill.js`
+    for browsers without worklets (no low latency), `modaudioworkletprocessor.js` for tracker modules.
+  - **Faust**: `faust/faust-rs-transpile.js`, `faust/transpile-core.js`, `faust/faust-files.js`, `faust/faust-diagnostics.js`;
+    the compiler is **faust-rs** (Rust) built to `wasm32-unknown-unknown` with an AssemblyScript backend and the Faust
+    libraries embedded; one 10 MB file `faust-compiler-module.wasm`, loaded with a bare `WebAssembly.instantiate(bytes, {})`
+    (npm `@psalomo/wasm-music-faust` via jsDelivr; build/validate/publish scripts in `tools/faust-compiler-module/`, node
+    CLI `tools/faust2as/faust2asc.js`). So Faust -> AssemblyScript -> wasm, everything client-side, no emscripten.
+    Findings and paths A/B/C for MidiVoice integration: `tools/faust2as/faust-assemblyscript-integration-findings.md`.
+  - **Emscripten ports and wasm tools**: Yoshimi (C++ synth) via Emscripten as a Web Audio Module (`webaudiomodules/`,
+    `wammanager.js`), `wasm-lib/` (Rust), `wasmgit/` (wasm-git for in-browser projects, OPFS storage, NEAR-backed repos).
+  - **Analysis**: `audioprobe/` (`mixanalysis.js`, `instrumentprobe.js`, `songrender.js`): offline render + spectrum/level
+    metrics, the model for the explorer's "metrics" tab of a DSP run. `analyser/`, `visualizer/` for live views.
+  - **Editor/product bits worth copying as ideas**: CodeMirror editors per language, `?gitrepo=` / `?gist=` permalinks
+    (maps to our share links), project loading from git, `studio-agent/` (an LLM agent with tool definitions that edits the
+    project), `claude-bridge/`.
+- [ ] 17.2 Plan, language tracks (each is a "compiler" entry of the engine registry 8.2, kind `compile`, output = wasm):
+  1. **AssemblyScript** (first, cheapest, proven): asc in a Worker, virtual FS from a bundle, `--runtime stub|minimal`,
+     `-Oz` vs `-O3`, show `.wat` and size, instantiate, run the exported `process(block)`; a hand-written block-API
+     contract shared by all tracks (see 17.3). Pin asc version (0.28.x), host the bundle ourselves instead of jsDelivr.
+  2. **Faust** (reuse, do not rebuild): consume the published faust-rs wasm module as javascriptmusic does (check licence of
+     faust-rs and `faustlibraries` for redistribution); Faust -> AssemblyScript (their backend) AND, to compare, the stock
+     Faust wasm backend (`faust -lang wasm`, `faustwasm`); the DSP's UI params become the explorer's control panel;
+     metrics: compile time, wasm size, ns/sample, per-block time; compare backends side by side.
+  3. **C++ / C to wasm (Emscripten)** for DSP kernels: server-side compile service (emcc is too large for the browser;
+     alternative: clang-wasm / wasi-sdk in a worker, or Compiler Explorer's own API as a backend for the asm view, the
+     `Compiler_Explorer` MCP in this session lists compilers). Flags exposed: `-O0..-O3/-Oz`, `-msimd128`, `-sSTANDALONE_WASM`
+     vs JS glue, AudioWorklet target (`-sAUDIO_WORKLET -sWASM_WORKERS`), no-exceptions/no-RTTI for size. Libraries: STK and
+     SndObj from the qjs-sound Emscripten PoC (8.9), Yoshimi as the big example. Sandbox rules of 8.3 apply (untrusted C++
+     compile on a server = Tier 1 only, throwaway container, no network, time/memory limits).
+  4. **Later**: Rust (`wasm32-unknown-unknown`, `cargo` too heavy for browser, same server route), Zig, Grain; and a
+     "JS -> wasm" row for 8.9 (QuickJS-in-wasm) as the baseline every kernel is compared with.
+- [ ] 17.3 Common runtime contract so any track plugs into the panes: wasm exports `init(sampleRate)`, `process(nFrames)`
+  working on fixed buffers in linear memory (pointer exports `inL/inR/outL/outR`, 128-frame blocks like AudioWorklet), optional
+  `setParam(id, value)` + a parameter table (name, min, max, default, unit) as JSON; MIDI as a small event queue (`noteOn`,
+  `noteOff`, `cc`). Host adapters: browser AudioWorklet, Node/Bun/Deno `WebAssembly` + offline render to a Float32Array,
+  QuickJS via the `wasm.so` module, and the labsound `OfflineAudioContext` pane of 8.5 for render-diff. Same input signal
+  -> compare waveforms (max abs error, spectrum) across hosts and across compilers.
+- [ ] 17.4 Views for a compile pane (Compiler-Explorer style): source | `.wat` / wasm disassembly (`wasm2wat`, binaryen
+  `wasm-opt --print`) | size breakdown (twiggy / `wasm-objdump`) | compile log with diagnostics mapped to editor lines
+  (as `faust-diagnostics.js`) | run output: waveform, spectrum, per-block time histogram, CPU load, glitch (underrun) count.
+  Optional pass pipeline view: binaryen `wasm-opt -O3/-Oz` before/after, to teach what the optimiser did.
+- [ ] 17.5 Performance questions the explorer should answer (also the DSP benchmark of 6/7): AS vs Faust-AS vs Faust-wasm vs
+  C++/emscripten (+SIMD) vs QuickJS-in-wasm vs plain JS on V8/JSC/SpiderMonkey; wasm JIT tiers (Liftoff/TurboFan) startup vs
+  peak; block size effect (128 vs 512); where the processing should run (browser worklet / server / wasm-in-worker) with the
+  WebSocket transfer cost of 8.5.
+- [ ] 17.6 Persistence and sharing: permalinks (godbolt-style short links; javascriptmusic's `?gitrepo=` / `?gist=` shows the
+  pattern), projects as a small file tree (source + params + host config), in-browser storage OPFS, optional git (wasm-git as
+  in `wasmgit/`); export: `.wasm` + loader snippet, or an AudioWorklet module / WAM (Web Audio Module) package.
+- [ ] 17.7 LLM helper (idea only): an agent pane that proposes a DSP in Faust/AS/C++ from a description and runs it through the
+  harness (javascriptmusic's `studio-agent/` + `claude-bridge/` is the reference design: tool definitions, a relay, a client).
+  Needs the 8.3 abuse policy (rate limits, no secrets in the browser).
+- [ ] 17.8 Open decisions for the user: (a) licence stance (GPL reuse vs clean-room pattern), (b) is C++ compile server-side
+  only, or do we try a wasm-hosted clang/wasi-sdk to keep Tier 0 serverless, (c) first demo DSP (a filter + reverb in all
+  tracks, then `master_me`-class heavy DSP from `examples/master_me`), (d) pin to one wasm host contract (17.3) before writing
+  any compiler pane, (e) AssemblyScript first or Faust first (recommended: AssemblyScript, then Faust).
