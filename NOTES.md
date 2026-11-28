@@ -346,3 +346,18 @@ run on ng, and the vanilla build of modules was not re-checked after the edits. 
 - `qjsm.c:2780` (`JS_GetModuleStatus`/`JS_IsModuleAsync`) is guarded by `HAVE_JS_GETMODULESTATUS`/`HAVE_JS_ISMODULEASYNC`; it compiles on ng with the probe off.
 - Not coverable by macros: bool-typed callback params, `JS_SetOpaque` int, resizable ArrayBuffer, the trace allocator, the debugger.
 - Unverified (needs `qjsm` on ng): the module search path (`quickjs-find-module.c`) and the debugger.
+Report 4 (rsenn session 2026-11-28): qjsm builds AND runs on ng; vanilla rebuilt clean afterwards. Changed repos are uncommitted: `~/Sources/quickjs/qjs-modules`,
+`rsenn/skills`, and the earlier ported qjs-* projects.
+- Fixes needed on ng: `QJSC_BYTECODE_OPTIONS` (ng `qjsc` has no `-v`/`-c`), `-Wl,--allow-multiple-definition` (`js_init_module_bjson` also lives in `libqjs-libc.a`),
+  `src/ng-regexp.c` (lre_* hooks), trace allocator guarded, error messages keep the inner exception.
+- Root cause of the `requireModule('globals')` stall: ng's `JS_EvalFunction` on a module returns a promise, and `lib/terminal/internal.js` has a top-level
+  `await import('misc')`, so terminal_core, util, globals and node all stayed pending. `jsm_builtin_init` (`src/qjsm.c`) discarded that promise. Fix, ng only
+  (`#ifdef QUICKJS_NG`): after `JS_EvalFunction` run `JS_ExecutePendingJob` until `JS_PromiseState != PENDING`; `jsm_eval_str` already turns a rejected module
+  promise into an exception. Bisect trick: import a file that queues a microtask logging MICRO, then the module, then log BODY: BODY after MICRO = the module
+  is async, no BODY = it never settles.
+- Module search: nothing in libqjs or `quickjs-libc` searches `QUICKJS_MODULE_PATH` (`quickjs-find-module.c` is a fork file), but `qjsm` has its own search
+  (`jsm_search_path`, `src/qjsm.c`, separators `:` and `;`), always compiled. Verified on ng, node layer on and with `-N`: bare `import('nanovg')` through
+  `QUICKJS_MODULE_PATH` (plain, `x:dir`, `x;dir`), an absolute `.so` path and `./x.so` all load (75 exports), same as vanilla.
+- Debugger: not available on ng. `js_debugger_build_backtrace` is a fork feature, qjsm's probe turns it off, `qjsm-debugger`/`qjs-debugger` are not built in the ng tree.
+- Smoke (`timeout 60 systemd-run`, MemoryMax=4G): ng `qjsm -e` prints URL/Blob/TextEncoder/process types. A script importing fs, path, inspect, child_process works on
+  both engines up to the first `String(...)`/`.toString()` of `execSync` output, where BOTH throw `TypeError: toPrimitive` (same on vanilla, not an ng issue, not investigated).
