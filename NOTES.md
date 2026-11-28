@@ -332,3 +332,17 @@ Report 2 (rsenn session 2026-11-28): qjs-nanovg (75 exports on ng) and qjs-glfw 
 (3 sites nanovg, ~9 glfw, sed to `JS_NewClassID(JS_GetRuntime(ctx), &id)`) and `unicode_from_utf8` (dropped from ng `cutils.h`, nanovg uses it): the compat header now
 carries `unicode_to_utf8`/`unicode_from_utf8` with the fork's semantics and maps `pstrcpy`/`pstrcat`/`strstart` to ng's `js__` names. No warnings left; open list unchanged.
 Next in the rsenn queue: imgui, rgfw, opencv, ort, sound, lws, then qjs-modules.
+Report 3 (rsenn session 2026-11-28, stopped by the user for a summary). Built on ng and vanilla, `.so` imports on ng: qjs-ffi, nanovg, glfw, imgui, ort, sound
+(all 10 modules), lws. qjs-modules: all C compiles and links on ng, but the `qjsc` bytecode step stops it, so `qjsm` and the `lib/*.js` builtins are NOT built or
+run on ng, and the vanilla build of modules was not re-checked after the edits. Not done: opencv (untouched), rgfw (unmaintained, reverted).
+- CORRECTION to the first comparison above: `JSRefCountHeader` does not exist in ng (the refcount sits in ng's allocator header), so it is not identical to the fork;
+  qjs-sound's labsound sweep falls back to "always reachable" on ng. The `JS_TAG_*` values are identical.
+- More errors by cause: callback param `BOOL is_handled` of the promise-rejection tracker needs `bool` on ng (`JS_CB_BOOL`, by hand); missing: `unicode_from_utf8`,
+  `has_suffix`, `JS_ToInt64Clamp`, `JS_GetPropertyInternal`/`JS_SetPropertyInternal` (pointer.c, lws-spa.c: header helpers, receiver via `Reflect.get`, no rewrite),
+  `lre_compile`/`lre_exec`/`lre_hash_key` (libqjs hides libregexp: modules compile ng's `libregexp.c`+`libunicode.c` plus `src/ng-regexp.c`), `js_std_*` (not exported
+  by `libqjs`: FindQuickJS appends `libqjs-libc.a` to `QUICKJS_LIBRARY` on ng); ng `cutils.h` is not C++-clean (wrap includes in `#ifndef QUICKJS_NG`), no
+  `CONFIG_VERSION`, `JS_IsUncatchableError` takes 1 argument, no `JSMallocState`/`-T` trace allocator (guarded in `qjsm.c`); `qjsc` in ng has no `-v`/`-c`
+  (`qjsm.cmake` `QJSC_BYTECODE_OPTIONS`).
+- `qjsm.c:2780` (`JS_GetModuleStatus`/`JS_IsModuleAsync`) is guarded by `HAVE_JS_GETMODULESTATUS`/`HAVE_JS_ISMODULEASYNC`; it compiles on ng with the probe off.
+- Not coverable by macros: bool-typed callback params, `JS_SetOpaque` int, resizable ArrayBuffer, the trace allocator, the debugger.
+- Unverified (needs `qjsm` on ng): the module search path (`quickjs-find-module.c`) and the debugger.
