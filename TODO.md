@@ -466,3 +466,29 @@ AudioWorklet, Node/Bun/Deno wasm, QuickJS-in-wasm) and measure, so a DSP kernel 
   only, or do we try a wasm-hosted clang/wasi-sdk to keep Tier 0 serverless, (c) first demo DSP (a filter + reverb in all
   tracks, then `master_me`-class heavy DSP from `examples/master_me`), (d) pin to one wasm host contract (17.3) before writing
   any compiler pane, (e) AssemblyScript first or Faust first (recommended: AssemblyScript, then Faust).
+
+## 18. quickjs-ng as an engine of the qjs-* stack (user 2026-11-28, first step done)
+User found a `quickjs-ng` package on Termux and wants qjs-modules and the whole stack on quickjs-ng too.
+- [x] 18.1 Clone `~/Sources/quickjs-ng`, build it with `cfg.sh`, compare the public API with vanilla: done, results in `NOTES.md` (section "quickjs-ng vs
+  the vanilla QuickJS"). Only four vanilla symbols missing for the stack, but ~10 signature changes hit every call site.
+- [ ] 18.2 **HANDED OFF to the `rsenn` session (2026-11-28)**: the compat header and the cmake detection live in the `quickjs-native-bindings` skill (`~/Sources/rsenn/skills/`), not in `qjs-api-wrap/`; that session also records the ng facts in the skill. Here: only check the result. Route (user 2026-11-28: a compat header, preprocessor macros preferred; an ABI adapter only if macros fall short). Design rules found
+  by reading ng: tags (`JS_TAG_*`) and `JSRefCountHeader` are identical, so inline `JS_FreeValue` etc. need no shim. Write call sites in the
+  API with the SUPERSET of arguments and let the macro drop what the other engine lacks: `JS_NewClassID(rt, &id)` (ng style; vanilla macro drops
+  `rt`; the reverse is impossible, ng needs `rt` only for `rt->js_class_id_alloc`), `JS_IsArray(ctx, v)`/`JS_IsError(ctx, v)` (vanilla style; ng
+  macro drops `ctx`), `JS_SetOpaque` result ignored. Not macro-able, need `static inline` helpers in the header: `JS_NewArrayBuffer` (free func ->
+  realloc func with `max_len`), `JSInterruptHandler` (runtime vs context arg), `JS_LoadModule` attributes, `JS_WriteObject2`, `BOOL`/`JS_BOOL` typedefs.
+  The four missing symbols (18.4) get real replacements, not macros. ABI adapter (ng loading unmodified vanilla `.so`) is deferred: same-named symbols
+  with other signatures cannot coexist in one process (ng would need prefixed symbols), `bool` vs `int` returns differ in the ABI, and
+  `JS_NewClassID` cannot find its runtime. Location (superseded by the handoff): the skill's cmake layer; FindQuickJS detects ng (`QJS_VERSION_MAJOR`).
+  - [x] 18.2.a (rsenn session 2026-11-28) skill facts: `quickjs-native-bindings` SKILL.md section 25 + cmake.md + ChangeLog. Done.
+  - [x] 18.2.b compat header `quickjs-compat.h` (canonical in `skills/quickjs-native-bindings/cmake/`, synced to every qjs-* `cmake/` by `cmake-sync.sh`; macros for `JS_NewClassID/JS_IsArray/JS_IsError/JS_LoadModule`, static inline for `JS_NewArrayBuffer` (free func boxed in a realloc func; cannot grow), `JS_WriteObject2`, `JS_SetInterruptHandler` (one leaked box per call), BOOL/TRUE/FALSE). Tested: one `.so` compiled against both engines, loaded in vanilla `qjsm` and ng `qjs -m`, finalizer/free path verified on both.
+  - [x] 18.2.c cmake detection: `FindQuickJS` (`quickjs_detect_engine`: `QUICKJS_NG`, `QUICKJS_ENGINE`, `QUICKJS_VERSION`, `QUICKJS_LIBRARY_NAME` qjs/quickjs, `QUICKJS_LIBC_LIBRARY`, `QUICKJS_COMPAT_INCLUDE_DIR`), `BuildQuickJS` (`QUICKJS_ENGINE=vanilla|ng` picks the clone URL; qjs-modules submodule only when `.gitmodules` names it). Tested: ng built tree (`BUILD_QUICKJS=ON -DQUICKJS_SOURCES_ROOT=~/Sources/quickjs-ng`), ng installed prefix, vanilla installed.
+  - ng install facts: `cmake --install` puts only `quickjs.h`, `libqjs`, `qjs`, `qjsc`, `lib/cmake/qjs/qjsConfig.cmake` in the prefix: NO `quickjs-libc.h`, `cutils.h`, `libqjs-libc.a`, `.pc`. A binding using `js_std_*`/`DynBuf` needs the source/build tree (BUILD_QUICKJS), not an installed ng.
+  - [x] 18.2.d cmake synced (2026-11-28): header to all 10; FindQuickJS and BuildQuickJS identical to canonical in ffi glfw lws modules nanovg opencv ort sound (adopted into canonical first: LINK_STATIC keep-library fix, HAVE_QUICKJS_CONFIG_H from the include dir, Android/host-qjsc cross build of opencv/sound). STILL OLD: FindQuickJS in imgui, rgfw (no BuildQuickJS there); QuickJSModule drifted in 8 projects (not touched).
+  - [ ] 18.2.e per-project port in order: qjs-ffi (DONE: builds and loads on both, tests/test-c-function 36 ok and test-dlopen-symbols 15 ok on ng and vanilla), nanovg + glfw (DONE: build and import on both engines), imgui/rgfw/opencv/ort/sound/lws, qjs-modules last. Per project: reconcile cmake, `#include <quickjs-compat.h>`, fix call sites to the forms in the header, compile + load against both engines, note what the header missed (add to the header, re-sync).
+- [ ] 18.3 (qjs-ffi, nanovg, glfw done 2026-11-28, see NOTES.md; next imgui, rgfw, opencv, ort, sound, lws, then a report after qjs-modules) Build qjs-modules against ng (`BUILD_QUICKJS` / `FindQuickJS` pointing at the ng tree; ng installs `libqjs`, not `libquickjs`, and has no
+  `quickjs-find-module.c` / debugger): list compile errors per project, order by size (qjs-ffi, qjs-nanovg, qjs-glfw first, qjs-modules last).
+- [ ] 18.4 qjs-modules specifics: replace `JS_GetPropertyInternal`/`JS_SetPropertyInternal`/`JS_GetModuleStatus`/`JS_IsModuleAsync` uses; qjsm's module
+  search path (`QUICKJS_MODULE_PATH`) and `lib/*.js` embedding are fork features; ng has `JS_SetModuleLoaderFunc2` + attributes.
+- [ ] 18.5 Termux: the phone has a `quickjs-ng` pkg; check its version/ABI before building the stack against it (`pkg show quickjs-ng`).
+- [ ] 18.6 Add `quickjs-ng` as an engine in the matrix (`matrix/`) and the explorer registry (8.2): `qjs` binary, version `QJS_VERSION_*`.

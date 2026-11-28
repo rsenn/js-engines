@@ -289,3 +289,46 @@ Verified on the phone 2026-11-26: with the patch (adds `android/LoggingAndroid.c
 Traps: the phone's `WebKit/.git` has no valid HEAD (do not `git checkout` files there; it deleted
 `PlatformJSCOnly.cmake`), and CMake does not track an include file that was missing at configure time: after restoring it
 run `cmake .` in `build/jsc`. `make stack` skips engines unless `--engines`; run `build-jsc.sh` first.
+
+## quickjs-ng vs the vanilla QuickJS the qjs-* stack targets (2026-11-28)
+Clone `~/Sources/quickjs-ng` (v0.18.0-50, 8e7b152), built with the vanilla `cfg.sh` (`source ~/Sources/quickjs/cfg.sh; TYPE=Release cfg`,
+then `cmake --build build/x86_64-linux-gnu -j8`; cfg leaves an untracked `.log` in the clone): `qjs`, `qjsc`, `libqjs.so.0.18.0` (not
+`libquickjs`), `libqjs-libc.a` (std/os), `api-test`, `run-test262`. Headers in the source dir: `quickjs.h`, `quickjs-libc.h`, `cutils.h`.
+Compared `quickjs.h`/`quickjs-libc.h` by symbol and by normalised prototype against `~/Sources/quickjs` (the user's fork, with debugger):
+- Symbols the whole stack uses that ng lacks: only `JS_GetPropertyInternal` (qjs-lws, qjs-modules), `JS_SetPropertyInternal`,
+  `JS_GetModuleStatus`, `JS_IsModuleAsync` (qjs-modules). The other nine projects use nothing else missing.
+- Signature changes that break compiles (every call site): `JS_NewClassID(rt, &id)` (extra runtime arg; ng) ; `JS_NewArrayBuffer(ctx, buf, len,
+  max_len, realloc_func, opaque, shared)` and `JSReallocArrayBufferDataFunc` instead of a free func; `JS_IsArray(val)` and `JS_IsError(val)` lose
+  `ctx`; `JSInterruptHandler(JSContext*, opaque)` takes a context, not a runtime; `JS_SetOpaque` returns int; `JS_LoadModule` has an `attributes`
+  argument; `JS_WriteObject2(..., JSSABTab*)`; `js_std_loop` returns int; `JS_BOOL`/`BOOL` become `bool` (ng `cutils.h` has no `typedef int BOOL`).
+  Compatible: `JS_NewCModule`, `JS_ToCStringLen2`, `JS_GetTypedArrayBuffer`, `JS_NewTypedArray`, `JS_Eval`, `JS_ReadObject`, `JS_WriteObject`,
+  `JS_Call`, class/exotic structs (same hooks), `JS_SetModuleLoaderFunc` (+ `JSModuleNormalizeFunc2`, ng only), `JS_PROP_INT32_DEF` and the rest.
+- ng only (usable later): `JS_NewCFunction3`, `JS_NewCClosure`, `JS_NewUint8Array*`, `JS_IsPromise/IsMap/IsSet/IsDate/IsProxy...`, `JS_GetLength/SetLength`,
+  `JS_AddIntrinsicBigInt/DOMException/AToB`, `JS_AddPerformance`, `JS_SetPromiseHook`, `JS_FreeValues`, `JS_GetVersion`, `QJS_VERSION_*`, `js_calloc`.
+- Missing in ng because vanilla-fork specific: the debugger patch (`quickjs-debugger.h`, `-d`), `JS_SetStripInfo`, `JS_PrintValue*`, `js_realloc2`.
+Probed 2026-11-28 (ng 0.18.0 `qjs`; vanilla fork = `~/Sources/quickjs/build/cosmopolitan/qjs`, same engine source):
+- Native modules: ng's `js_module_loader` (`quickjs-libc.c:~960`) loads a `*.so` import with `dlopen`, but a bare name gets `./` prepended, so it is
+  never searched in system paths; there is no `QUICKJS_MODULE_PATH` and no module-path search (the fork has `quickjs-find-module.c` for that, a
+  standalone file that only uses public API, so it is portable). ng imports: JS, `.so`/`.dll`, JSON, text and bytes via import attributes.
+- Debugging: none. `debugger;` is parsed and skipped (`quickjs.c:30544`), no `quickjs-debugger.*`, no breakpoints or stepping; only `-T` allocation trace,
+  `-d` memory dump, `-D` dump flags, `Error.stack`. The fork's qjs-debugger needs the C patch in its `quickjs.c`; it is not in ng.
+- Built-ins ng adds over the fork: `Iterator.zip`, `Array.fromAsync`, `DisposableStack`/`AsyncDisposableStack`/`SuppressedError`, `atob`/`btoa`,
+  `queueMicrotask`, `navigator`, `os.sleepAsync`, `os.Worker`, `std.urlGet`, `qjs -c` standalone executables, WASI reactor. Both lack `structuredClone`,
+  `TextEncoder`/`TextDecoder`, `Temporal`, `Intl`, `fetch`, `setTimeout` as a global (ng: only `os.setTimeout`).
+- qjs-modules code that touches engine internals: `src/pointer.c` (`JS_GetPropertyInternal`/`JS_SetPropertyInternal` with a receiver) and `src/qjsm.c:2780`
+  (`JS_GetModuleStatus`, `JS_IsModuleAsync`); no other qjs-modules file uses a missing symbol.
+First port result, reported by the rsenn session 2026-11-28 (qjs-ffi on ng, `BUILD_QUICKJS=ON -DQUICKJS_SOURCES_ROOT=~/Sources/quickjs-ng`, links `libqjs.so`):
+builds and loads on ng and vanilla, `test-c-function` 36 ok and `test-dlopen-symbols` 15 ok on both. Compat header `cmake/quickjs-compat.h`
+(canonical in the quickjs-native-bindings skill), detection in `FindQuickJS`/`BuildQuickJS` (`QUICKJS_NG`, `QUICKJS_ENGINE`, `QUICKJS_VERSION`).
+- Errors seen at first build: `JS_NewClassID` (4 sites), `JS_IsArray` (3), `JS_NewArrayBuffer` (3), `JS_IsBigInt` (8; also lost its `ctx` in ng, not in
+  the list above, now a macro), `BOOL`/`TRUE`/`FALSE` undeclared. A prototype diff of both headers found nothing else. No guard, link-name or missing-symbol
+  errors in qjs-ffi. The port itself: `#include <quickjs-compat.h>` instead of `<quickjs.h>`, `JS_NewClassID(JS_GetRuntime(ctx), &id)`.
+- Not coverable by macros: callback typedefs returning `bool` (exotic methods, module loader still return `int`; recheck with GCC 14), the `JS_SetOpaque`
+  int result (ignored), a boxed `JS_NewArrayBuffer` free func cannot grow, `JS_SetInterruptHandler` box leaks one small block per call.
+- `cmake --install` of ng ships only `quickjs.h`, `libqjs`, `qjs`, `qjsc`, `lib/cmake/qjs/qjsConfig.cmake`: no `quickjs-libc.h`, `cutils.h`,
+  `libqjs-libc.a` or `.pc`, so bindings using `js_std_*` or `DynBuf` build against the source/build tree (`BUILD_QUICKJS`), not an installed ng.
+  ng `cutils.h` also lacks `pstrcpy`, `unicode_to_utf8`, `unicode_from_utf8`.
+Report 2 (rsenn session 2026-11-28): qjs-nanovg (75 exports on ng) and qjs-glfw (259 exports) build and import on ng and vanilla. Only new errors: `JS_NewClassID`
+(3 sites nanovg, ~9 glfw, sed to `JS_NewClassID(JS_GetRuntime(ctx), &id)`) and `unicode_from_utf8` (dropped from ng `cutils.h`, nanovg uses it): the compat header now
+carries `unicode_to_utf8`/`unicode_from_utf8` with the fork's semantics and maps `pstrcpy`/`pstrcat`/`strstart` to ng's `js__` names. No warnings left; open list unchanged.
+Next in the rsenn queue: imgui, rgfw, opencv, ort, sound, lws, then qjs-modules.

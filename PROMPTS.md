@@ -786,3 +786,22 @@ not in the export, so they carry the date only.
 ## 2026-11-27 03:29 - roman
 
 > For the compiler explorer webinterface we want to make we take some ideas from ../javascriptmusic ... i think it has assemblyscript compiling...   and we could have a faust or C++ to wasm (emscripten) for having dsp processing.. record all the ideas and plans
+
+## 2026-11-28 09:00 - roman
+
+> By accident i discovered a quickjs-ng pkg on termux.. (was searching for quic library) ....cool they got it... and it reminded me i wanted to have qjs-modules and my whole stack also for quickjs-ng...  lets try first if the public API differs to vanilla quickjs.. lets clone quickjs-ng into ~/Sources/ and build it (using our cfg.sh in ../quickjs/)
+
+## 2026-11-28 09:40 - roman
+
+> yep, we should do a compat header that uses preferrably only preproc macros.. otherwise we'd need to do an ABI facing adapter like for the other engines (but would have the advantage that qjs-ng could load the vanilla modules).. what do you think?
+
+## 2026-11-28 09:55 - roman
+
+> We'll do the work in the 'rsenn' session... it contains the quickjs-native-bindings skill used across all qjs-* modules... we'll place needed cmake wiring and the compat header in this skill... let rsenn session update the skill with all info about quickjs-ng and develop the cmake detection of quickjs-ng and the use of a compat header that enables building all my qjs-* modules projects also for quickjs-ng
+
+## 2026-11-28 10:20 - roman
+
+> Does quickjs-ng also have a module loader that searches installed paths for .so native modules?
+> Does it have debugging capabilities?
+> What features of it overlap with what we have in qjs-modules?
+> how would it turn out to have qjs-modules built against the -ng fork?
