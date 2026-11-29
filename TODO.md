@@ -491,6 +491,7 @@ User found a `quickjs-ng` package on Termux and wants qjs-modules and the whole 
 - [x] 18.4 (answered 2026-11-28, NOTES.md report 4: qjsm has its own module search `jsm_search_path`, works on ng; debugger not available on ng) qjs-modules specifics: replace `JS_GetPropertyInternal`/`JS_SetPropertyInternal`/`JS_GetModuleStatus`/`JS_IsModuleAsync` uses; qjsm's module
   search path (`QUICKJS_MODULE_PATH`) and `lib/*.js` embedding are fork features; ng has `JS_SetModuleLoaderFunc2` + attributes.
 - [ ] 18.5 Termux: the phone has a `quickjs-ng` pkg; check its version/ABI before building the stack against it (`pkg show quickjs-ng`).
+- [x] 18.8 (2026-11-29) menuconfig engine choice `QUICKJS_ENGINE__vanilla|ng` in Config.in (`-DQUICKJS_ENGINE=`); `make check-config` still lists the old STALE `QUICKJS_GIT_URL` (its `foreach` definition is not seen by check-options.sh; pre-existing, left)
 - [ ] 18.6 Add `quickjs-ng` as an engine in the matrix (`matrix/`) and the explorer registry (8.2): `qjs` binary, version `QJS_VERSION_*`.
 - [ ] 18.7 quickjs-ng follow-ups (2026-11-28, after report 4): port qjs-opencv; commit the uncommitted ports (`~/Sources/quickjs/qjs-modules`, `rsenn/skills`, the other qjs-* projects: user's call);
   investigate `TypeError: toPrimitive` on `String(execSync(...))` (both engines, qjs-modules quirk or the rsenn test script); a debugger for ng (port the fork's

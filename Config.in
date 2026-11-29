@@ -13,6 +13,14 @@ mainmenu "js-engines configuration"
 menu "QuickJS source"
 # the projects build or find QuickJS themselves (cmake/BuildQuickJS.cmake, FindQuickJS.cmake)
 choice
+	prompt "QuickJS engine to clone when it is built (QUICKJS_ENGINE)"
+	default QUICKJS_ENGINE__vanilla
+config QUICKJS_ENGINE__vanilla
+	bool "vanilla: the rsenn fork of QuickJS"
+config QUICKJS_ENGINE__ng
+	bool "ng: quickjs-ng (libqjs, compat header quickjs-compat.h)"
+endchoice
+choice
 	prompt "Build QuickJS from source (BUILD_QUICKJS)"
 	default BUILD_QUICKJS__AUTO
 config BUILD_QUICKJS__AUTO
@@ -25,8 +33,9 @@ endchoice
 config QUICKJS_GIT_URL
 	string "repository cloned when it is built (QUICKJS_GIT_URL)"
 	help
-	  Empty keeps the project default (the rsenn fork). A different QuickJS flavour is
-	  selected here or with the source directory below; there is no engine switch.
+	  Empty keeps the default of the engine chosen above (the rsenn fork, or quickjs-ng).
+	  An existing installation or the source directory below is detected as vanilla or ng
+	  by FindQuickJS whatever is chosen here.
 config QUICKJS_SOURCES_ROOT
 	string "existing QuickJS source directory (QUICKJS_SOURCES_ROOT)"
 endmenu

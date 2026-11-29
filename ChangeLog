@@ -222,3 +222,4 @@
   build-jsc.sh: on Termux it applies patches/PatchWebKitAndroid.cmake to WebKit, so JavaScriptCore builds, links and runs there (WTF gets HighPriorityThreads, CurrentProcessMemoryStatus, LoggingAndroid and -llog; CMake calls the system "Android"); the smoke test puts $PREFIX/lib on LD_LIBRARY_PATH for libicu
   TODO.md section 17: explorer compile-to-wasm panes (AssemblyScript, Faust, C++/emscripten) planned from the javascriptmusic ideas, no code yet
   quickjs-ng cloned to ~/Sources/quickjs-ng and built with cfg.sh; public API compared with vanilla QuickJS (NOTES.md, TODO.md section 18)
+  menuconfig: "QuickJS source" has an engine choice (vanilla or quickjs-ng), passed on as -DQUICKJS_ENGINE; the clone URL default follows it

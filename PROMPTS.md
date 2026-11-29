@@ -805,3 +805,7 @@ not in the export, so they carry the date only.
 > Does it have debugging capabilities?
 > What features of it overlap with what we have in qjs-modules?
 > how would it turn out to have qjs-modules built against the -ng fork?
+
+## 2026-11-29 01:13 - roman
+
+> menuconfig should also support quickjs-ng instead of quickjs...
