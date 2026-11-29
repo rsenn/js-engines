@@ -869,3 +869,35 @@ not in the export, so they carry the date only.
 ## 2026-11-29 23:59 - roman
 
 > update TODO.md , ChangeLog and doc/
+
+## 2026-11-29 --:-- - roman
+
+> how can menuconfig be configured to build against /opt/debian-bullseye/ sysroot?
+
+## 2026-11-29 --:-- - roman
+
+> fix the build error in stack.log
+
+## 2026-11-29 --:-- - roman
+
+> check stack.log .. many libraries are not found which we could install in the bullseye root.. should we do that?
+
+## 2026-11-29 --:-- - roman
+
+> try to add all missing features...
+
+## 2026-11-29 --:-- - roman
+
+> commit and push everything
+
+## 2026-11-29 --:-- - roman
+
+> do it now... then tell me how i can install the whole stack so i can run the 3 foreign JS engines with quickjs modules
+
+## 2026-11-29 --:-- - roman
+
+> do the fix you suggest
+
+## 2026-11-29 23:09 - roman
+
+> document how the stack and the runners are used in a new file in doc/

@@ -11,6 +11,8 @@ Each foreign engine runs QuickJS native modules through a wrapper library that i
 
 Each `.mk` also has `test` (93 checks of `sm-qjs-test.c`, `examples/point.c` as a module), `shell` (only the runner) and `syms`.
 
+The whole flow (menu, sysroot, build, install, running, troubleshooting) is in [linux-stack.md](linux-stack.md).
+
 ## From the menu
 
 `make menuconfig`, section "Install the engines as script runners": the install prefix (empty: `~/.local`) and per engine
@@ -26,9 +28,11 @@ into `<prefix>/lib/js-engines/<engine>/` and links `<prefix>/bin/<name>`; `DESTD
 
 ## Prebuilt modules
 
-Modules built for QuickJS list `libquickjs.so.1.4` as NEEDED: copy the wrapper library to that name, `patchelf --set-soname
-libquickjs.so.1.4` it, `patchelf --replace-needed libqjs-<x>.so libquickjs.so.1.4` the runner, put the directory on
-`LD_LIBRARY_PATH` and the modules' directory on `QUICKJS_MODULE_PATH`.
+Modules built for QuickJS list `libquickjs.so.1.4` as NEEDED. `make install` (`install-engine.sh`) installs the wrapper library under
+that name in `<prefix>/lib/js-engines/<engine>/`, points the runner at it and keeps `libqjs-<x>.so` and `libquickjs.so` as links, so there is
+nothing to patch by hand. The V8 and JSC runners export the quickjs-libc symbols (`js_std_loop`, ...) for the modules. Put the modules'
+directories on `QUICKJS_MODULE_PATH`. Modules built against an old Debian sysroot get the libraries the host lacks bundled next to them by
+`make install` (`tools/kconfig/bundle-libs.sh`).
 
 ## Not supported
 
