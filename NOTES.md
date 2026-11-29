@@ -460,3 +460,9 @@ soname trick as V8 for prebuilt modules (deep, list, bjson, opencv verified).
   JSC drains them when the outermost API call returns, so `JS_ExecutePendingJob` is a no-op.
 - The installed runner (`install-engine.sh jsc`) carries `libJavaScriptCore.so.1` and sets the wrapper's rpath to `$ORIGIN`; ICU 74
   comes from the system.
+
+- Old Debian sysroot (`/opt/debian-bullseye`, `clang-debian-bullseye`), 2026-11-29: (1) lld follows an absolute symlink such as `libpthread.so`
+  on the HOST, so `find_package(Threads)` failed until `tools/sysroot/relink.sh` made the links relative (needs `chown` of the tree first).
+  (2) A cmake cache filled before the relink keeps `libz.a` (non-PIC, `z_errmsg` relocation error in `mysql.so`): `cmake -U _zlib_library -U 'ZLIB_*' .`
+  or delete the build directory. (3) A sysroot without `libcap-dev` needs the built libcap's include dir on qjs-lws' include path (fixed in
+  `qjs-lws/cmake/BuildLibwebsockets.cmake`: `include_directories` for the qjs-lws sources, `-idirafter` in the lws external build, whose own include_directories never reached its websockets target).
