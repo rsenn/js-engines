@@ -397,3 +397,8 @@ below was a separate failure; the causes repeat in other cross builds.
 - One runtime for the process life: a second `JS_NewContext`/runtime in the same process would register the modules' classes again (`JS_NewClass` on an existing class id fails), so
   live pushes are evaluated as new modules in the running context.
 - Not verified: running it (no device, no emulator images under `/opt/Android/Sdk`).
+## qjs-modules build with quickjs-ng installed in /usr/local (2026-11-29)
+`/usr/local/bin/qjsc` + `libqjs.so.0.18.0` are quickjs-ng (installed 2026-11-28) while `.config` says `QUICKJS_ENGINE=vanilla`: the ng `qjsc`
+has no `-v`/`-c`, so every `lib/*.js` step of qjs-modules fails (Error 1). Fix without touching /usr/local: `cmake -DQJSC=~/Sources/quickjs/build/x86_64-linux-gnu/qjsc
+build/x86_64-linux-gnu` in qjs-modules (vanilla qjsc, 2026-06-04), then rebuild: `qjsm` links with 61 JS modules. Also: `/usr/local/lib` was missing from
+the ld cache (`sudo ldconfig`), which showed up as `libqjs.so.0: cannot open shared object file`.
