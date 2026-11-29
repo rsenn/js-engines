@@ -49,6 +49,7 @@ PRIORITY (user, 2026-11-21): `make menuconfig` + `make stack` for every target f
      Open: [ ] a link error is told apart from a body error by
      `SyntaxError` only (`JS_EvalFunction`) [ ] `JS_GetScriptOrModuleName` returns 0 [ ] `import.meta.url` of the main script (qjs-sm.c)
      [ ] the installed runner needs the system ICU (libicu*.so.74) [ ] exotic receiver is the object itself
+  docs: `docs/script-runners.md` describes the runners (done 2026-11-29); add a runner row to `docs/landscape.md` if wanted.
   3. Bring the V8 and JSC wrappers to the SM wrapper's coverage (the symbols the `.so` modules need, via
      `tools/qjs-symbol-audit.sh`), with a test per engine like `sm-qjs-test.c`.
   4. [x] Install V8 and JSC: both cases are in `tools/kconfig/install-engine.sh`.

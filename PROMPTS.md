@@ -857,3 +857,15 @@ not in the export, so they carry the date only.
 ## 2026-11-29 23:55 - roman
 
 > yes
+
+## 2026-11-29 23:59 - roman
+
+> yes
+
+## 2026-11-29 23:59 - roman
+
+> commit and push
+
+## 2026-11-29 23:59 - roman
+
+> update TODO.md , ChangeLog and doc/
