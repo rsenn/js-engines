@@ -89,3 +89,12 @@ stale-check-quickjs-git-url:
   canonical cmake file defines it` (Config.in, 2026-11-29, found while adding
   the INST_ menu; the only stale line). Check whether BuildQuickJS.cmake reads
   another name or the option is dead.
+
+qjs-sm-std-exit-crashes: `std.exit()` (and the exit after an unhandled
+  rejection) in `qjs-sm` prints `mozilla::detail::MutexImpl::~MutexImpl:
+  pthread_mutex_destroy failed: Device or resource busy` and dies with a
+  segfault; buffered `std.puts` output is lost. qjs-v8 and qjs-jsc exit
+  cleanly. quickjs-libc's `js_std_exit` calls `exit()` while SpiderMonkey's
+  helper threads still hold a mutex that a static destructor tears down.
+  Repro: `echo "import * as std from 'std'; std.puts('hi\n'); std.exit(0);" > e.mjs;
+  qjs-sm e.mjs`. A script that ends without `std.exit` is fine.

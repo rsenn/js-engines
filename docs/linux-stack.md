@@ -108,4 +108,5 @@ timeout 60 systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 qjs-
 | `Could NOT find CUDA` while configuring qjs-opencv | the OpenCV stage was built with CUDA; use one without it in `PROJ_opencv__OPENCV_PREFIX` and `DRIVER_FIND_ROOT` |
 | `wayland-client ... not found` in the GLFW configure | the sysroot lacks the Wayland packages; qjs-glfw then builds X11 only |
 | module import fails with `could not load module ... as shared library` | `LD_DEBUG=libs qjs-v8 script.js 2>&1 \| grep -i error` shows the missing library or symbol |
+| a script fails with `undefined`, `Error: error` or a segfault at exit when it imports a native module | the runner did not find the module: without `QUICKJS_MODULE_PATH` it searches `<prefix>/lib/<triplet>/quickjs` and `<prefix>/lib/quickjs` of `/usr/local` only; set the variable for another prefix |
 | `skipped (no --engines)` although you passed the flag | the verbs read `ENGINES=1`, only `make stack` reads `STACKFLAGS` |

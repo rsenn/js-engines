@@ -1613,6 +1613,16 @@ static JSObject *record_of(JSContext *ctx, JSModuleDef *m) {
     return compile_module(ctx, m, src.data(), src.size());
 }
 
+/* load the dependency graph (the hook answers at once), then link */
+struct LoadState { bool done = false, failed = false; JS::PersistentRooted<JS::Value> *err = nullptr; };
+static bool on_loaded(SMContext *, JS::Handle<JS::Value> host) { ((LoadState *)host.toPrivate())->done = true; return true; }
+static bool on_failed(SMContext *cx, JS::Handle<JS::Value> host, JS::Handle<JS::Value> error) {
+    LoadState *s = (LoadState *)host.toPrivate();
+    s->done = s->failed = true;
+    s->err = new JS::PersistentRooted<JS::Value>(cx, error);
+    return true;
+}
+
 /* the loading hooks of the engine: SpiderMonkey asks for the module a request stands for, the QuickJS
    normalize and loader functions answer, and the answer is reported back at once (synchronous loading) */
 static bool sm_module_load(SMContext *cx, JS::Handle<JSScript *> referrer, JS::Handle<JSObject *> request, JS::Handle<JS::Value>,
@@ -1630,6 +1640,23 @@ static bool sm_module_load(SMContext *cx, JS::Handle<JSScript *> referrer, JS::H
     if (!def) return false;
     JS::RootedObject rec(cx, record_of(ctx, def));
     if (!rec) return false;
+    JS::RootedObject po(cx, payload.isObject() ? &payload.toObject() : nullptr);
+    if (po && JS::IsPromiseObject(po)) {
+        /* import(): the graph below the module is loaded first, as the engine's own shell does */
+        LoadState st;
+        JS::RootedValue host(cx, JS::PrivateValue(&st));
+        if (!JS::LoadRequestedModules(cx, rec, host, on_loaded, on_failed)) return JS::FinishLoadingImportedModuleFailedWithPendingException(cx, payload);
+        if (st.failed) {
+            JS::RootedValue e(cx, st.err->get());
+            delete st.err;
+            return JS::FinishLoadingImportedModuleFailed(cx, payload, e);
+        }
+        if (!st.done) {
+            JS_ThrowInternalError(ctx, "module '%s': dependencies were not loaded synchronously", full.c_str());
+            return JS::FinishLoadingImportedModuleFailedWithPendingException(cx, payload);
+        }
+        return JS::FinishLoadingImportedModule(cx, nullptr, request, payload, rec, false);
+    }
     return JS::FinishLoadingImportedModule(cx, referrer, request, payload, rec, false);
 }
 
@@ -1665,16 +1692,6 @@ static void free_modules() {
     }
     g_modules.clear();
     g_mod_by_name.clear();
-}
-
-/* load the dependency graph (the hook answers at once), then link */
-struct LoadState { bool done = false, failed = false; JS::PersistentRooted<JS::Value> *err = nullptr; };
-static bool on_loaded(SMContext *, JS::Handle<JS::Value> host) { ((LoadState *)host.toPrivate())->done = true; return true; }
-static bool on_failed(SMContext *cx, JS::Handle<JS::Value> host, JS::Handle<JS::Value> error) {
-    LoadState *s = (LoadState *)host.toPrivate();
-    s->done = s->failed = true;
-    s->err = new JS::PersistentRooted<JS::Value>(cx, error);
-    return true;
 }
 
 static bool link_module(JSContext *ctx, JSModuleDef *m) {

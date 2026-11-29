@@ -56,7 +56,7 @@ $(OUT)/quickjs-config.h:
 	@mkdir -p $(OUT)
 	printf '#define QUICKJS_PREFIX "/usr/local"\n' > $@
 $(OUT)/quickjs-find-module.o: $(QJS)/quickjs-find-module.c $(OUT)/quickjs-config.h
-	$(CC) -O1 -g -fPIC -I$(OUT) -I$(QJS) -D_GNU_SOURCE -c $< -o $@
+	$(CC) -O1 -g -fPIC -I$(OUT) -I$(QJS) -D_GNU_SOURCE -DHOST_SYSTEM_NAME='"$(shell $(CC) -dumpmachine)"' -c $< -o $@
 $(OUT)/qjs-sm: $(HERE)qjs-sm.c $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o $(OUT)/libqjs-sm.so
 	$(CC) -O1 -g -I$(QJS) -c $(HERE)qjs-sm.c -o $(OUT)/qjs-sm.o
 	$(CXX) $(OUT)/qjs-sm.o $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o -L$(OUT) -lqjs-sm -Wl,-rpath,'$$ORIGIN' -lm $(SYSLIBS) -o $@

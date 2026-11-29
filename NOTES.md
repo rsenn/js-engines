@@ -483,3 +483,10 @@ soname trick as V8 for prebuilt modules (deep, list, bjson, opencv verified).
   `libcrypto.so.1.1`, none on a glibc 2.39 host, and `lws.so`'s RUNPATH into `/opt/debian-bullseye` made the loader take the sysroot's old
   `libdl.so.2`/`libpthread.so.0` (`undefined symbol: _dl_catch_error, GLIBC_PRIVATE`). It copies only what `ldconfig -p` lacks next to the modules and sets
   RUNPATH `$ORIGIN` (plus RUNPATH entries outside the sysroot, e.g. an OpenCV stage). Of 34 installed modules only `ffi.so` and `lws.so` change.
+- Runner defaults and `import()`, 2026-11-29: (1) `quickjs-find-module.c` builds its default search path from `QUICKJS_PREFIX` and `HOST_SYSTEM_NAME`;
+  the `.mk` files defined only the prefix, so a runner without `QUICKJS_MODULE_PATH` looked in `/usr/local/lib/quickjs` only and an import of a native module
+  failed with an unhelpful `undefined` / `Error: error` (V8, JSC) or a segfault at exit (SM). They now pass `-DHOST_SYSTEM_NAME="$(cc -dumpmachine)"`.
+  (2) SpiderMonkey calls the load hook for `import()` with a Promise as payload; the hook has to run `JS::LoadRequestedModules` on the target before
+  `FinishLoadingImportedModule`, else the record stays `New` (`InternalError: module record has unexpected status: New`, labsound in `qjs-sound/examples/fx-test.js`).
+  The engine's shell does the same in `js/src/shell/ModuleLoader.cpp` (`doDynamicImport`). Test: `tests/runners/run.sh` (the installed runners). `qjs-sm` exit
+  with `std.exit` still crashes, see `BUGS`.
