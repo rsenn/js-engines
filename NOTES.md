@@ -466,3 +466,12 @@ soname trick as V8 for prebuilt modules (deep, list, bjson, opencv verified).
   (2) A cmake cache filled before the relink keeps `libz.a` (non-PIC, `z_errmsg` relocation error in `mysql.so`): `cmake -U _zlib_library -U 'ZLIB_*' .`
   or delete the build directory. (3) A sysroot without `libcap-dev` needs the built libcap's include dir on qjs-lws' include path (fixed in
   `qjs-lws/cmake/BuildLibwebsockets.cmake`: `include_directories` for the qjs-lws sources, `-idirafter` in the lws external build, whose own include_directories never reached its websockets target).
+- qjs-sound vendored libs, 2026-11-29: a host with portmidi/rubberband/soundtouch `-dev` packages hid wrong include dirs of the vendored copies
+  (`porttime.h`, `<rubberband/rubberband-c.h>`, `<soundtouch/SoundTouch.h>`); fixed in `qjs-sound/cmake/deps/Build{PortMIDI,RubberBand,SoundTouch}.cmake`.
+  All ten modules link on `clang-debian-bullseye`. Expect the same class of bug in any vendored dep that was only ever tested against system headers.
+- qjs-nanovg on `clang-debian-bullseye`, 2026-11-29: `find_library(... CMAKE_FIND_ROOT_PATH_BOTH)` took the host's libGLEW.so and `/usr/include`
+  into a sysroot build; with a sysroot only the sysroot is searched and GLEW is built from source. The sysroot has no `libglu1-mesa-dev`, so
+  `GLEW_NO_GLU` is defined (NanoVG does not use GLU). A plain variable left empty by an earlier branch also stops a later `find_library()`: `unset()` it.
+- qjs-glfw on `clang-debian-bullseye`, 2026-11-29: GLFW 3.4 builds its Wayland backend by default and stops at configure when the sysroot has no
+  wayland-client/cursor/egl and xkbcommon `-dev` packages; `qjs-glfw/cmake/BuildGLFW.cmake` now checks them through the toolchain's pkg-config and passes
+  `-DGLFW_BUILD_WAYLAND=OFF` when they are missing (X11 only). `apt install libwayland-dev libxkbcommon-dev` in the sysroot would bring it back.
