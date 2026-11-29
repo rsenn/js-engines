@@ -361,3 +361,39 @@ Report 4 (rsenn session 2026-11-28): qjsm builds AND runs on ng; vanilla rebuilt
 - Debugger: not available on ng. `js_debugger_build_backtrace` is a fork feature, qjsm's probe turns it off, `qjsm-debugger`/`qjs-debugger` are not built in the ng tree.
 - Smoke (`timeout 60 systemd-run`, MemoryMax=4G): ng `qjsm -e` prints URL/Blob/TextEncoder/process types. A script importing fs, path, inspect, child_process works on
   both engines up to the first `String(...)`/`.toString()` of `execSync` output, where BOTH throw `TypeError: toPrimitive` (same on vanilla, not an ng issue, not investigated).
+
+## Termux stack: what broke and why (2026-11-29)
+
+`make stack STACKFLAGS="--build"` with the Termux target (`cfg-termux`, quickjs-ng, `~/sysroots/termux`) built nothing past qjs-modules. Each item
+below was a separate failure; the causes repeat in other cross builds.
+- **An ndk `DRIVER_TOOLCHAIN` replaced `cfg-termux`**: the generic toolchain file has no Termux pkg-config wrapper, `-idirafter`, prefix or rpath, so png/exiv2
+  came from the host. `stack.sh` now keeps `cfg-termux`/`cfg-android` and prints a note. `termux_defconfig` sets no toolchain; the `.config` did.
+- **`OpenCV_DIR` re-rooted by the NDK toolchain** (`CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY`): qjs-opencv `FindOpenCV.cmake` searches explicit hints with `NO_CMAKE_FIND_ROOT_PATH`.
+- **`pkgcfg` (c-utils) ignored `--cflags-only-I/-other`** (the filter tested `libs_mode`; `--libs-only-other` kept `-L`), so `-pthread` landed in cmake's include dirs.
+  Fixed in `c-utils/src/toolchain/pkgcfg.c`, installed to `/usr/local/bin` (old one: `pkgcfg.bak-20261129`); the `cfg-termux` wrapper maps the options too (`cfg.sh`).
+- **Nested ExternalProject builds do not inherit the command line**: `ANDROID_ABI` (they came out armeabi-v7a, `incompatible with aarch64linux`), `CMAKE_FIND_ROOT_PATH`,
+  `CMAKE_PREFIX_PATH`. Forwarded in qjs-sound `BuildStk/BuildLabSound` and qjs-glfw `BuildGLFW`; LabSound's own nested libnyquist needs `patches/labsound-zz-nyquist-android-abi.patch`.
+- **`ApplyPatches.cmake` saw only the first patch**: ExternalProject writes `PATCH_COMMAND` unquoted into the makefile, so a `;` list is split by the shell (now `|`-separated).
+  Overlapping patches cannot each be reverse-checked: everything up to the last cleanly reversible patch counts as applied.
+- **bionic has no `pthread_cancel`, `pthread_testcancel`, `pthread_attr_setinheritsched`, no libpthread**: `patches/stk-android-pthread.patch`; `pthread` dropped from link lists on Android.
+- **Bare `-l` names do not find the sysroot's libs** (`pulse`, `samplerate`, `asound`): `find_library` full paths. JACK is off for STK on Android (`-ljack` from its pkg-config cannot be linked).
+- **A sed script with `;` inside an ExternalProject command is split into arguments** (qjs-glfw `BuildGLFW.cmake`): use one `-e` per expression.
+- **GLFW's CMake keys the Linux joystick sources on `CMAKE_SYSTEM_NAME STREQUAL "Linux"`**: patched to include `Android` (sed in the source-prep step).
+- **No `GL/gl.h` in the Termux sysroot** (only glew.h/glu.h; the phone mount was down): decided to use GLES. qjs-glfw defines `GLFW_INCLUDE_ES3` on `__ANDROID__`; qjs-nanovg has
+  `-DNANOVG_GL_API=GL3|GLES3|GLES2` (default GLES3 on Android) and exports `CreateGLES3/DeleteGLES3/CreateImageFromHandleGLES3/ImageHandleGLES3` (or the `GLES2` set) instead of the GL3 ones.
+- **Not verified**: running any of it on the phone. `nanovg.so` has `NEEDED libGLESv3.so` and `libEGL.so.1` (the NDK stub and the sysroot's); whether Termux's mesa
+  provides those names (or the Android system ones win) needs a device test.
+- A poisoned cmake cache survives the fix: after a pkg-config bug delete the `*_PC_*` entries (or the build dir) of the project.
+
+## Android app through NDK: the proof of concept (2026-11-29)
+
+`android-app/` (README there) packs the stack into an APK without Gradle: `aapt2 link` the manifest and assets, `zip -0` the `lib/arm64-v8a/*.so`,
+`zipalign -p`, `apksigner` with a debug key. SDK facts of this machine: build-tools 36.1.0, platforms android-30/36, JDK 21 at `/usr/lib/jvm/java-21-openjdk-amd64`
+(`apksigner` runs the `java` of the PATH, and the first one here is MPLAB's Java 8, which cannot read the Java 21 keystore: `build-apk.sh` puts `JAVA_HOME/bin` first).
+- The app target uses the **plain NDK toolchain** (`DRIVER_TOOLCHAIN=ndk-r27c-arm64-v8a`, no `cfg-termux`, no Termux sysroot): nanovg then links the NDK's
+  `libEGL.so`/`libGLESv3.so` (Android system libraries). The Termux build links the sysroot's glvnd names (`libEGL.so.1`), which a plain app does not have.
+- `stack.sh` passes `build-apk.sh` the build directories of this run only; the record in `build/stack/` also holds other targets' directories.
+- Native modules are found by `dlopen("lib<name>.so")`: Android extracts only `lib*.so`, so `build-apk.sh` renames `nanovg.so` to `libnanovg.so` (the SONAME stays `nanovg.so`, which `dlopen` by file name does not mind).
+- One runtime for the process life: a second `JS_NewContext`/runtime in the same process would register the modules' classes again (`JS_NewClass` on an existing class id fails), so
+  live pushes are evaluated as new modules in the running context.
+- Not verified: running it (no device, no emulator images under `/opt/Android/Sdk`).

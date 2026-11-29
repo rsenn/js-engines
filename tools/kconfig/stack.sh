@@ -19,6 +19,7 @@
 #   --stage DIR     --install with DESTDIR=DIR (no rights needed): everything lands under DIR/<prefix>, like a package build
 #   --clean         remove what earlier runs left for these projects (the build directory each one recorded in build/stack/<name>.builddir,
 #                   and an in-source CMakeCache.txt/CMakeFiles/Makefile/... that git does not track), then stop; with -n only list it
+#   driver package=apk   (the Android app target) after the projects, with --build: android-app/build-apk.sh packs them into build/android-app/qjs-app.apk
 #   --only a,b      only these steps: names without the prefix (v8 is the engine and its wrapper, lws a project)
 #
 # QJS_SRC  (default ~/Sources/quickjs) holds the qjs-<name> directories
@@ -61,14 +62,19 @@ done
 [ -f "$conf" ] || die "no $conf: run make menuconfig (or make <name>_defconfig) first"
 plan=$(sh "$here/config2cmake.sh" "$conf") || die "cannot read $conf"
 
-configure=; jobs=; toolchain=; find_root=
+configure=; jobs=; toolchain=; package=; find_root=
 for kv in $(printf '%s\n' "$plan" | sed -n 's/^driver //p'); do
-  case $kv in configure=*) configure=${kv#configure=} ;; jobs=*) jobs=${kv#jobs=} ;; toolchain=*) toolchain=${kv#toolchain=} ;; find_root=*) find_root=${kv#find_root=} ;; esac
+  case $kv in configure=*) configure=${kv#configure=} ;; jobs=*) jobs=${kv#jobs=} ;; package=*) package=${kv#package=} ;; toolchain=*) toolchain=${kv#toolchain=} ;; find_root=*) find_root=${kv#find_root=} ;; esac
 done
 helper=${configure:-cfg}
 # extra find roots for the cross helpers (the cfg-* helpers append CROSS_FIND_ROOT to CMAKE_FIND_ROOT_PATH)
 [ -n "$find_root" ] && export CROSS_FIND_ROOT=$find_root
 # a detected toolchain replaces the target helper: plain cfg with TOOLCHAIN (and builddir, PKG_CONFIG) of toolchains.sh
+# cfg-termux and cfg-android already drive the NDK and set up the Termux/Android sysroot (pkg-config wrapper, -idirafter, prefix,
+# rpath); a generic ndk toolchain file would drop all of that (png/exiv2 then resolve to the host's), so the helper wins
+case $configure:$toolchain in
+  cfg-termux:ndk-*|cfg-android:ndk-*) echo "stack: toolchain $toolchain ignored, $configure sets up the NDK itself" >&2; toolchain= ;;
+esac
 if [ -n "$toolchain" ]; then
   helper=cfg
   if [ "$dry" = 1 ]; then echo "stack: toolchain=$toolchain (toolchains.sh env $toolchain)"
@@ -110,7 +116,7 @@ else
   echo "stack: config=$conf"
 fi
 
-summary=; failed=0
+summary=; failed=0; builtdirs=
 while IFS= read -r line; do
   name=${line%% *}
   [ "$name" = "$line" ] && args= || args=${line#* }
@@ -199,13 +205,26 @@ while IFS= read -r line; do
         if [ -z "$bd" ] || [ ! -f "$dir/$bd/CMakeCache.txt" ]; then st="configured, but no build directory found"; failed=1
         elif ! cmake --build "$dir/$bd" -j"${jobs:-$(nproc)}"; then st="build FAILED"; failed=1
         elif [ "$install" = 1 ] && ! env ${stage:+DESTDIR="$stage"} cmake --install "$dir/$bd"; then st="install FAILED"; failed=1
-        else st="built ($bd)"; [ "$install" = 1 ] && st="built, installed ($bd)"; fi
+        else st="built ($bd)"; [ "$install" = 1 ] && st="built, installed ($bd)"; builtdirs="$builtdirs $dir/$bd"; fi
       fi
       summary="$summary$name: $st"$'\n'
       [ "$failed" = 0 ] || break
       ;;
   esac
 done <<<"$steps"
+
+# a packaging step after the projects (driver package=apk, the Android app target)
+if [ -n "$package" ] && [ "$failed" = 0 ] && [ "$clean" = 0 ] && [ -z "$only" ]; then
+  case $package in
+    apk)
+      echo "=== package-apk"
+      if [ "$dry" = 1 ]; then echo "(bash $top/android-app/build-apk.sh)"; summary="${summary}package-apk: dry run"$'\n'
+      elif [ "$build" = 0 ]; then echo "skipped: pass --build (the APK packs the built libraries)"; summary="${summary}package-apk: skipped (no --build)"$'\n'
+      elif QJS_SRC=$src bash "$top/android-app/build-apk.sh" $builtdirs; then summary="${summary}package-apk: built ($top/build/android-app/qjs-app.apk)"$'\n'
+      else summary="${summary}package-apk: FAILED"$'\n'; failed=1; fi ;;
+    *) echo "stack: unknown driver package=$package" >&2; failed=1 ;;
+  esac
+fi
 
 echo "--- stack"
 printf '%s' "$summary"

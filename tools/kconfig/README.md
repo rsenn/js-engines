@@ -24,6 +24,7 @@ mconf/nconf, Qt/GTK dev packages for qconf/gconf). bison/flex are not needed (`z
 | `../../Makefile` | menuconfig, nconfig, xconfig, gconfig, config, oldconfig, olddefconfig, defconfig, `<name>_defconfig`, savedefconfig, all*config, randconfig, cmake-args |
 | `check-options.sh` | `make check-config [CHECKFLAGS="--strict -v"]`: compares the menu with the options each qjs-* project's cmake defines (STALE / unmodelled / dynamic / pending, see its header); `check-options.ignore` silences a finding (`<qjs-name|*> NAME  # reason`) |
 | `stack.sh` | `make stack [STACKFLAGS="-n --engines --build --install --only lws,v8"]`: the driver. Steps in menu order: engines (`build-<e>.sh`, only with `--engines`), wrappers (`make -f qjs-api-wrap/<e>.mk`), then for each enabled qjs-* project it runs `<helper> <global -D> <project -D>` from the project directory (`driver configure=` of the plan: a `cfg-*` function, or `cfg` for the host), then optionally builds and installs it. |
+| `../../android-app/` | the Android app target (`MENU_TARGET__ANDROIDAPP`, `configs/androidapp_defconfig`): `driver package=apk` makes `stack.sh --build` run `android-app/build-apk.sh` after the projects; see `android-app/README.md` |
 | `config2cmake.sh` | `.config` -> cmake `-D` arguments, one line per project (`make cmake-args`) |
 | `Makefile.br`, `*.c`, `lxdialog/` ... | the vendored kconfig; update by copying `~/Sources/buildroot/support/kconfig/` again (its `README.buildroot` has the procedure) |
 

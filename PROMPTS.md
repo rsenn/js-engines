@@ -809,3 +809,19 @@ not in the export, so they carry the date only.
 ## 2026-11-29 01:13 - roman
 
 > menuconfig should also support quickjs-ng instead of quickjs...
+
+## 2026-11-29 01:40 - roman
+
+> Make stack currently doesn't build.. fix all needed
+
+## 2026-11-29 03:20 - roman
+
+> use GLES for nanovg and glfw
+
+## 2026-11-29 04:10 - roman
+
+> Make a new target "Android App through NDK" for the stack and make a minimal PoC of an app
+
+## 2026-11-29 05:05 - roman
+
+> Make android app a target in menuconfig and make it a minimal demo doing some drawing (through qjs-nanovg canvas2d shim)

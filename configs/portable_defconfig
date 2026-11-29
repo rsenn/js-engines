@@ -1,0 +1,14 @@
+MENU_TARGET__HOST=y
+DRIVER_TOOLCHAIN="clang-debian-bullseye"
+DEPS_BUILD__ALL=y
+PROJ_ffi=y
+PROJ_ffi__ENABLE_TCC=y
+PROJ_lws=y
+PROJ_lws__BUILD_LIBWEBSOCKETS=y
+PROJ_lws__WITH_HTTP2=y
+# PROJ_opencv is not set
+PROJ_sound=y
+# PROJ_ort is not set
+PROJ_nanovg=y
+PROJ_glfw=y
+PROJ_debugger=y

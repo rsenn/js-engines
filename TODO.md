@@ -492,6 +492,19 @@ User found a `quickjs-ng` package on Termux and wants qjs-modules and the whole 
   search path (`QUICKJS_MODULE_PATH`) and `lib/*.js` embedding are fork features; ng has `JS_SetModuleLoaderFunc2` + attributes.
 - [ ] 18.5 Termux: the phone has a `quickjs-ng` pkg; check its version/ABI before building the stack against it (`pkg show quickjs-ng`).
 - [x] 18.8 (2026-11-29) menuconfig engine choice `QUICKJS_ENGINE__vanilla|ng` in Config.in (`-DQUICKJS_ENGINE=`); `make check-config` still lists the old STALE `QUICKJS_GIT_URL` (its `foreach` definition is not seen by check-options.sh; pre-existing, left)
+- [ ] 18.9 Termux GLES (2026-11-29): run `nanovg.so` (`CreateGLES3`) and `glfw.so` on the phone (termux-x11, GLFW `CLIENT_API=OPENGL_ES_API`, `CONTEXT_CREATION_API=EGL`); check which `libGLESv3.so`/`libEGL.so.1` resolve; add a GLES example to qjs-nanovg (`example_gl3.c` is GL3 + GLEW only, skipped for GLES).
+- [ ] 18.10 Commit the Termux-stack fixes (not committed yet): qjs-sound (cmake/deps, patches, ApplyPatches), qjs-opencv (FindOpenCV), qjs-glfw (glfw.h, BuildGLFW), qjs-nanovg (CMakeLists, nvgjs-module.c), c-utils (pkgcfg.c, cfg.sh), js-engines (stack.sh, notes); then `cmake-sync.sh status` for the canonical cmake files.
+- [ ] 18.11 qjs-sound `cmake/deps/BuildFFTW3.cmake` forwards only the toolchain file, same ABI gap as STK/LabSound had (untested: the Termux build uses the system fftw3).
+
+## 19. Android app through NDK (user 2026-11-29, proof of concept built)
+`android-app/`, menu target `MENU_TARGET__ANDROIDAPP`, `configs/androidapp_defconfig`; README in `android-app/`.
+- [x] 19.1 menu target, `driver package=apk`, `stack.sh` packaging step, `build-apk.sh`, NativeActivity shell (`app.c`), demo `main.js`, `push.sh`; APK builds, aligns, signs, verifies, NEEDED entries all resolved
+- [ ] 19.2 run it: a device (`adb install -r build/android-app/qjs-app.apk`, `adb logcat -s qjs-app`) or an emulator image; check EGL context, surface loss/resume, `dlopen("libnanovg.so")` by bare name, touch, `push.sh`
+- [ ] 19.3 more modules in the app: qjs-modules (fs, sockets, ...) with their dependencies built from source (`DEPS_BUILD`), qjs-lws for a websocket REPL instead of the raw socket, qjs-ffi
+- [ ] 19.4 audio (AAudio/OpenSL: qjs-sound's STK/LabSound/ALSA/Pulse backends do not exist in an app), camera (NDK Camera2), OpenCV from the Android pack
+- [ ] 19.5 a release build: own keystore, `android:debuggable` off, extractNativeLibs=false with aligned libs, more ABIs (x86_64 for emulators), a `make apk` that also installs (`adb install`)
+- [ ] 19.6 hot reload of imported files (modules are cached by name), `onunload` hook, a real `resize`/`pause`/`resume` event API
+- [ ] 19.7 commit (uncommitted: js-engines `android-app/`, `Config.in`, `configs/androidapp_defconfig`, `stack.sh`, `Makefile`; the Termux-stack fixes of 18.10 are also still uncommitted)
 - [ ] 18.6 Add `quickjs-ng` as an engine in the matrix (`matrix/`) and the explorer registry (8.2): `qjs` binary, version `QJS_VERSION_*`.
 - [ ] 18.7 quickjs-ng follow-ups (2026-11-28, after report 4): port qjs-opencv; commit the uncommitted ports (`~/Sources/quickjs/qjs-modules`, `rsenn/skills`, the other qjs-* projects: user's call);
   investigate `TypeError: toPrimitive` on `String(execSync(...))` (both engines, qjs-modules quirk or the rsenn test script); a debugger for ng (port the fork's

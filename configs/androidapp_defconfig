@@ -1,0 +1,12 @@
+MENU_TARGET__ANDROIDAPP=y
+QUICKJS_ENGINE__ng=y
+BUILD_QUICKJS__ON=y
+# PROJ_modules is not set
+# PROJ_ffi is not set
+# PROJ_lws is not set
+# PROJ_opencv is not set
+# PROJ_sound is not set
+# PROJ_ort is not set
+PROJ_nanovg=y
+# PROJ_glfw is not set
+# PROJ_debugger is not set

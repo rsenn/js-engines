@@ -79,6 +79,11 @@ cmake-args:
 check-config:
 	@sh $(KCONFIG_DIR)/check-options.sh $(CHECKFLAGS)
 
+# the packaging step of the Android app target on its own (after make stack STACKFLAGS=--build)
+.PHONY: apk
+apk:
+	@bash android-app/build-apk.sh
+
 .PHONY: package
 package:
 	@bash $(KCONFIG_DIR)/package.sh $(PACKAGEFLAGS)

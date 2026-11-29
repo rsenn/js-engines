@@ -223,3 +223,5 @@
   TODO.md section 17: explorer compile-to-wasm panes (AssemblyScript, Faust, C++/emscripten) planned from the javascriptmusic ideas, no code yet
   quickjs-ng cloned to ~/Sources/quickjs-ng and built with cfg.sh; public API compared with vanilla QuickJS (NOTES.md, TODO.md section 18)
   menuconfig: "QuickJS source" has an engine choice (vanilla or quickjs-ng), passed on as -DQUICKJS_ENGINE; the clone URL default follows it
+  make stack for Termux builds every enabled project again (verified: modules, opencv, sound, ort, nanovg, glfw, debugger): stack.sh keeps cfg-termux/cfg-android when the menu also names an ndk toolchain; qjs-nanovg and qjs-glfw use GLES on Android; NOTES.md "Termux stack: what broke"
+  menu target "Android app through NDK (APK)" (configs/androidapp_defconfig): the stack builds with the NDK toolchain and android-app/ packs libqjs, the module .so and a NativeActivity shell (EGL/GLES3, QuickJS, touch events, a loopback script socket for live scripting) into a signed APK; proof of concept, built and inspected, not run on a device

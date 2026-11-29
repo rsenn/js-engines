@@ -56,6 +56,8 @@ config MENU_TARGET__TERMUX
 	bool "Termux"
 config MENU_TARGET__ANDROID
 	bool "Android NDK"
+config MENU_TARGET__ANDROIDAPP
+	bool "Android app through NDK (APK, android-app/)"
 config MENU_TARGET__AARCH64
 	bool "aarch64 glibc (Raspberry Pi)"
 config MENU_TARGET__EMSCRIPTEN
@@ -79,6 +81,13 @@ config DRIVER_CONFIGURE
 # configures every project with it instead of the helper above
 config DRIVER_TOOLCHAIN
 	string "toolchain id (make toolchains lists them, empty: the helper above)"
+	default "ndk-r27c-arm64-v8a" if MENU_TARGET__ANDROIDAPP
+# a step `make stack --build` runs after the projects: apk = android-app/build-apk.sh packs the built libqjs, the modules and
+# the app shell (NativeActivity + EGL/GLES3 + a script socket) into a signed APK
+config DRIVER_PACKAGE
+	string
+	default "apk" if MENU_TARGET__ANDROIDAPP
+	default ""
 # more cmake find roots for a cross build (an OpenCV stage outside the target sysroot is invisible to find_package otherwise):
 # `make stack` passes them to the helper as CROSS_FIND_ROOT, which it appends to CMAKE_FIND_ROOT_PATH
 config DRIVER_FIND_ROOT
