@@ -74,3 +74,47 @@ config WRAP_jsc__CHECK
 endif
 
 endmenu
+
+menu "Install the engines as script runners"
+
+# A runner is the engine plus the QuickJS module loader (std, os, `.so` modules through
+# QUICKJS_MODULE_PATH): qjs-sm for SpiderMonkey, qjs-v8 for V8. JSC has no runner yet, it is skipped
+# with a note. Installing only happens with `make install` (tools/kconfig/install-engine.sh).
+
+config DRIVER_INSTALL_PREFIX
+	string "install prefix of the runners (empty: ~/.local)"
+	help
+	  A runner lands in <prefix>/lib/js-engines/<engine>/ with its libraries and is linked
+	  from <prefix>/bin/<name>. /usr/local needs root; ~/.local does not.
+
+config INST_spidermonkey
+	bool "install the SpiderMonkey runner (qjs-sm, needs WRAP_spidermonkey built)"
+if INST_spidermonkey
+config INST_spidermonkey__NAME
+	string "NAME: command name (empty: qjs-sm)"
+config INST_spidermonkey__STRIP
+	bool "STRIP: strip the installed libraries (the unstripped libqjs-sm.so is 285 MB)"
+	default y
+endif
+
+config INST_v8
+	bool "install the V8 runner (qjs-v8 with libqjs-v8.so and icudtl.dat, needs WRAP_v8 built)"
+if INST_v8
+config INST_v8__NAME
+	string "NAME: command name (empty: qjs-v8)"
+config INST_v8__STRIP
+	bool "STRIP: strip the installed libraries"
+	default y
+endif
+
+config INST_jsc
+	bool "install the JavaScriptCore runner (qjs-jsc with libqjs-jsc.so and libJavaScriptCore.so.1, needs WRAP_jsc built)"
+if INST_jsc
+config INST_jsc__NAME
+	string "NAME: command name (empty: qjs-jsc)"
+config INST_jsc__STRIP
+	bool "STRIP: strip the installed libraries"
+	default y
+endif
+
+endmenu

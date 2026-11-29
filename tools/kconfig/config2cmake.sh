@@ -4,8 +4,9 @@
 #   global -DBUILD_QUICKJS=AUTO ...                  goes to every cmake call
 #   engine-v8 OUT=/x                                 build-v8.sh with these environment variables
 #   wrap-v8 V8OUT=/x check                           make -f qjs-api-wrap/v8.mk with these arguments
+#   install-spidermonkey NAME=x STRIP=1              tools/kconfig/install-engine.sh with these arguments (prefix: `driver install_prefix=`)
 #   qjs-<p> -DWITH_SSL=ON ...                        only to that project's cmake call
-# The steps come in the order of the menu: engines, wrappers, projects.
+# The steps come in the order of the menu: engines, wrappers, installs of the engines, projects.
 # Naming (see README.md): a plain bool is -DNAME=ON, a string keeps its value, NAME__VALUE in a
 # choice is -DNAME=VALUE, PROJ_<p> switches a project on, PROJ_<p>__<VAR> is -D<VAR> for it,
 # ENG_<e>__<VAR> is the environment variable VAR of build-<e>.sh (bool: VAR=1), WRAP_<e>__<VAR> a
@@ -30,6 +31,11 @@ k ~ /^WRAP_/ {
   split(substr(k, 6), p, "__"); e = p[1]; var = p[2]
   if (var == "CHECK") { if (v == "y") arg("wrap-" e, "check") }
   else if (v == "y") arg("wrap-" e, var "=1"); else if (v != "") arg("wrap-" e, var "=" v)
+  next }
+k ~ /^INST_[a-z0-9]+$/ { if (v == "y") step("install-" substr(k, 6)); next }
+k ~ /^INST_/ {
+  split(substr(k, 6), p, "__"); e = p[1]; var = p[2]
+  if (v == "y") arg("install-" e, var "=1"); else if (v != "") arg("install-" e, var "=" v)
   next }
 k ~ /^PROJ_[a-z0-9]+$/ { if (v == "y") step("qjs-" substr(k, 6)); next }
 k ~ /^PROJ_/ {

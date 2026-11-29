@@ -83,3 +83,9 @@ glfw-module-aborts-without-display:
   exception or defer the init to the first glfw.init() call.
   Repro (Pi): `echo 'import "glfw.so"; console.log("ok")' > t.js; qjsm t.js`
   with QUICKJS_MODULE_PATH set to the module dir, no DISPLAY.
+
+stale-check-quickjs-git-url:
+  `make check-config` reports `STALE QUICKJS_GIT_URL: no listed project and no
+  canonical cmake file defines it` (Config.in, 2026-11-29, found while adding
+  the INST_ menu; the only stale line). Check whether BuildQuickJS.cmake reads
+  another name or the option is dead.

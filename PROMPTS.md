@@ -825,3 +825,35 @@ not in the export, so they carry the date only.
 ## 2026-11-29 05:05 - roman
 
 > Make android app a target in menuconfig and make it a minimal demo doing some drawing (through qjs-nanovg canvas2d shim)
+
+## 2026-11-29 21:15 - roman
+
+> can we implement all of quickjs API in every wrapper so we could have qjsm as front-end/repl to the 3  foreign JS engines (by LD_PRELOAD or such?) ???
+
+## 2026-11-29 21:40 - roman
+
+> no we don't really need qjsm...  but can we let the 3 foreign engines have a module loader that loads quickjs modules? and install these engines so they can be used to run scripts?
+
+## 2026-11-29 21:55 - roman
+
+> make this configurable in "menuconfig"
+
+## 2026-11-29 22:20 - roman
+
+> i find this "make stack STACKFLAGS=" and "make package PACKAGEFLAGS=" bad.. can't we have better make targets... something like "make all CONFIG=.defconfig" and "make package CONFIG=.defconfig" and "make install CONFIG=.defconfig" ?
+
+## 2026-11-29 22:20 - roman
+
+> i find this "make stack STACKFLAGS=" and "make package PACKAGEFLAGS=" bad.. can't we have better make targets... something like "make all CONFIG=.defconfig" and "make package CONFIG=.defconfig" and "make install CONFIG=.defconfig" ?
+
+## 2026-11-29 22:50 - roman
+
+> write the V8 runner (qjs-v8) next
+
+## 2026-11-29 23:10 - roman
+
+> "make help" looks real bad... please format it better so it looks overseeable and pleasant
+
+## 2026-11-29 23:55 - roman
+
+> yes

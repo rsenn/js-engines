@@ -5,7 +5,7 @@ packed into the APK as `lib*.so`; scripts are loaded from the APK or pushed to t
 
 ```
 make androidapp_defconfig        # the menu target "Android app through NDK (APK)": ndk toolchain, quickjs-ng, qjs-nanovg
-make stack STACKFLAGS=--build    # builds the enabled projects, then android-app/build-apk.sh
+make all                         # builds the enabled projects, then android-app/build-apk.sh
 adb install -r build/android-app/qjs-app.apk
 ```
 
@@ -19,9 +19,29 @@ adb install -r build/android-app/qjs-app.apk
 |---|---|
 | `app.c` | `android_main`: EGL/GLES3 context and surface, one QuickJS runtime, module loader, touch input, the script socket |
 | `AndroidManifest.xml` | NativeActivity, `hasCode=false`, INTERNET, GLES 3.0, debuggable |
-| `assets/main.js` | the demo: NanoVG rings plus a disc under every finger |
+| `assets/main.js` | the demo: plain browser Canvas2D code (rotating fan, gradient panel, bouncing ball, a ring under the finger) |
+| `assets/canvas2d-android.js` | the Android platform of qjs-nanovg's `canvas2d.js`: stand-ins for the `glfw`, `os` and `dom` modules it imports on the desktop |
+| `test/run.sh` | the platform and the demo on the host under `qjsm`, against a mock nanovg and a mock `android` module (no device needed) |
 | `build-apk.sh` | compiles `app.c` against the stack's engine, collects the module `.so`, aapt2 + zip + zipalign + apksigner |
 | `push.sh` | sends a script to the running app |
+
+## Drawing: the canvas2d shim
+
+The demo does not call NanoVG. It uses `canvas2d.js` of qjs-nanovg (copied into the APK's assets by `build-apk.sh`), a thin
+`CanvasRenderingContext2D` emulation on NanoVG, so the drawing code is ordinary browser canvas code:
+
+```js
+import './canvas2d-android.js';   // the platform, first
+import 'canvas2d.js';             // window, document, requestAnimationFrame, canvas.getContext('2d') as globals
+const ctx = document.getElementById('canvas').getContext('2d');
+requestAnimationFrame(function draw(t) { ctx.fillRect(10, 10, 100, 100); requestAnimationFrame(draw); });
+```
+
+On the desktop `canvas2d.js` opens a GLFW window. It now reads `globalThis.CANVAS2D_PLATFORM = { os, glfw, dom }` first when a host sets it;
+`canvas2d-android.js` does. There the host owns window, GL context, clear and swap (`swapBuffers()` and `glfw.poll()` do nothing), timers run
+from the per-frame callback, a touch is a mouse (down/move/up of the first finger), the canvas size is the surface size. The shim's own
+limits apply (its header lists them: no persistent surface, no `hsl()`, two-stop gradients, one rect for `clip()`, fonts and images are
+file paths, and APK assets are not files, so no text in the demo).
 
 ## What the script sees
 
@@ -31,7 +51,7 @@ adb install -r build/android-app/qjs-app.apk
 - `console.log/info/warn/error/debug` go to logcat (tag `qjs-app`).
 - `globalThis.frame(t, w, h)` once per frame (`t` in ms), `globalThis.onTouch(action, x, y, id)` per touch event (0 down, 1 up, 2 move, 3 cancel).
   A handler that throws is removed and the error is logged; push a new one.
-- NanoVG: `CreateGLES3(flags)` (the build's `NANOVG_GL_API`), the drawing calls as on the desktop, the host clears and swaps.
+- NanoVG directly: `CreateGLES3(flags)` (the build's `NANOVG_GL_API`), the drawing calls as on the desktop, the host clears and swaps. `canvas2d-android.js` takes over `frame` and `onTouch`.
 
 ## Live scripting
 
@@ -43,7 +63,8 @@ Only entry modules are re-evaluated: an imported file is cached by name, push a 
 
 ## What is not verified
 
-Everything here was built and inspected (`aapt2 dump badging`, `readelf`, `apksigner verify`); no device or emulator was available, so
+`test/run.sh` runs the demo, the platform and the real `canvas2d.js` on the host (mocked nanovg and `android`): context creation through `CreateGLES3`,
+canvas size from the surface, one BeginFrame/EndFrame per host frame, drawing reaching NanoVG, touch as mouse. Everything else here was built and inspected (`aapt2 dump badging`, `readelf`, `apksigner verify`); no device or emulator was available, so
 nothing has run. Open points: the first `eglCreateContext` on a real GPU, surface loss and the pause/resume cycle (the context is kept,
 the surface is recreated), `dlopen("lib<name>.so")` by bare name from the app's namespace, touch coordinates (pixels, not dp).
 

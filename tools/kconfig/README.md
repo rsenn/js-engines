@@ -8,7 +8,7 @@ There is no kdialog involved. The top-level `Makefile` runs it; nothing here is 
 ```
 make menuconfig            # menu over Config.in, writes ./.config
 make defconfig DEFCONFIG=my.defconfig ; make cmake-args
-make stack STACKFLAGS=-n   # configure every enabled project with the target's cfg-* helper (dry run)
+make plan                 # the steps of the stack, nothing runs (make configure | all | install | package | clean, CONFIG=<file|name> ONLY= ENGINES=1 DESTDIR=; see make help)
 make savedefconfig         # minimal ./defconfig
 make help
 ```
@@ -38,6 +38,7 @@ mconf/nconf, Qt/GTK dev packages for qconf/gconf). bison/flex are not needed (`z
 | `MENU_*` | menu-internal, never passed on; other symbols derive defaults from it (`MENU_STATIC`, `MENU_TARGET__*`) |
 | `ENG_<e>` / `ENG_<e>__<VAR>` | engine `<e>` (spidermonkey, v8, jsc) is built with `build-<e>.sh`; the environment variable `VAR` of that script (bool: `VAR=1`, string: `VAR=value`, empty: left out) |
 | `WRAP_<e>` / `WRAP_<e>__<VAR>` | `qjs-api-wrap/<e>.mk` is built; `VAR` is a make variable of it, `CHECK` is the `check` target (syntax-only compile). A wrapper also gets its engine's directory: `BUILD`->`JSC`, `OUT`->`V8OUT`, `OBJ`->`SMOBJ` |
+| `INST_<e>` / `INST_<e>__<VAR>` | `make stack --install` runs `install-engine.sh <e> <prefix> VAR=..` (`NAME`: command name, `STRIP`); `DRIVER_INSTALL_PREFIX` is the prefix (empty: `~/.local`). Runners: `qjs-sm`, `qjs-v8`, `qjs-jsc`; an engine without one exits 3 and is listed as skipped |
 | `DRIVER_*` | not a cmake variable but an input for whatever runs the configure; `make cmake-args` prints `driver key=value` |
 | `DRIVER_FIND_ROOT` | extra cmake find roots (semicolon list); `stack.sh` exports it as `CROSS_FIND_ROOT`, which `cfg-termux` and `cfg-aarch64` append to `CMAKE_FIND_ROOT_PATH`; see `docs/termux-stack.md` |
 

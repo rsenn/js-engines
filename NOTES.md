@@ -397,8 +397,66 @@ below was a separate failure; the causes repeat in other cross builds.
 - One runtime for the process life: a second `JS_NewContext`/runtime in the same process would register the modules' classes again (`JS_NewClass` on an existing class id fails), so
   live pushes are evaluated as new modules in the running context.
 - Not verified: running it (no device, no emulator images under `/opt/Android/Sdk`).
+
+### canvas2d on Android (2026-11-29)
+`qjs-nanovg/lib/canvas2d.js` was tied to the `glfw`, `os` and `dom` modules. It now takes `globalThis.CANVAS2D_PLATFORM = { os, glfw, dom }` when a host sets it (desktop default
+unchanged, via top-level `await import`) and creates its context with `nvg.CreateGL3 ?? nvg.CreateGLES3`. `android-app/assets/canvas2d-android.js` supplies the platform: the host (app.c) owns
+window, GL context, clear and swap, so the shim's own loop (`os.setTimeout(tick, 16)`) is driven by the per-frame callback; timers of up to 20 ms fire on the next frame (a tick skipped by timing jitter
+would swap a cleared frame). The desktop default path (real glfw window) was not run: it is the same file, only parsed and imported with the platform given. `android-app/test/run.sh` runs the whole thing on the host with mocks.
+
+### qjs-lws on the NDK toolchain (2026-11-29)
+`stack.log` showed `EVP_MD_CTX_destroy` undeclared in libwebsockets: `cmake/BuildOpenSSL.cmake` ran `Configure` with `CC=<ndk clang>` only, so OpenSSL 4.1.0 was built for x86_64
+("libssl.a ... is incompatible with aarch64linux" in `CMakeConfigureLog.yaml`), lws' `LWS_HAVE_EVP_MD_CTX_free` link check failed and `private-lib-tls.h` defined `EVP_MD_CTX_free` as `EVP_MD_CTX_destroy`, which OpenSSL 4 defines back as `..._free`.
+Fix: `Configure android-arm64 -D__ANDROID_API__=24` with `ANDROID_NDK_ROOT` and the NDK `bin` first on PATH. Stale build dirs must be wiped (`deps-libwebsockets`, `libwebsockets`, the openssl stamps). `lws.so` links as aarch64.
+
+### APK dependency names (2026-11-29)
+Android extracts only `lib*.so`, but the CMake modules link each other by plain SONAME (`location.so`, `pointer.so`, `syscallerror.so`), and every qjs-* project builds its own engine (`libqjs.so` for nanovg/ort, `libquickjs.so` for qjs-modules).
+`build-apk.sh` therefore renames SONAME/NEEDED to `libX.so` with `patchelf` and points every engine NEEDED at the one packed engine: two engine copies in a process would have separate class ids and atoms.
+The ONNX Runtime (`ORT_LIBRARY` of the ort build, 35 MB) is packed too, which is why the APK grows to 64 MB. Not run on a device.
+
 ## qjs-modules build with quickjs-ng installed in /usr/local (2026-11-29)
 `/usr/local/bin/qjsc` + `libqjs.so.0.18.0` are quickjs-ng (installed 2026-11-28) while `.config` says `QUICKJS_ENGINE=vanilla`: the ng `qjsc`
 has no `-v`/`-c`, so every `lib/*.js` step of qjs-modules fails (Error 1). Fix without touching /usr/local: `cmake -DQJSC=~/Sources/quickjs/build/x86_64-linux-gnu/qjsc
 build/x86_64-linux-gnu` in qjs-modules (vanilla qjsc, 2026-06-04), then rebuild: `qjsm` links with 61 JS modules. Also: `/usr/local/lib` was missing from
 the ld cache (`sudo ldconfig`), which showed up as `libqjs.so.0: cannot open shared object file`.
+
+## V8 as a QuickJS engine: qjs-v8 (2026-11-29)
+`qjs-api-wrap/v8-qjs-wrap.cpp` (about 2000 lines) is the QuickJS C API on V8 15.9 and `v8.mk` builds `libqjs-v8.so` (monolith
+linked in, 62 MB stripped, 80 MB not), the runner `qjs-v8` (`qjs-sm.c` unchanged) and `v8-qjs-test` (`sm-qjs-test.c` with
+`-DJS_SM_ModuleExports=JS_V8_ModuleExports`). Verified: `make -f qjs-api-wrap/v8.mk test` 93 checks, 0 failures; `qjs-v8` runs a module
+with std, os, `os.setTimeout`, top-level await, dynamic import and `Intl.NumberFormat('de-DE')`; point.c, aubio, samplerate, list and
+opencv load as `.so` (opencv: `new cv.Mat(4, 4, cv.CV_8UC1, [7])`, 1348 exports). Modules built for QuickJS NEED `libquickjs.so.1.4`: copy
+the library to that name, `patchelf --set-soname libquickjs.so.1.4` it, `patchelf --replace-needed libqjs-v8.so libquickjs.so.1.4` the
+runner, and put the directory on LD_LIBRARY_PATH.
+- Design: one isolate per process, `ENTER(ctx)` opens isolate, handle and context scope in every entry point (a call without it, here
+  `JS_RunGC`, crashes inside the collector). A Box holds a `v8::Global`; after `Isolate::Dispose` a Box is leaked, not released.
+- A class object is an `ObjectTemplate` instance with one internal field holding `ObjData{id, opaque}`; a weak `Global` (kParameter) runs
+  the class finalizer in the second pass callback. Exotic classes are named plus indexed interceptors with `kNonMasking` (the hooks only see
+  what the object and its prototypes lack, the QuickJS order).
+- Jobs: `MicrotasksPolicy::kExplicit`, `JS_ExecutePendingJob` drains with `PerformMicrotaskCheckpoint` and returns 0, `JS_IsJobPending` is 0.
+- V8 15.9 API changes met: `FunctionCallbackInfo::DataV2`, `External::New/Value` take a tag, no `Holder()` on function callbacks, property
+  callbacks have `Holder()` only (no receiver), `Isolate::EnqueueMicrotask(cb, data)` is deprecated but works, `Context::GetIsolate` is gone.
+- ICU: the build reads `icudtl.dat` from a file, found next to the library (`dladdr`), override with QJS_V8_ICU. The installer copies it.
+- `import.meta.url` of the main script is undefined with `qjs-sm.c` on both engines (it never calls `js_module_set_import_meta` for the main module).
+
+## JavaScriptCore as a QuickJS engine: qjs-jsc (2026-11-29)
+`qjs-api-wrap/jsc-qjs-wrap.cpp` is the QuickJS C API on the public JSC C API (JSValueRef protected in a Box, the layout of the SM and V8
+wrappers); `jsc-qjs-glue.cpp` is the only file that sees WebKit internals. `jsc.mk` builds `libqjs-jsc.so`, `qjs-jsc` and
+`jsc-qjs-test` (`-DJS_SM_ModuleExports=JS_JSC_ModuleExports`); `make -f jsc.mk test`: 93 checks, 0 failures. Same `libquickjs.so.1.4`
+soname trick as V8 for prebuilt modules (deep, list, bjson, opencv verified).
+- ES modules: the C API has none. The glue subclasses `JSGlobalObject` with a `GlobalObjectMethodTable` (copy of `JSAPIGlobalObject`'s table,
+  with `moduleLoaderImportModule/Resolve/Fetch/CreateImportMetaProperties` set) and calls `JSC::loadAndEvaluateModule`/`importModule`/
+  `checkModuleSyntax`, exported by libJavaScriptCore.so. It compiles with the flags of jsc.cpp from `build/jsc/compile_commands.json`
+  (`-I`/`-D` only, no hmap) and needs `WebKit/` plus the build's PrivateHeaders. Module names travel as the url `qjs:<name>`.
+  A QuickJS C module becomes a generated source module that re-exports an object its init filled (`globalThis.__qjs_jsc_cmod(id)`).
+- Traps: `JSC::Heap::shutDown` aborts in `~VM` (so the process never tears the VM down: `_exit` in the probe, `g_alive=false` in
+  `JS_FreeRuntime`); `JSGarbageCollect` is asynchronous (finalizers need `vm.heap.collectNow(Sync, Full)` + `sweepSynchronously()`,
+  `qg_gc`); `JSObjectSetProperty` of `name`/`length` on a callback object silently fails (inherited read-only from Function.prototype,
+  use `Reflect.defineProperty`); a JSClass with `hasProperty` set only consults `getProperty` when `hasProperty` is true, so the
+  wrapper sets it only for classes with `has_property` or `get_own_property`; the typed array enum order is Int8, Int16, Int32,
+  Uint8, Uint8Clamped, Uint16, Uint32, Float32, Float64, ArrayBuffer, None, BigInt64, BigUint64.
+- A C function is a callback object (JSClass `QJSFunction`, private `FnRec`) with `Function.prototype` as prototype; a constructor is a
+  prelude JS function that passes `new.target` to it (`class P3 extends Point` works). Jobs are queued as `Promise.resolve().then`,
+  JSC drains them when the outermost API call returns, so `JS_ExecutePendingJob` is a no-op.
+- The installed runner (`install-engine.sh jsc`) carries `libJavaScriptCore.so.1` and sets the wrapper's rpath to `$ORIGIN`; ICU 74
+  comes from the system.

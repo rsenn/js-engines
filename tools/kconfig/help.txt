@@ -1,0 +1,55 @@
+js-engines: configure and build the QuickJS stack and its engine wrappers
+
+Configure
+  make menuconfig        menu (lxdialog), writes ./.config
+  make nconfig           the same with ncurses
+  make xconfig           the same with Qt
+  make gconfig           the same with GTK
+  make config            line-oriented questions
+  make <name>_defconfig  load configs/<name>_defconfig (host, termux, ...)
+  make defconfig         load ./defconfig, or DEFCONFIG=<file>
+  make savedefconfig     write the minimal ./defconfig, or DEFCONFIG=<file>
+  make oldconfig         update ./.config to the current menu
+  make olddefconfig      the same, new options take their default
+  make allyesconfig      every option on (also allnoconfig, alldefconfig,
+                         randconfig)
+  make cmake-args        the cmake -D arguments of ./.config, per project
+  make check-config      compare the menu with what the qjs-* cmake accepts
+
+Build
+  make plan              print the steps, change nothing
+  make configure         configure each enabled project (cfg-* helper)
+  make all               configure and build
+  make install           all, then cmake --install and the engine runners
+  make package           stage, then a .tar.gz and a glibc version report
+  make clean             remove the build directories of the stack
+
+  Variables for the build targets:
+    CONFIG=<file|name>   defconfig, full .config, or a name from configs/
+                         (termux means configs/termux_defconfig)
+                         default ./.config, which is never modified
+    ONLY=a,b             only these steps (v8, lws, ...)
+    ENGINES=1            also run the engine builds (minutes to hours)
+    DRYRUN=1             print what would run
+    DESTDIR=<dir>        install into <dir>, no root needed
+    NAME= ROOT= NOBUILD=1   package only: tarball name, directory to tar,
+                         reuse an earlier stage
+
+  Examples:
+    make all CONFIG=termux ONLY=lws
+    make install CONFIG=.defconfig DESTDIR=/tmp/stage
+    make package CONFIG=termux NAME=js-engines-termux
+
+  make stack and make package still take STACKFLAGS= and PACKAGEFLAGS=
+  (the flags of stack.sh and package.sh) for what the variables above
+  do not cover.
+
+Toolchains and sysroots
+  make toolchains        list the cross compilers and sysroots found
+  make toolchain-file TC=<id>   write the cmake toolchain file of one
+  make sysroot-pi        copy the Pi sysroot from ~/mnt
+  make sysroot-termux    copy the Termux sysroot from ~/mnt
+  make sysroots          both (SYSROOTFLAGS="-n" for a dry run)
+  make kconfig-clean     remove the built kconfig tools (build/kconfig)
+
+Details: tools/kconfig/README.md

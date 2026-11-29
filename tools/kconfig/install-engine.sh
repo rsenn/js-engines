@@ -1,0 +1,42 @@
+#!/bin/bash
+# install-engine.sh ENGINE PREFIX [NAME=cmd] [STRIP=1] - install the script runner of a JS engine.
+#
+# A runner is the engine behind the QuickJS C API (libqjs-<x>.so) plus its shell (std, os, the
+# module loader for `.so` modules): qjs-sm for SpiderMonkey, qjs-v8 for V8 (with icudtl.dat, which
+# V8's ICU reads from the directory of the library), qjs-jsc for JavaScriptCore (with its own
+# libJavaScriptCore.so.1, the system ICU stays a dependency). It goes to PREFIX/lib/js-engines/ENGINE/
+# (the runner finds its library through RUNPATH $ORIGIN) and is linked as PREFIX/bin/NAME.
+# Exit 0: installed, 3: that engine has no runner yet, anything else: failed.
+# Called by `make stack STACKFLAGS=--install` for the INST_<engine> symbols of Config.engines.in.
+set -eu
+top=$(cd "$(dirname "$0")/../.." && pwd)
+e=${1:?engine}; prefix=${2:?prefix}; shift 2
+name=; strip=0
+for kv in "$@"; do case $kv in NAME=*) name=${kv#NAME=} ;; STRIP=*) strip=${kv#STRIP=} ;; esac; done
+prefix=${prefix/#\~/$HOME}
+out=$top/build/qjs-api-wrap
+
+case $e in
+  spidermonkey) runner=qjs-sm; libs="libqjs-sm.so" ;;
+  v8) runner=qjs-v8; libs="libqjs-v8.so icudtl.dat" ;;
+  jsc) runner=qjs-jsc; libs="libqjs-jsc.so" ;;
+  *) echo "install-engine: unknown engine $e" >&2; exit 2 ;;
+esac
+: "${name:=$runner}"
+for f in $runner $libs; do [ -f "$out/$f" ] || { echo "install-engine: $out/$f is missing: build it first (make stack with WRAP_$e, or make -f qjs-api-wrap/$e.mk)" >&2; exit 1; }; done
+
+dest=$prefix/lib/js-engines/$e
+mkdir -p "$dest" "$prefix/bin"
+for f in $runner $libs; do
+  install -m 755 "$out/$f" "$dest/$f"
+  case $f in *.dat) ;; *) [ "$strip" = 1 ] && strip --strip-unneeded "$dest/$f" ;; esac
+done
+if [ "$e" = jsc ]; then
+  # the engine library comes along, and the wrapper finds it next to itself instead of in build/jsc
+  jl=$(cd "$top/build/jsc/lib" && readlink -f libJavaScriptCore.so.1)
+  install -m 755 "$jl" "$dest/libJavaScriptCore.so.1"
+  [ "$strip" = 1 ] && strip --strip-unneeded "$dest/libJavaScriptCore.so.1"
+  patchelf --set-rpath '$ORIGIN' "$dest/libqjs-jsc.so"
+fi
+ln -sf "$dest/$runner" "$prefix/bin/$name"
+echo "install-engine: $e -> $dest, command $prefix/bin/$name"

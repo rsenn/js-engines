@@ -1,16 +1,5 @@
-# js-engines top-level Makefile: configuration only (the engines are built by build-*.sh).
-#
-#   make menuconfig       menu (lxdialog), writes ./.config
-#   make nconfig          the same with ncurses       make xconfig  Qt      make gconfig  GTK
-#   make config           line-oriented questions
-#   make oldconfig | olddefconfig | defconfig [DEFCONFIG=file] | <name>_defconfig (configs/)
-#   make savedefconfig    minimal ./defconfig (DEFCONFIG=file for another name)
-#   make allyesconfig | allnoconfig | alldefconfig | randconfig
-#   make cmake-args       print the cmake -D arguments of .config, one line per project
-#   make check-config     compare the menu with the options the qjs-* projects' cmake accepts
-#   make package          make stack --stage (build + install into build/package/<name>), then a .tar.gz and a glibc-version report (PACKAGEFLAGS)
-#   make toolchains       list the cross compilers and sysroots found; make toolchain-file TC=<id> writes its cmake toolchain file
-#   make stack            configure each enabled project with the target's cfg-* helper (STACKFLAGS="-n" dry run, --engines)
+# js-engines top-level Makefile: configuration and the build of the stack (the engines are
+# built by build-*.sh). `make help` prints the targets and variables (tools/kconfig/help.txt).
 #
 # The configuration language and its frontends are Buildroot's copy of the kernel's kconfig,
 # vendored in tools/kconfig (see tools/kconfig/README.md). The menu is Config.in. The tools are
@@ -84,15 +73,31 @@ check-config:
 apk:
 	@bash android-app/build-apk.sh
 
-.PHONY: package
-package:
-	@bash $(KCONFIG_DIR)/package.sh $(PACKAGEFLAGS)
-
 .PHONY: toolchains toolchain-file
 toolchains:
 	@bash $(KCONFIG_DIR)/toolchains.sh list | column -t -s '	'
 toolchain-file:
 	@bash $(KCONFIG_DIR)/toolchains.sh gen $(TC)
+
+# the verbs: CONFIG is expanded to a full config first (expand-config.sh), then stack.sh/package.sh run on it
+CONFIG ?=
+STACKRUN = c=$$(sh $(KCONFIG_DIR)/expand-config.sh '$(CONFIG)' '$(KCONFIG_BUILD)/conf') && bash $(KCONFIG_DIR)/stack.sh
+SELECT = $(if $(DRYRUN),-n) $(if $(ONLY),--only $(ONLY)) $(if $(ENGINES),--engines)
+
+.PHONY: plan configure all install package clean
+plan configure all install clean package: $(KCONFIG_BUILD)/conf
+plan:
+	@$(STACKRUN) -n $(SELECT) $$c
+configure:
+	@$(STACKRUN) $(SELECT) $$c
+all:
+	@$(STACKRUN) --build $(SELECT) $$c
+install:
+	@$(STACKRUN) $(if $(DESTDIR),--stage $(DESTDIR),--install) $(SELECT) $$c
+clean:
+	@$(STACKRUN) --clean $(SELECT) $$c
+package:
+	@c=$$(sh $(KCONFIG_DIR)/expand-config.sh '$(CONFIG)' '$(KCONFIG_BUILD)/conf') && bash $(KCONFIG_DIR)/package.sh $(if $(NOBUILD),--no-build) $(if $(NAME),--name $(NAME)) $(if $(ROOT),--root $(ROOT)) $(PACKAGEFLAGS) $$c
 
 .PHONY: stack stack-clean
 stack:
@@ -120,6 +125,4 @@ kconfig-clean:
 
 .PHONY: help
 help:
-	@sed -n '3,11p' Makefile | sed 's/^# \{0,1\}//'
-	@echo "  make sysroot-pi|sysroot-termux|sysroots  copy the target sysroots from ~/mnt (SYSROOTFLAGS=\"-n\" dry run)"
-	@echo "  make kconfig-clean    remove the built kconfig tools (build/kconfig)"
+	@if [ -t 1 ]; then sed -e 's/^\([A-Z][A-Za-z ,]*\)$$/\x1b[1m\1\x1b[0m/' -e '1s/^\([^:]*\):/\x1b[1m\1\x1b[0m:/' $(KCONFIG_DIR)/help.txt; else cat $(KCONFIG_DIR)/help.txt; fi

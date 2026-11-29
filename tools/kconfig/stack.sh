@@ -5,6 +5,7 @@
 #
 #   engine-<e>   cd <repo> && env <VAR=val> bash build-<e>.sh        only with --engines (tens of minutes to hours)
 #   wrap-<e>     cd <repo> && make -f qjs-api-wrap/<e>.mk <args>      the QuickJS API wrapper against that engine
+#   install-<e>  bash tools/kconfig/install-engine.sh <e> <prefix> <NAME=.. STRIP=1>   only with --install (copies into the prefix)
 #   qjs-<p>      cd <QJS_SRC>/qjs-<p> && <helper> <global -D> <project -D>
 #
 # For a project, <helper> is the `driver configure=` of the plan: a cfg-* function of remote-targets
@@ -62,9 +63,9 @@ done
 [ -f "$conf" ] || die "no $conf: run make menuconfig (or make <name>_defconfig) first"
 plan=$(sh "$here/config2cmake.sh" "$conf") || die "cannot read $conf"
 
-configure=; jobs=; toolchain=; package=; find_root=
+configure=; jobs=; toolchain=; package=; find_root=; inst_prefix=
 for kv in $(printf '%s\n' "$plan" | sed -n 's/^driver //p'); do
-  case $kv in configure=*) configure=${kv#configure=} ;; jobs=*) jobs=${kv#jobs=} ;; package=*) package=${kv#package=} ;; toolchain=*) toolchain=${kv#toolchain=} ;; find_root=*) find_root=${kv#find_root=} ;; esac
+  case $kv in configure=*) configure=${kv#configure=} ;; jobs=*) jobs=${kv#jobs=} ;; package=*) package=${kv#package=} ;; toolchain=*) toolchain=${kv#toolchain=} ;; find_root=*) find_root=${kv#find_root=} ;; install_prefix=*) inst_prefix=${kv#install_prefix=} ;; esac
 done
 helper=${configure:-cfg}
 # extra find roots for the cross helpers (the cfg-* helpers append CROSS_FIND_ROOT to CMAKE_FIND_ROOT_PATH)
@@ -85,12 +86,12 @@ if [ -n "$toolchain" ]; then
   fi
 fi
 global=$(printf '%s\n' "$plan" | sed -n 's/^global *//p')
-steps=$(printf '%s\n' "$plan" | grep -E '^(engine|wrap|qjs)-' || true)
+steps=$(printf '%s\n' "$plan" | grep -E '^(engine|wrap|install|qjs)-' || true)
 [ -n "$steps" ] || die "nothing is enabled in $conf"
 
 wanted() {  # wanted NAME: in --only (without the engine-/wrap-/qjs- prefix), or no --only given
   [ -z "$only" ] && return 0
-  local n=${1#engine-}; n=${n#wrap-}; n=${n#qjs-}
+  local n=${1#engine-}; n=${n#wrap-}; n=${n#install-}; n=${n#qjs-}
   case ",$only," in *",$n,"*) return 0 ;; esac
   return 1
 }
@@ -152,6 +153,21 @@ while IFS= read -r line; do
       (cd "$top" && "${MAKE:-make}" -f "$mk" "$@"); rc=$?
       if [ "$rc" != 0 ]; then summary="$summary$name: FAILED ($rc)"$'\n'; failed=1; break; fi
       case " $args " in *" check "*) summary="$summary$name: checked"$'\n' ;; *) summary="$summary$name: built"$'\n' ;; esac
+      ;;
+
+    install-*)
+      e=${name#install-}
+      ip=${inst_prefix:-$HOME/.local}; ip=${ip/#\~/$HOME}; [ -n "$stage" ] && ip=$stage$ip   # --stage: a staging copy, never the real prefix
+      cmd="bash $here/install-engine.sh $e $ip $args"
+      if [ "$dry" = 1 ]; then echo "($cmd)"; [ "$install" = 1 ] || echo "(skipped without --install)"; summary="$summary$name: dry run"$'\n'; continue; fi
+      if [ "$install" = 0 ]; then echo "skipped: pass --install to copy the runner into the prefix"; summary="$summary$name: skipped (no --install)"$'\n'; continue; fi
+      set -f; set -- $args; set +f
+      bash "$here/install-engine.sh" "$e" "$ip" "$@"; rc=$?
+      case $rc in
+        0) summary="$summary$name: installed"$'\n' ;;
+        3) summary="$summary$name: skipped (no runner yet)"$'\n' ;;
+        *) summary="$summary$name: FAILED ($rc)"$'\n'; failed=1; break ;;
+      esac
       ;;
 
     qjs-*)

@@ -21,9 +21,9 @@ Facts and the traps found on the way: `NOTES.md` ("Termux stack, cross build fro
 cp .config .config.host                  # the next line overwrites .config
 make termux_defconfig                    # configs/termux_defconfig
 make check-config                        # 0 stale expected
-make stack STACKFLAGS="-n"               # the plan, nothing runs
-make stack STACKFLAGS="--build"          # configure + build each project, build/termux in each
-make stack STACKFLAGS="--stage build/stage-termux"   # also install into DESTDIR (no root needed)
+make plan                              # the plan, nothing runs
+make all                               # configure + build each project, build/termux in each
+make install DESTDIR=build/stage-termux    # also install into DESTDIR (no root needed)
 ```
 
 Result: ELF aarch64 `.so` files with RUNPATH `/data/data/com.termux/files/usr/lib` in `~/Sources/quickjs/qjs-*/build/termux`.
@@ -41,7 +41,7 @@ Run the long steps under a memory limit (CLAUDE.md, "Running things safely").
 
 ```sh
 make termux_defconfig
-make package PACKAGEFLAGS="--name js-engines-termux-aarch64-$(date +%Y%m%d) --root data/data/com.termux/files/usr"
+make package NAME=js-engines-termux-aarch64-$(date +%Y%m%d) ROOT=data/data/com.termux/files/usr
 ```
 
 `package.sh` runs the stack with `--stage`, tars the Termux prefix of the staging tree (`--root`, so the archive unpacks to `bin/ lib/ share/`) and writes the

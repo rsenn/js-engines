@@ -32,7 +32,7 @@ EXTRA_OBJ := $(wildcard $(SMOBJ)/mfbt/*.o $(SMOBJ)/mozglue/misc/*.o $(SMOBJ)/mem
 QJS_OBJ  := $(OUT)/cutils.o $(OUT)/libregexp.o $(OUT)/libunicode.o
 LDFLAGS  := -shared -Wl,-soname,$(SONAME) -Wl,-z,defs $(QJS_OBJ) $(EXTRA_OBJ) $(SMOBJ)/js/src/build/libjs_static.a $(RUSTLIB) -lz $(SYSLIBS) -lm
 
-all: $(OUT)/libqjs-sm.so
+all: $(OUT)/libqjs-sm.so $(OUT)/qjs-sm
 check:
 	$(CXX) $(CXXFLAGS) -fsyntax-only $(HERE)sm-qjs-wrap.cpp
 $(OUT)/cutils.o: $(QJS)/cutils.c

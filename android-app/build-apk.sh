@@ -1,7 +1,7 @@
 #!/bin/bash
 # build-apk.sh - pack the engine and the native modules the stack built into a signed APK.
 #
-# The Android app target of the menu (configs/androidapp_defconfig, `make stack STACKFLAGS=--build`) builds the enabled qjs-*
+# The Android app target of the menu (configs/androidapp_defconfig, `make all`) builds the enabled qjs-*
 # projects with the NDK toolchain and then runs this. It needs no Gradle and no Java code:
 #
 #   libqjsapp.so   app.c + the NDK's native_app_glue, compiled here against the engine the stack built
@@ -51,7 +51,7 @@ if [ $# -gt 0 ]; then dirs=("$@"); else
     [ -f "$f" ] && case $(cat "$f") in */build/ndk-*) dirs+=("$(cat "$f")") ;; esac
   done
 fi
-[ ${#dirs[@]} -gt 0 ] || die "no build directories: run the stack first (make stack STACKFLAGS=--build) or pass them"
+[ ${#dirs[@]} -gt 0 ] || die "no build directories: run the stack first (make all) or pass them"
 
 # engine, headers and the compat header from the CMake cache of the first project
 cache() { sed -n "s/^$2:[A-Z]*=//p" "$1/CMakeCache.txt" | head -1; }
@@ -78,6 +78,7 @@ $cc -shared -fPIC -O2 -Wall -Wno-unused-parameter -Wl,-z,defs -u ANativeActivity
 
 # the engine and the modules, stripped
 strip=$llvm/bin/llvm-strip
+readelf=$llvm/bin/llvm-readelf
 cp "$libqjs" "$lib/$(basename "$libqjs")"
 for d in "${dirs[@]}"; do
   for so in "$d"/*.so; do
@@ -86,10 +87,34 @@ for d in "${dirs[@]}"; do
     cp "$so" "$lib/lib$n.so"; echo "build-apk: module $n ($d)"
   done
 done
+
+# runtime libraries a module links but the build does not install next to it: ONNX Runtime
+for d in "${dirs[@]}"; do
+  ort=$(cache "$d" ORT_LIBRARY)
+  if [ -f "$ort" ] && [ ! -f "$lib/libonnxruntime.so" ]; then cp "$ort" "$lib/libonnxruntime.so"; echo "build-apk: library libonnxruntime.so ($ort)"; fi
+done
+
+# the loader finds a dependency by the NEEDED name, and Android extracts only lib*.so: a module packed as libX.so but
+# linked with NEEDED X.so (SONAME X.so) gets both renamed to libX.so; every project's own copy of the engine
+# (libqjs.so, libquickjs.so) is the one packed engine, so that all modules share one runtime and its class ids
+patchelf=$(command -v patchelf || true)
+[ -n "$patchelf" ] || die "patchelf is not installed (renames the NEEDED entries of the modules)"
+engine_so=$(basename "$libqjs")
+for f in "$lib"/*.so; do
+  b=$(basename "$f"); soname=$("$readelf" -d "$f" | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p')
+  [ -n "$soname" ] && [ "$soname" != "$b" ] && "$patchelf" --set-soname "$b" "$f"
+  for need in $("$readelf" -d "$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+    case $need in
+      libqjs.so|libquickjs.so|libquickjs-ng.so|libqjs-ng.so) [ "$need" != "$engine_so" ] && "$patchelf" --replace-needed "$need" "$engine_so" "$f" ;;
+      lib*) ;;
+      *) [ -f "$lib/lib$need" ] && "$patchelf" --replace-needed "$need" "lib$need" "$f" ;;
+    esac
+  done
+done
+
 for f in "$lib"/*.so; do "$strip" --strip-unneeded "$f"; done
 
 # every NEEDED entry must be a system library or in the APK
-readelf=$llvm/bin/llvm-readelf
 system=" libc.so libm.so libdl.so liblog.so libandroid.so libEGL.so libGLESv1_CM.so libGLESv2.so libGLESv3.so libz.so libOpenSLES.so libaaudio.so libvulkan.so libnativewindow.so libjnigraphics.so libcamera2ndk.so libmediandk.so "
 missing=0
 for f in "$lib"/*.so; do

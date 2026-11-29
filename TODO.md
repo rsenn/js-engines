@@ -14,6 +14,46 @@ PRIORITY (user, 2026-11-21): `make menuconfig` + `make stack` for every target f
 - [ ] V8 and JavaScriptCore: a `dlopen`/`dlsym` loader matching the QuickJS module interface (`js_init_module_<name>`). SpiderMonkey has one
   (`qjs-sm`, see 3).
 - [ ] Symbol resolution for the QuickJS C API called by native modules (`tools/qjs-symbol-audit.sh` lists what is missing per shim).
+- [ ] **IN PROGRESS (user 2026-11-29): the 3 foreign engines get a QuickJS module loader and are installed as script runners.**
+  (qjsm as a front-end is not wanted.) State measured 2026-11-29: SpiderMonkey has the host `qjs-sm` (quickjs-libc.c on top of
+  `libqjs-sm.so`, loads `.so` through `QUICKJS_MODULE_PATH`, runs unmodified opencv.so/aubio.so); V8 and JSC have only
+  `libqjs-v8.so` / `libqjs-jsc.so` (stubs, 147 of the 161 symbols qjsm uses missing) and no host; `d8` and `jsc` themselves
+  have no module loader. Order:
+  1. [x] SM: install `qjs-sm` + `libqjs-sm.so` (self-contained, 39 MB stripped) under the prefix chosen in menuconfig (done 2026-11-29: INST_spidermonkey, `install-engine.sh`).
+  2. V8 host `qjs-v8` (IN PROGRESS 2026-11-29; JSC after it): `qjs-sm.c` unchanged on `libqjs-v8.so`. Facts: the V8 build has
+     `v8_enable_sandbox=false` (an ArrayBuffer can alias foreign memory), `v8_use_external_startup_data=false`, but ICU needs
+     `icudtl.dat` next to the runner (`InitializeICUDefaultLocation`). Plan: rewrite `v8-qjs-wrap.cpp` against the real
+     `quickjs.h` with the SM wrapper's Box/refcount/ClassInfo/FnRec/JSModuleDef layout; then
+     a. [x] core + runner (done 2026-11-29): `qjs-v8 -e`, a `.mjs` with std, os, setTimeout, Promise, dynamic import, Intl
+     b. [x] `make -f v8.mk test` = `sm-qjs-test.c`: 93 checks, 0 failures
+     c. [x] `point.c` as `.so` through `import` (subclassing works); `tools/qjs-symbol-audit.sh -s libqjs-v8.so`: only `js_std_loop`
+        missing (the runner's); prebuilt aubio, samplerate, list and the 20 MB opencv load and run
+     d. [x] `install-engine.sh` v8 case (runner, libqjs-v8.so, icudtl.dat), `INST_v8` prompt
+     Not supported on V8: `os.Worker`, QuickJS bytecode, `JS_IsJobPending`, `JS_SetInterruptHandler`, memory statistics.
+     Open in `v8-qjs-wrap.cpp`: [ ] class finalizers are not run at `JS_FreeRuntime` (only when the collector finds the object)
+     [ ] a callable class (`JSClassDef.call`) gets the receiver, not the called object (v8 does not pass it)
+     [ ] exotic hooks get the holder as receiver (v8 has no receiver accessor in property callbacks)
+     [ ] `import()` resolves before a top-level await in the imported module finished
+     [ ] `qjs-sm.c` does not set `import.meta.url` of the main script (same on SpiderMonkey, not a wrapper issue)
+     [ ] `JS_Eval` ignores `JS_EVAL_FLAG_STRICT`
+  2b. JSC host `qjs-jsc` (done 2026-11-29): `jsc-qjs-wrap.cpp` is the QuickJS C API on the public JSC C API plus a JS prelude;
+     `jsc-qjs-glue.cpp` (WebKit PrivateHeaders, flags of jsc.cpp from compile_commands.json, needs the `WebKit/` tree) holds a
+     `JSGlobalObject` subclass with the ES module hooks, so imports, `import()`, top-level await and `import.meta` are the engine's own.
+     a. [x] probe TU b. [x] `qjs-jsc -e` c. [x] `.mjs` with std, os, setTimeout, Promise, dynamic import, TLA
+     d. [x] `make -f jsc.mk test`: 93 checks, 0 failures e. [x] point.so; deep, list, bjson, opencv (1348 exports) load and run
+     f. [x] `install-engine.sh` jsc case (copies libJavaScriptCore.so.1, rpath $ORIGIN), `INST_jsc` prompt
+     Limits: exotic hooks get string property names only (no symbols), `define_own_property` of exotic classes is not called, no
+     `os.Worker`, QuickJS bytecode, interrupt handler, `JS_DetachArrayBuffer`; the VM is never torn down (`Heap::shutDown` aborts), so
+     `JS_FreeRuntime` only drops the wrapper state; one runtime per process.
+     Audit: `tools/qjs-symbol-audit.sh -s libqjs-jsc.so` misses only `js_std_loop` (the runner's).
+     Open: [ ] a link error is told apart from a body error by
+     `SyntaxError` only (`JS_EvalFunction`) [ ] `JS_GetScriptOrModuleName` returns 0 [ ] `import.meta.url` of the main script (qjs-sm.c)
+     [ ] the installed runner needs the system ICU (libicu*.so.74) [ ] exotic receiver is the object itself
+  3. Bring the V8 and JSC wrappers to the SM wrapper's coverage (the symbols the `.so` modules need, via
+     `tools/qjs-symbol-audit.sh`), with a test per engine like `sm-qjs-test.c`.
+  4. [x] Install V8 and JSC: both cases are in `tools/kconfig/install-engine.sh`.
+  Limits to document: `std`/`os`/modules are QuickJS C code; error text, `Function.prototype.toString`, GC timing and stack
+  depth are the engine's.
 
 ## 3. Compatibility API Wrappers (`./qjs-api-wrap/`)
 Experiment makefiles: `make -C qjs-api-wrap -f {jsc,v8,spidermonkey}.mk [check]`. All three compile and link a `.so`.
@@ -499,6 +539,9 @@ User found a `quickjs-ng` package on Termux and wants qjs-modules and the whole 
 ## 19. Android app through NDK (user 2026-11-29, proof of concept built)
 `android-app/`, menu target `MENU_TARGET__ANDROIDAPP`, `configs/androidapp_defconfig`; README in `android-app/`.
 - [x] 19.1 menu target, `driver package=apk`, `stack.sh` packaging step, `build-apk.sh`, NativeActivity shell (`app.c`), demo `main.js`, `push.sh`; APK builds, aligns, signs, verifies, NEEDED entries all resolved
+- [x] 19.1a (2026-11-29) the demo draws through `canvas2d.js` (platform seam `CANVAS2D_PLATFORM` in qjs-nanovg, `android-app/assets/canvas2d-android.js`), host test `android-app/test/run.sh`
+- [ ] 19.1b run the desktop `canvas2d.js` default path once after the seam (a GLFW window, `qjsm lib/canvas2d.js` demo) and commit it in qjs-nanovg
+- [ ] 19.1c canvas2d on Android: text needs a font file (extract the asset to the files dir, then `registerFont`), images from assets, keyboard (JNI/IME), `devicePixelRatio`
 - [ ] 19.2 run it: a device (`adb install -r build/android-app/qjs-app.apk`, `adb logcat -s qjs-app`) or an emulator image; check EGL context, surface loss/resume, `dlopen("libnanovg.so")` by bare name, touch, `push.sh`
 - [ ] 19.3 more modules in the app: qjs-modules (fs, sockets, ...) with their dependencies built from source (`DEPS_BUILD`), qjs-lws for a websocket REPL instead of the raw socket, qjs-ffi
 - [ ] 19.4 audio (AAudio/OpenSL: qjs-sound's STK/LabSound/ALSA/Pulse backends do not exist in an app), camera (NDK Camera2), OpenCV from the Android pack

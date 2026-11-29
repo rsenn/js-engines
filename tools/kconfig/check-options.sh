@@ -152,6 +152,15 @@ for e in $(printf '%s\n' "$wrap_items" | awk 'NF == 1'); do
   fi
 done
 
+# the installable runners (INST_<e>): install-engine.sh must know the engine and the variables
+inst=$top/tools/kconfig/install-engine.sh
+for e in $(awk '/^config INST_[a-z0-9]+$/ { sub(/^INST_/, "", $2); print $2 }' "$engmenu"); do
+  grep -Eq "^[[:space:]]*(spidermonkey|v8[|]jsc|$e)[)|]" "$inst" || { echo "  STALE      install $e: install-engine.sh has no case for it"; bad=$((bad + 1)); }
+done
+for v in NAME STRIP; do
+  reads "$inst" "$v" || grep -q "$v=" "$inst" || { echo "  STALE      install: install-engine.sh does not handle $v"; bad=$((bad + 1)); }
+done
+
 echo "---"
 echo "$bad stale, $pend pending, $unm unmodelled switches"
 [ "$bad" -gt 0 ] && exit 1
