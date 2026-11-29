@@ -74,6 +74,20 @@ step before it in the log shows why. An engine or WebKit/V8 build takes minutes 
   `libdl`/`libpthread`. The script copies what `ldconfig -p` lacks next to the module and sets RUNPATH to `$ORIGIN` (plus its entries outside the
   sysroot). It does nothing for modules that need nothing, and can be run again. `-n` lists what it would do.
 
+## Package it
+
+`make package NAME=js-engines-linux-x86_64` builds into `build/package/<NAME>/` (a `DESTDIR` install, so files sit under `<NAME>/<prefix>`), reports the
+newest GLIBC and GLIBCXX symbol versions the staged files need, and writes `build/package/<NAME>.tar.gz` with its `.sha256`.
+
+- Set `DRIVER_INSTALL_PREFIX` (menu: "Install the engines as script runners") to the prefix of the modules (`/usr/local`), so the runners and the
+  modules land in one tree, and pass `ROOT=usr/local` to tar only that tree: the tarball then unpacks to `bin/`, `lib/`, `share/` and can be extracted
+  into any prefix. The runner links in `bin/` are relative.
+- `NOBUILD=1` tars an existing stage without rebuilding.
+- `MAX_GLIBC=2.31 make package` fails when a file needs a newer glibc. The engines and the wrappers are host builds, so the runners need the
+  glibc of the machine that built them; only the modules follow the sysroot.
+- After unpacking elsewhere, `QUICKJS_MODULE_PATH` has to name `<prefix>/lib/quickjs` and `<prefix>/lib/<triplet>/quickjs`: the runners' built-in
+  search path is the one of `/usr/local`.
+
 ## Run scripts
 
 ```

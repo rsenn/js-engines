@@ -46,5 +46,5 @@ mv "$dest/$wl" "$dest/$alias"
 patchelf --set-soname "$alias" "$dest/$alias"
 patchelf --replace-needed "$wl" "$alias" "$dest/$runner"
 ln -sf "$alias" "$dest/$wl"; ln -sf "$alias" "$dest/libquickjs.so"
-ln -sf "$dest/$runner" "$prefix/bin/$name"
+ln -sf "$(realpath -m --relative-to="$prefix/bin" "$dest/$runner")" "$prefix/bin/$name"   # relative: a staged tree can be moved
 echo "install-engine: $e -> $dest, command $prefix/bin/$name"
