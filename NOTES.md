@@ -475,3 +475,11 @@ soname trick as V8 for prebuilt modules (deep, list, bjson, opencv verified).
 - qjs-glfw on `clang-debian-bullseye`, 2026-11-29: GLFW 3.4 builds its Wayland backend by default and stops at configure when the sysroot has no
   wayland-client/cursor/egl and xkbcommon `-dev` packages; `qjs-glfw/cmake/BuildGLFW.cmake` now checks them through the toolchain's pkg-config and passes
   `-DGLFW_BUILD_WAYLAND=OFF` when they are missing (X11 only). `apt install libwayland-dev libxkbcommon-dev` in the sysroot would bring it back.
+- Runners vs bullseye-built modules, 2026-11-29: qjs-sm, qjs-v8 and qjs-jsc load the stack's modules with identical results (sqlite, opencv with
+  1346 exports, sndfile, samplerate, stk, nanovg, glfw, archive, magic, ffi, lws). Three things were needed: (1) `install-engine.sh` installs the wrapper
+  library as `libquickjs.so.1.4` (the name the modules NEED) and remaps the runner; (2) the V8 and JSC runners link with `-Wl,--export-dynamic`, since
+  `lws.so` resolves `js_std_loop` (quickjs-libc, linked into the runner) at dlopen, which only SpiderMonkey's wrapper library exports (`nm -D`); (3)
+  `tools/kconfig/bundle-libs.sh` (run by `stack.sh --install` for `clang-*` toolchains): `ffi.so` NEEDs `libffi.so.7` and `lws.so` NEEDs `libssl.so.1.1`/
+  `libcrypto.so.1.1`, none on a glibc 2.39 host, and `lws.so`'s RUNPATH into `/opt/debian-bullseye` made the loader take the sysroot's old
+  `libdl.so.2`/`libpthread.so.0` (`undefined symbol: _dl_catch_error, GLIBC_PRIVATE`). It copies only what `ldconfig -p` lacks next to the modules and sets
+  RUNPATH `$ORIGIN` (plus RUNPATH entries outside the sysroot, e.g. an OpenCV stage). Of 34 installed modules only `ffi.so` and `lws.so` change.

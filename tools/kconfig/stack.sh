@@ -229,6 +229,20 @@ while IFS= read -r line; do
   esac
 done <<<"$steps"
 
+# modules installed from a sysroot build (toolchain clang-*): bundle the libraries the host loader lacks next to them
+# (tools/kconfig/bundle-libs.sh; the modules of an installed qjs-* project are the .so files its install_manifest.txt lists under quickjs/)
+if [ "$install" = 1 ] && [ "$failed" = 0 ] && [ "$clean" = 0 ] && [ -n "$builtdirs" ]; then
+  case $toolchain in
+    clang-*)
+      echo "=== bundle-libs"
+      mods=$(for d in $builtdirs; do grep -h '/quickjs/[^/]*\.so$' "$d/install_manifest.txt" 2>/dev/null; done | sort -u)
+      if [ "$dry" = 1 ]; then echo "(bash $here/bundle-libs.sh <$(printf '%s\n' "$mods" | grep -c .) installed modules>)"; summary="${summary}bundle-libs: dry run"$'\n'
+      elif [ -z "$mods" ]; then echo "no installed modules found in the install manifests"; summary="${summary}bundle-libs: no modules"$'\n'
+      elif bash "$here/bundle-libs.sh" $mods; then summary="${summary}bundle-libs: done"$'\n'
+      else summary="${summary}bundle-libs: FAILED"$'\n'; failed=1; fi ;;
+  esac
+fi
+
 # a packaging step after the projects (driver package=apk, the Android app target)
 if [ -n "$package" ] && [ "$failed" = 0 ] && [ "$clean" = 0 ] && [ -z "$only" ]; then
   case $package in

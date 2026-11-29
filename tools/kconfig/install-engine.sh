@@ -5,7 +5,8 @@
 # module loader for `.so` modules): qjs-sm for SpiderMonkey, qjs-v8 for V8 (with icudtl.dat, which
 # V8's ICU reads from the directory of the library), qjs-jsc for JavaScriptCore (with its own
 # libJavaScriptCore.so.1, the system ICU stays a dependency). It goes to PREFIX/lib/js-engines/ENGINE/
-# (the runner finds its library through RUNPATH $ORIGIN) and is linked as PREFIX/bin/NAME.
+# (the runner finds its library through RUNPATH $ORIGIN) and is linked as PREFIX/bin/NAME. The wrapper library is installed
+# as libquickjs.so.1.4, the name the QuickJS modules link against (libqjs-<x>.so and libquickjs.so are links to it).
 # Exit 0: installed, 3: that engine has no runner yet, anything else: failed.
 # Called by `make stack STACKFLAGS=--install` for the INST_<engine> symbols of Config.engines.in.
 set -eu
@@ -38,5 +39,12 @@ if [ "$e" = jsc ]; then
   [ "$strip" = 1 ] && strip --strip-unneeded "$dest/libJavaScriptCore.so.1"
   patchelf --set-rpath '$ORIGIN' "$dest/libqjs-jsc.so"
 fi
+# the QuickJS modules NEED libquickjs.so.1.4: the wrapper library takes that name (and soname), the runner is pointed
+# at it, the old names stay as links. One directory per engine, so the three never see each other's library.
+wl=${libs%% *}; alias=libquickjs.so.1.4
+mv "$dest/$wl" "$dest/$alias"
+patchelf --set-soname "$alias" "$dest/$alias"
+patchelf --replace-needed "$wl" "$alias" "$dest/$runner"
+ln -sf "$alias" "$dest/$wl"; ln -sf "$alias" "$dest/libquickjs.so"
 ln -sf "$dest/$runner" "$prefix/bin/$name"
 echo "install-engine: $e -> $dest, command $prefix/bin/$name"

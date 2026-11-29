@@ -51,7 +51,7 @@ $(OUT)/quickjs-find-module.o: $(QJS)/quickjs-find-module.c $(OUT)/quickjs-config
 	$(CC) -O1 -g -fPIC -I$(OUT) -I$(QJS) -D_GNU_SOURCE -c $< -o $@
 $(OUT)/qjs-v8: $(HERE)qjs-sm.c $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o $(OUT)/libqjs-v8.so $(OUT)/icudtl.dat
 	$(CC) -O1 -g -I$(QJS) -c $(HERE)qjs-sm.c -o $(OUT)/qjs-v8.o
-	$(CXX) $(OUT)/qjs-v8.o $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o -L$(OUT) -lqjs-v8 -Wl,-rpath,'$$ORIGIN' -lm -ldl -lpthread -o $@
+	$(CXX) $(OUT)/qjs-v8.o $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o -L$(OUT) -lqjs-v8 -Wl,-rpath,'$$ORIGIN' -Wl,--export-dynamic -lm -ldl -lpthread -o $@
 shell: $(OUT)/qjs-v8
 
 # the host: plain C against the real quickjs.h, plus the unmodified example module
