@@ -197,6 +197,16 @@ config PROJ_sound__MODULE_SOUNDTOUCH
 config PROJ_sound__MODULE_RUBBERBAND
 	bool "rubberband: time stretching and pitch shifting"
 	default y
+choice
+	prompt "BUILD_RUBBERBAND (build rubberband from third_party: OFF installed only, AUTO when none found, ON always)"
+	default PROJ_sound__BUILD_RUBBERBAND__AUTO
+config PROJ_sound__BUILD_RUBBERBAND__AUTO
+	bool "AUTO"
+config PROJ_sound__BUILD_RUBBERBAND__ON
+	bool "ON"
+config PROJ_sound__BUILD_RUBBERBAND__OFF
+	bool "OFF"
+endchoice
 config PROJ_sound__MODULE_SNDOBJ
 	bool "sndobj: Sound Object Library synthesis"
 	default y

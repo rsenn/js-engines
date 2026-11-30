@@ -258,6 +258,13 @@ before the single-module PoC; SaaS, embedded engines and browser delivery in par
   glibc, Termux/Android bionic, musl, mingw, later emscripten/wasi) and also build the adapter for that engine and target in the same run
   (`qjs-api-wrap/<engine>.mk`; the N-API adapter for Node/Bun/Deno). Today: `build-spidermonkey.sh` has a cross mode (`SYSROOT=...`, Pi done
   2026-11-25) and a native Termux mode; V8 and JSC are host only. The menu's `ENG_*`/`WRAP_*` symbols would have to follow the target choice.
+  Probed 2026-11-30 for the Pi stack (`.config-bundle-pi`): `make stack`/`make package` always build and stage the engines for the HOST
+  (x86_64 runners under `~/.local/lib/js-engines`, outside `ROOT=usr/local`), so the Pi tarball has modules only. The aarch64 SpiderMonkey
+  (`build/spidermonkey-esr153-aarch64-obj`, `build/qjs-api-wrap-aarch64/libqjs-sm.so`, 2026-11-25) exists but the stack does not use it.
+  - [x] SpiderMonkey: engine/wrapper/install steps follow a cross toolchain (done 2026-11-30, stack.sh `cross_args`); `make plan` (dry run) does not load the toolchain env, so it still shows host commands. Not tested on a real Pi.
+  - [ ] JSC: `cmake -DCMAKE_TOOLCHAIN_FILE=build/toolchains/clang-pi.cmake -DPORT=JSCOnly` fails in configure: ICU 67.1 in the Pi sysroot, WebKit
+    needs >= 70.1 (build ICU for aarch64 first); the sysroot's libstdc++ is GCC 10, WebKit may need newer. Not tried beyond configure.
+  - [ ] V8: `build-v8.sh` writes `target_cpu = "x64"`, GCC, no sysroot; an arm64 build needs a gn cross toolchain. Not tried.
 
 10.9 build-opencv.sh (lives in qjs-opencv; usage and traps in `NOTES.md`). DECIDED 2026-11-21 (user): the menu does NOT model it; OpenCV is an
 installed prefix the user points at (`OPENCV_PREFIX`/`OpenCV_DIR`). Revisit after the user's native builds (idea: symbols `OCV_<target>` with

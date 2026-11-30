@@ -490,3 +490,22 @@ soname trick as V8 for prebuilt modules (deep, list, bjson, opencv verified).
   `FinishLoadingImportedModule`, else the record stays `New` (`InternalError: module record has unexpected status: New`, labsound in `qjs-sound/examples/fx-test.js`).
   The engine's shell does the same in `js/src/shell/ModuleLoader.cpp` (`doDynamicImport`). Test: `tests/runners/run.sh` (the installed runners). `qjs-sm` exit
   with `std.exit` still crashes, see `BUGS`.
+
+- 2026-11-30: libcamera for the Pi stack (`build/clang-pi`): meson runs the compiler directly, so the cross file must repeat
+  the clang `--target`/`--gcc-install-dir`/`-fuse-ld` (CMake adds them itself); `pkg_config_path` only extends the host's
+  dirs (host `yaml-0.1.pc` was found), use `[properties] pkg_config_libdir` + `sys_root`. The Pi sysroot has no libyaml-dev,
+  meson falls back to the libyaml wrap (needs network). meson does not reconfigure when the cross file changes: delete
+  `deps/libcamera-build`. The toolchain's `clang-pi-pkg-config` wrapper pins PKG_CONFIG_LIBDIR to the sysroot, so
+  a libcamera outside the sysroot needs the plain `pkg-config`.
+
+- 2026-11-30: `make stack` for the Pi bundle (`.config-bundle-pi`) builds all projects through qjs-debugger (rc 0). qjs-sound
+  needs `BUILD_RUBBERBAND=ON`: the sysroot's rubberband is API 2.6 and quickjs-rubberband.c uses 3.x calls. The vendored
+  copy is a static -fPIC archive, nothing to bundle. check-config cannot see BUILD_<lib> (built as BUILD_${upper} in
+  qjs-sound cmake/Deps.cmake): listed in tools/kconfig/check-options.ignore.
+
+- 2026-11-30: Pi package with the SpiderMonkey runner: `make package CONFIG=$PWD/.config-bundle-pi NAME=js-engines-pi-aarch64
+  PACKAGEFLAGS="--root usr/local"` (never `ROOT=` on the make line: it reaches the wrapper makefiles and breaks them; never
+  `--install` with this config: it writes into the host /usr/local). `DRIVER_INSTALL_PREFIX=/usr/local` puts the runner under
+  usr/local/lib/js-engines/spidermonkey, linked from bin/qjs-sm. Smoke test without a Pi: `QEMU_LD_PREFIX=~/sysroots/pi
+  LD_LIBRARY_PATH=<stage>/usr/local/lib/js-engines/spidermonkey qemu-aarch64 <stage>/usr/local/bin/qjs-sm x.js`. bundle-libs
+  looks at the host /usr/local, not the stage (it reports "not a x86_64 module" for every Pi module), so it does nothing for a staged build.

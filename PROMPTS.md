@@ -901,3 +901,26 @@ not in the export, so they carry the date only.
 ## 2026-11-29 23:09 - roman
 
 > document how the stack and the runners are used in a new file in doc/
+
+## 2026-11-30 --:-- - roman
+
+> fix libcamera building (i was launching ```make stack STACKFLAGS="--build --engines --install $PWD/.config-bundle-pi" 2>&1|tee stack-pi.log```) .. . the error messages you can obtain by ```tail -n144 stack-pi.log```
+
+## 2026-11-30 --:-- - roman
+
+> i think removing rubberband from the pi sysroot and building it ourselves would be the best solution, don't you think?
+> yes
+
+## 2026-11-30 --:-- - roman
+
+> Yes, please run the host install...
+> And then make the package
+
+## 2026-11-30 --:-- - roman
+
+> The engines aren't built?
+> Then please do build them!
+
+## 2026-11-30 --:-- - roman
+
+> Do only 1 for now...  then make a package with qjs-sm

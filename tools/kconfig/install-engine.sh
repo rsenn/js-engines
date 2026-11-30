@@ -7,15 +7,17 @@
 # libJavaScriptCore.so.1, the system ICU stays a dependency). It goes to PREFIX/lib/js-engines/ENGINE/
 # (the runner finds its library through RUNPATH $ORIGIN) and is linked as PREFIX/bin/NAME. The wrapper library is installed
 # as libquickjs.so.1.4, the name the QuickJS modules link against (libqjs-<x>.so and libquickjs.so are links to it).
+# OUT=dir takes the runner and the wrapper from there (default build/qjs-api-wrap, a cross build has its own), STRIPBIN=cmd
+# strips with that tool (llvm-strip for another architecture).
 # Exit 0: installed, 3: that engine has no runner yet, anything else: failed.
 # Called by `make stack STACKFLAGS=--install` for the INST_<engine> symbols of Config.engines.in.
 set -eu
 top=$(cd "$(dirname "$0")/../.." && pwd)
 e=${1:?engine}; prefix=${2:?prefix}; shift 2
-name=; strip=0
-for kv in "$@"; do case $kv in NAME=*) name=${kv#NAME=} ;; STRIP=*) strip=${kv#STRIP=} ;; esac; done
+name=; strip=0; out=; stripbin=strip
+for kv in "$@"; do case $kv in NAME=*) name=${kv#NAME=} ;; STRIP=*) strip=${kv#STRIP=} ;; OUT=*) out=${kv#OUT=} ;; STRIPBIN=*) stripbin=${kv#STRIPBIN=} ;; esac; done
 prefix=${prefix/#\~/$HOME}
-out=$top/build/qjs-api-wrap
+out=${out:-$top/build/qjs-api-wrap}
 
 case $e in
   spidermonkey) runner=qjs-sm; libs="libqjs-sm.so" ;;
@@ -30,13 +32,13 @@ dest=$prefix/lib/js-engines/$e
 mkdir -p "$dest" "$prefix/bin"
 for f in $runner $libs; do
   install -m 755 "$out/$f" "$dest/$f"
-  case $f in *.dat) ;; *) [ "$strip" = 1 ] && strip --strip-unneeded "$dest/$f" ;; esac
+  case $f in *.dat) ;; *) [ "$strip" = 1 ] && "$stripbin" --strip-unneeded "$dest/$f" ;; esac
 done
 if [ "$e" = jsc ]; then
   # the engine library comes along, and the wrapper finds it next to itself instead of in build/jsc
   jl=$(cd "$top/build/jsc/lib" && readlink -f libJavaScriptCore.so.1)
   install -m 755 "$jl" "$dest/libJavaScriptCore.so.1"
-  [ "$strip" = 1 ] && strip --strip-unneeded "$dest/libJavaScriptCore.so.1"
+  [ "$strip" = 1 ] && "$stripbin" --strip-unneeded "$dest/libJavaScriptCore.so.1"
   patchelf --set-rpath '$ORIGIN' "$dest/libqjs-jsc.so"
 fi
 # the QuickJS modules NEED libquickjs.so.1.4: the wrapper library takes that name (and soname), the runner is pointed

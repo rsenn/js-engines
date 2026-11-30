@@ -85,6 +85,18 @@ if [ -n "$toolchain" ]; then
     echo "stack: toolchain=$toolchain ($TOOLCHAIN)"
   fi
 fi
+# a toolchain for another architecture: the engine steps build for that target too (only SpiderMonkey can so far)
+cross=; crossarch=
+if [ -n "${ENGINE_TARGET:-}" ] && [ "${ENGINE_TARGET%%-*}" != "$(uname -m)" ]; then cross=1; crossarch=${ENGINE_TARGET%%-*}; fi
+# cross_args NAME: the extra arguments of an engine, wrapper or install step of that target; returns 1 when there is no cross build of it
+cross_args() {
+  case $1 in
+    engine-spidermonkey) echo "SYSROOT=$ENGINE_SYSROOT TARGET=$ENGINE_TARGET" ;;
+    wrap-spidermonkey) echo "SMOBJ=$top/build/spidermonkey-esr153-$crossarch-obj OUT=$top/build/qjs-api-wrap-$crossarch CC=$ENGINE_CC CXX=$ENGINE_CXX" ;;
+    install-spidermonkey) echo "OUT=$top/build/qjs-api-wrap-$crossarch STRIPBIN=llvm-strip" ;;
+    *) return 1 ;;
+  esac
+}
 global=$(printf '%s\n' "$plan" | sed -n 's/^global *//p')
 steps=$(printf '%s\n' "$plan" | grep -E '^(engine|wrap|install|qjs)-' || true)
 [ -n "$steps" ] || die "nothing is enabled in $conf"
@@ -123,6 +135,12 @@ while IFS= read -r line; do
   [ "$name" = "$line" ] && args= || args=${line#* }
   wanted "$name" || continue
   echo "=== $name"
+  if [ -n "$cross" ]; then
+    case $name in engine-*|wrap-*|install-*)
+      if x=$(cross_args "$name"); then args="${args:+$args }$x"
+      else echo "skipped: no $crossarch build of this engine yet (TODO.md 10.8), the host one would not run on the target"; summary="$summary$name: skipped (no $crossarch build)"$'\n'; continue; fi ;;
+    esac
+  fi
 
   case $name in
     engine-*)

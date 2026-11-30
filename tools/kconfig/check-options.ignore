@@ -1,2 +1,3 @@
 qjs-opencv OpenCV_DIR  # CMake's own find_package variable: cmake/FindOpenCV.cmake reads it, nothing defines it
 qjs-sound MODULE_${_u}  # modelled as PROJ_sound__MODULE_<NAME> choices, one per module
+qjs-sound BUILD_RUBBERBAND  # defined as BUILD_${upper} by cmake/Deps.cmake (dep_build_option), invisible to this check

@@ -144,7 +144,8 @@ gen() {
   echo "$out"
 }
 
-# shell assignments for stack.sh: the toolchain file, a pkg-config that looks into the sysroot, the build directory
+# shell assignments for stack.sh: the toolchain file, a pkg-config that looks into the sysroot, the build directory,
+# and for clang: ENGINE_SYSROOT, ENGINE_TARGET, ENGINE_CC, ENGINE_CXX (the engine builds of a cross target)
 envs() {
   id=$1; kind=$(field "$id" 2); triple=$(field "$id" 3); sr=$(field "$id" 5)
   [ -n "$kind" ] || { echo "toolchains.sh: unknown toolchain '$id'" >&2; return 1; }
@@ -161,7 +162,12 @@ envs() {
         echo 'export PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR'
         echo 'exec pkg-config "$@"'
       } >"$pc"; chmod +x "$pc"
-      echo "PKG_CONFIG=$pc" ;;
+      echo "PKG_CONFIG=$pc"
+      # what the engine steps of `make stack` need when the target is not this machine: sysroot, triple, the wrapper compilers
+      echo "ENGINE_SYSROOT=$sr"
+      echo "ENGINE_TARGET=$triple"
+      echo "ENGINE_CC=$(dirname "$f")/$id-cc"
+      echo "ENGINE_CXX=$(dirname "$f")/$id-c++" ;;
     gcc)
       p=${f%/*}; c=$(field "$id" 4)
       [ -x "${c%-gcc}-pkg-config" ] && echo "PKG_CONFIG=${c%-gcc}-pkg-config" ;;
