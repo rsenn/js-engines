@@ -509,3 +509,73 @@ soname trick as V8 for prebuilt modules (deep, list, bjson, opencv verified).
   usr/local/lib/js-engines/spidermonkey, linked from bin/qjs-sm. Smoke test without a Pi: `QEMU_LD_PREFIX=~/sysroots/pi
   LD_LIBRARY_PATH=<stage>/usr/local/lib/js-engines/spidermonkey qemu-aarch64 <stage>/usr/local/bin/qjs-sm x.js`. bundle-libs
   looks at the host /usr/local, not the stage (it reports "not a x86_64 module" for every Pi module), so it does nothing for a staged build.
+
+## QuickJS C API on Emscripten: qjs-api-wrap/emscripten.mk (2026-12-02)
+Request from the qjs-sound session: its quickjs-sndobj.cpp / quickjs-stk.cpp (unmodified, `~/Sources/quickjs/qjs-sound/`, read only) as WASM
+that runs in a browser AudioWorklet. Files: `emscripten-qjs-wrap.cpp` (the C API, C++ half), `emscripten-qjs-lib.js` (`--js-library`, the
+handle table and every operation that touches a JS value), `emscripten.mk`, tests in `tests/emscripten/`. emsdk: `/mnt/data/opt/emsdk` (emcc 6.0.10).
+- **Value layout**: wasm32 makes the fork's quickjs.h use NaN boxing (`JSValue` is a uint64). Scalars unboxed; a string, symbol or object is
+  a pointer to `Box { pad, rc, Body{ h, kind, fin_id, fin_opaque } }` (rc at ptr-4, as the inline Dup/Free want), `h` = slot of the JS handle
+  table `QJS.H`. Every library function takes `const JSValue *` and writes results through an `out` pointer: an i64 would reach JS as a BigInt.
+- **Opaque pointers and classes** live in a JS `WeakMap` (object -> {id, p}); a `FinalizationRegistry` (held value without the target) calls
+  `qjs_finalize(id, p)`, which gives the class finalizer a FINAL box (`JS_GetOpaque` of it returns the pointer, as in the napi wrapper).
+  Checked: 2000 dropped generators, ~all finalized after gc(), the handle table stays flat (`Module.qjsStats()`).
+- **No `prototype` on a C constructor**: QuickJS gives `JS_NewCFunction2(JS_CFUNC_constructor)` no own `prototype` until `JS_SetConstructor`, and a
+  binding that reads `new_target.prototype` falls back to the class prototype (stk's `StkFrames` never calls JS_SetConstructor). A JS function
+  always has one, so `qjs_get` reports the untouched default `prototype` as undefined.
+- **Buffers**: a JS ArrayBuffer is not in linear memory. `JS_GetArrayBuffer` copies it into a shadow malloc that is copied back and freed when the
+  outermost C call returns. `JS_NewArrayBuffer(ptr, ...)` (C memory handed to JS: stk `buffer`, sndobj `view_array`) makes a real ArrayBuffer that
+  mirrors it: copied when created, C -> JS when C returns, JS -> C (only changed bytes, snapshot compare) when JS enters C; `qjs_ext_free` runs the
+  free callback when it is collected. Cost: O(bytes of live mirrors) per call into C. A pointer kept past the call that produced it is not seen by JS.
+- **Gotchas hit**: (1) Emscripten serializes the `$QJS: {...}` library object literal; a `new Float64Array(1)` in it became `{}`, so doubles lost their low
+  32 bits (only exact values like 0.5 survived: a sine came out as 0 and 0.5). Typed arrays are created in `QJS.init()`. (2) `-sENVIRONMENT=web` alone
+  still detects the environment; in an AudioWorkletGlobalScope (no window) the build aborts "shell environment detected". Link the worklet build with
+  `-sENVIRONMENT=web,shell` and pass `Module.wasmBinary` (no fetch). `-sINCOMING_MODULE_JS_API=...wasmBinary...` is needed for that.
+  (3) memory is fixed (`ALLOW_MEMORY_GROWTH=0`, 64 MB): a growth would detach `HEAPU8.buffer`, which JS_GetArrayBuffer returns for the wasm memory.
+  (4) quickjs-stk.cpp needs `-DUSE_STK` or the module has no exports; `-D__OS_LINUX__ -D__LITTLE_ENDIAN__` for stk's headers. The Rt*/Inet*/RtMidi*/RtAudio
+  classes are the qjs-sound shims' job: until then `emscripten.mk stk` links with `--unresolved-symbols=ignore-all` and calling them aborts.
+- **C++ exceptions**: quickjs-stk.cpp catches `stk::StkError`; without `-fwasm-exceptions` (binding TUs, shim, link; `EXFLAGS` in emscripten.mk) a throw aborts the
+  instance. With it a `new stk.Flute()` error is a catchable RangeError, twice in a row; libstk.a built without the flag still works (tests/emscripten/both.mjs).
+- **Several modules in one instance**: `QJS_MODULE_LIST='X(sndobj) X(stk)'` (em-sound.js); `qjs_init` runs once (a second `qjsLoad` used to replace the
+  FinalizationRegistry and orphan the first module's objects).
+- **Mirror cost** (measured, node 23, `s.tick()` of an stk SineWave): 2-3 us per call without a mirror; with one live 44100-frame (176 KB) mirror 340 us (the
+  JS -> C word compare plus the C -> JS copy at every call into C), 33 us with `Module.qjsMirrorIn(false)` (JS writes into a mirror then never reach C).
+  A mirror disappears when its ArrayBuffer is collected, so short-lived `buffer` views are cheap, a long-lived big one is not.
+- **qjs-sound wiring (verified by that session, 2026-12-02)**: `emcmake cmake -B build/wasm -S wasm -DWASM_MODULES=ON` (QJS_API_WRAP_DIR points here) builds
+  em-sound.js and em-sound-worklet.js; tests both/stk/sndobj/worklet pass against it (ctest wasm-*). InetWvIn/InetWvOut are unresolved too (their shims stub them);
+  `-fwasm-exceptions` is global there, so libstk.a/libsndobj.a carry it. The Chrome AudioWorklet run is still open (their wasm/shims/ come first).
+- **Not done**: JS_Eval, BigInt, Promise, exotic classes, ES module loading, `JS_NewCFunctionData` freeing, atoms are never freed, symbol-keyed
+  `JS_GetOwnPropertyNames`. The same JS library would serve any other qjs-* binding; add the missing `JS_*` as the link reports them.
+- Run: `make -f qjs-api-wrap/emscripten.mk test-all` (point, sndobj, stk, worklet-like scope; every run under `systemd-run` limits).
+
+### Emscripten mirrors: one per C address (2026-12-03)
+
+qjs-sound measured morph-instrument at 0.2-0.4x real time: 1000 mirrors alive after 200 blocks, because `StkFrames.buffer`
+makes a new ArrayBuffer over the same frames on every read and each was a mirror until GC. `qjs_new_extbuf` now keeps a
+Map address -> live mirror (`QJS.MBY`); the same address and length returns the same ArrayBuffer and frees the new record
+at once. Safe because a mirror's free callback holds the C memory alive, so the address cannot be reused while it lives.
+Not verified against their example here: my build lacks their RtMidi shims (they rebuild and re-measure).
+
+Second mirror source (2026-12-03): `JS_NewArrayBuffer(p, n, free_fn, NULL)` (js-typedarray.c `js_typedarray_malloc`) hands a fresh
+malloc'd block to JS; a new address each call, so the address map never matched. Rule now: `fn == NULL || opaque != NULL`
+means C may still write to it (live mirror); otherwise it is a plain copy and `fn` runs on collection. A borrowing buffer
+that passes a callback with NULL opaque would not see C's later writes.
+
+### Emscripten flavour: qjs-modules as the C API driver (2026-12-03)
+
+`make -f qjs-api-wrap/emscripten.mk modules` builds `em-modules.js` with nine unmodified qjs-modules plus their `src/*.c`
+helpers, cutils.c, libregexp.c, libunicode.c, libutf and `compat/qsort_r.c`; `QM_MODS` / `QM_SRC` choose the set. Traps met:
+- a module compiled twice for one name aborts: `quickjs-location.c` is already registered by lexer (`QM_LIB`: linked, not loadable).
+- WebAssembly traps on a function pointer called through another signature (`writer_free` in stream-utils.c): link with
+  `-sEMULATE_FUNCTION_POINTER_CASTS=1` (`QM_LINK`); BUGS has the entry.
+- C may read a value after `JS_FreeValue` when the object is still referenced elsewhere (deep.c); freed boxes now wait on a
+  list (`g_dead` in the wasm, `QJS.dead` in the lib) until the outermost C call returns, unless C took a new reference.
+- a class with a `call` hook is created as a JS function (`qjs_new_callable`); `JS_CFUNC_iterator_next` builds the
+  `{value, done}` object (done 2 = result already made).
+- the host runs the microtasks: `JS_ExecutePendingJob` returns 0 and `JS_PromiseState` knows only promises made through
+  `JS_NewPromiseCapability`; `JS_Eval` is indirect eval of global code (a CSP can forbid it, modules unsupported).
+- `json` and `xml` need their `lib/json` / `lib/xml` C sources; `tree-walker` does not compile (syntax error line 636).
+- consequence of "no job queue": C code that waits for a promise by looping on `JS_ExecutePendingJob` (qjs-modules `src/utils.c:2643`,
+  `qjsm.c`) returns at once with the promise still pending; such code needs an async path (await from JS) in the browser.
+- `JS_NewBigInt64/Uint64` are library functions here, so C never produces the engine-internal short-bigint tag (7); `rd()`
+  needs no case for it.

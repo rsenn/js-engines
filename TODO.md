@@ -167,6 +167,10 @@ Decision 8.6: ONE repo; submodules stay opt-in; layout to grow into: `runner/` (
   qjs-lws (dogfooding). Layout (user): three panes from the left: project/examples tree | code | output (tabs profile/call trace/metrics/diff;
   runtime picker + Run/Share in a top bar). Landscape research: `docs/landscape.md`. Reuse speedscope/Firefox Profiler formats and godbolt-style
   API + short links.
+- [ ] Emscripten adapter for qjs-api-wrap (request of the qjs-sound session, 2026-12-02; the user gave it to the js-engines-2 session, not this one): `emscripten-qjs-wrap.cpp` +
+  `emscripten.mk` + a `--js-library`, JSValue = handle into a JS-side table, so quickjs-sndobj.cpp (1810 lines) then quickjs-stk.cpp (4815 lines)
+  compile unchanged to WASM; PoC = tiny module, then sndobj in node (Oscillator into a Float32Array). API list and gaps are in the reply sent to
+  qjs-sound (typed-array views vs memory growth, opaque on handles, finalizers via FinalizationRegistry). emcc 6.0.10 at /mnt/data/opt/emsdk.
 - [ ] 8.4a Compile-to-wasm panes (AssemblyScript, Faust, C++/emscripten): see section 17.
 - [ ] 8.5 Isomorphic demos + placement metric (where is it faster, incl. WebSocket transfer cost).
   - Offline render diff: same graph by browser Web Audio and server LabSound `OfflineAudioContext`; compare waveforms.
@@ -561,3 +565,19 @@ User found a `quickjs-ng` package on Termux and wants qjs-modules and the whole 
   investigate `TypeError: toPrimitive` on `String(execSync(...))` (both engines, qjs-modules quirk or the rsenn test script); a debugger for ng (port the fork's
   `quickjs-debugger.*` patch, or a DAP over `JS_SetInterruptHandler`, undecided); run the qjs-* test suites on ng, not only load checks; recheck `bool` callback
   typedefs with GCC 14 and the `JS_SetInterruptHandler` box leak (compat header).
+
+## 20. Emscripten flavour of qjs-api-wrap for qjs-sound (request from the qjs-sound session, 2026-12-02, in progress)
+Goal: compile qjs-sound's unmodified `quickjs-sndobj.cpp` / `quickjs-stk.cpp` (`~/Sources/quickjs/qjs-sound/`, read only) to WASM
+against a QuickJS C API implemented on the JS engine of the browser (handle table, as the napi wrapper). Must run in an AudioWorklet
+(no window/document, no fetch: instantiate from bytes). Plan: `~/Sources/quickjs/qjs-sound/doc/plans/wasm-stk-sndobj.md`. Decision: subset first.
+Files: `qjs-api-wrap/emscripten.mk`, `emscripten-qjs-wrap.cpp`, `emscripten-qjs-lib.js` (`--js-library`). emsdk: `/mnt/data/opt/emsdk` (emcc 6.0.10).
+- [x] 20.1 `examples/point.c` + `test_point.js` under node (the napi.mk target); green before anything else
+- [x] 20.2 `quickjs-sndobj.cpp` + `libsndobj.a` (`qjs-sound/build/wasm/`): the missing `JS_*` list from the link is the real subset; one generator into a Float32Array under node
+- [x] 20.3 `quickjs-stk.cpp` + `libstk.a`
+- [x] 20.4 send qjs-sound the paths and exact link flags (SendMessage to the qjs-sound session); qjs-sound wires its cmake, nothing under qjs-sound is edited here
+- [x] 20.5 ArrayBuffer views are copied in/out (WASM memory is not the JS buffer); check no binding keeps a buffer pointer past the call
+- [x] 20.6 NOTES.md recipe, ChangeLog entry, docs
+- [ ] 20.7 follow-ups: `JS_NewCFunctionData`/atoms are never freed; Promise, BigInt, `JS_Eval`, exotic classes and module loading are missing (add as other qjs-* bindings need them); a mirror costs O(bytes) per call into C; the worklet run is simulated in a node `vm` context, run it in a real AudioWorklet (Chrome) once qjs-sound has its Web Audio shims
+- [ ] 20.8 tell qjs-sound: `new stk.Echo(0.3)` prints "Echo::setMaximumDelay: parameter cannot be zero!" (the fraction truncates to 0 in `unsigned long`); not an adapter issue
+- [ ] 20.9 decision (2026-12-03): qjs-ort in the browser uses `onnxruntime-web` through a pure JS shim that adapts it to qjs-ort's JS-facing API; it does not go through emscripten-qjs-wrap.cpp (qjs-ort session told)
+- [ ] 20.10 (in progress, decision 2026-12-03) complete the QuickJS C API in emscripten-qjs-wrap.cpp with the web-portable modules of `~/Sources/quickjs/qjs-modules` as the driver. Done (`make -f qjs-api-wrap/emscripten.mk modules`, tests `tests/emscripten/{api,modules}.mjs`, both in test-all): Promise capabilities + state/result (no job queue: the host runs microtasks), BigInt, JS_Eval/EvalFunction (global code, indirect eval), JSON parse/stringify, JS_IsConstructor/IsError/NewDate, JS_GetOwnPropertyNames/FreePropertyEnum, JS_ToInt64Clamp, JS_DetachArrayBuffer (no-op), JS_GetModuleName, class call hooks (callable objects), iterator_next cproto, libregexp/libunicode compiled in; 9 modules load and run (pointer predicate deep repeater path queue list lexer inspect). Still open: modules `json` and `xml` (need `lib/json`, `lib/xml` C sources linked in), `tree-walker` (does not compile: syntax error at quickjs-tree-walker.c:636), `textcode`/`serial`/`sockets`/`misc`/`wasm`/... untried; JS_ReadObject/JS_WriteObject (no host equivalent of QuickJS bytecode); exotic classes (`JSClassExoticMethods`); JS_Eval of modules and module loading; `-sEMULATE_FUNCTION_POINTER_CASTS=1` is on for the modules build (see BUGS qjs-modules-writer-free-cast)

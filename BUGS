@@ -98,3 +98,15 @@ qjs-sm-std-exit-crashes: `std.exit()` (and the exit after an unhandled
   helper threads still hold a mutex that a static destructor tears down.
   Repro: `echo "import * as std from 'std'; std.puts('hi\n'); std.exit(0);" > e.mjs;
   qjs-sm e.mjs`. A script that ends without `std.exit` is fine.
+
+qjs-modules-writer-free-cast: `writer_free()` in `qjs-modules/src/stream-utils.c`
+  calls `wr->finalizer`, a `WriterFinalizer` (one argument), through a cast to
+  `ReaderFinalizer` (two arguments). Native code tolerates it, WebAssembly traps
+  ("null function or function signature mismatch") on the first
+  `inspect({...})` of the Emscripten build of quickjs-inspect.c. Worked around
+  with `-sEMULATE_FUNCTION_POINTER_CASTS=1` in qjs-api-wrap/emscripten.mk
+  (`QM_LINK`); the real fix is to call it with the right signature. Also
+  `deep.c` js_deep_clone() reads `value` after `JS_FreeValue(ctx, value)` (fine
+  while another reference keeps the object alive; the shim now keeps freed boxes
+  until the outermost C call returns). Found 2026-12-03 building qjs-modules
+  for the browser; report to the qjs-modules project.

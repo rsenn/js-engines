@@ -924,3 +924,7 @@ not in the export, so they carry the date only.
 ## 2026-11-30 --:-- - roman
 
 > Do only 1 for now...  then make a package with qjs-sm
+
+## 2026-12-03 02:00 - roman
+
+> yes ok, record please that qjs-ort project (and tell it to the session 'qjs-ort' it should put it in his TODO.md) will use the onnxruntime-web runtime and provide a pure JS shim that adapts it to the qjs-ort JS-facing API ....  then yes, we use the modules from qjs-modules that are portable to the web browser as a way to complete implementation of the QuickJS C API in emscripten-qjs-wrap.cpp
