@@ -254,3 +254,5 @@
 - Emscripten flavour: the C API grows with qjs-modules as the driver (`make -f qjs-api-wrap/emscripten.mk modules`): Promise capabilities, BigInt, JS_Eval, JSON, own property names, class call hooks (callable objects), iterator_next functions, libregexp in the wasm; nine unmodified qjs-modules (pointer, predicate, deep, repeater, path, queue, list, lexer, inspect) load and run under node (tests/emscripten/api.mjs, modules.mjs). A value freed by C stays readable until the outermost C call returns
 
 - Emscripten flavour: JS_EvalFunction releases its function with a normal reference drop, iterator_next keeps the final value, handle slot 0 is reserved in init (stats count from 0)
+
+- docs/emscripten.md: the Emscripten flavour in one page (files, targets, use, what is implemented, limits, what is not this shim); the open work of TODO section 20 split into 20.7 to 20.15

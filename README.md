@@ -4,7 +4,7 @@
 
 **js-engines** is a project that enables running native modules written against the QuickJS C API on other JavaScript engines: SpiderMonkey, V8, and JavaScriptCore through a compatibility layer (`qjs-api-wrap/`), and on Bun, Node, and Deno through an N-API adapter (`tests/adapter/`).
 
-The project also holds engine build scripts (`build-*.sh`), a runtime/module matrix (`matrix/`, `docs/`), and `make menuconfig` stack configuration (`Config.in`, `tools/kconfig/`).
+The project also holds engine build scripts (`build-*.sh`), a runtime/module matrix (`matrix/`, `docs/`), and `make menuconfig` stack configuration (`Config.in`, `tools/kconfig/`). `docs/emscripten.md` describes the Emscripten flavour of the QuickJS C API (`qjs-api-wrap/emscripten.mk`): unmodified QuickJS C modules in the browser, an AudioWorklet or node.
 
 ### Key Files and Their Purposes
 
