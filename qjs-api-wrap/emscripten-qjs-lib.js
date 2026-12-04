@@ -20,6 +20,8 @@ addToLibrary({
     A: [undefined],            // atom table: property key (string, number or symbol) by index
     AM: new Map(),
     OPQ: new WeakMap(),        // class instance -> { id, p }: class id and opaque pointer
+    HINT: new Set(),           // pointers announced by qjs_mirror_hint, consumed by the next qjs_new_extbuf
+    DIRTY: new Set(),          // hinted mirrors touched by the running C call, synced on leave
     MIR: [],                   // mirrors: ArrayBuffers that show C memory handed to JS, { w: WeakRef(ab), ptr, len, snap }
     DEFP: new WeakMap(),       // constructor function -> its default prototype object (see qjs_get)
     PST: new WeakMap(),        // promise -> { s: 0 pending / 1 fulfilled / 2 rejected, v } for promises made by JS_NewPromiseCapability
@@ -146,8 +148,18 @@ addToLibrary({
     },
 
     // entering C from JS: what JS wrote into a mirrored ArrayBuffer since the last sync goes to C memory (word-wise compare with the
-    // snapshot; Module.qjsMirrorIn(false) skips this direction: JS writes into a mirror then never reach C)
+    // snapshot; Module.qjsMirrorIn(false) skips this direction: JS writes into a mirror then never reach C);
+    // hinted mirrors (qjs_mirror_hint) are left to qjs_mirror_touch
     mirrorIn: true,
+    pull(m, ab) {
+      const w = m.len >> 2, cur = new Uint32Array(ab, 0, w), snap = m.snap32;
+      for (let i = 0; i < w; i++) {
+        if (cur[i] === snap[i]) continue;
+        const j = i << 2, c8 = new Uint8Array(ab, j, 4);
+        for (let k = 0; k < 4; k++) { HEAPU8[m.ptr + j + k] = c8[k]; m.snap[j + k] = c8[k]; }
+      }
+      for (let i = w << 2; i < m.len; i++) { const c = new Uint8Array(ab)[i]; if (c !== m.snap[i]) { HEAPU8[m.ptr + i] = c; m.snap[i] = c; } }
+    },
     enter() {
       if (QJS.depth++ > 0) return;
       const live = [];
@@ -155,14 +167,8 @@ addToLibrary({
         const ab = m.w.deref();
         if (!ab) continue;                         // collected: its finalizer frees the C side
         live.push(m);
-        if (!QJS.mirrorIn) continue;
-        const w = m.len >> 2, cur = new Uint32Array(ab, 0, w), snap = m.snap32;
-        for (let i = 0; i < w; i++) {
-          if (cur[i] === snap[i]) continue;
-          const j = i << 2, c8 = new Uint8Array(ab, j, 4);
-          for (let k = 0; k < 4; k++) { HEAPU8[m.ptr + j + k] = c8[k]; m.snap[j + k] = c8[k]; }
-        }
-        for (let i = w << 2; i < m.len; i++) { const c = new Uint8Array(ab)[i]; if (c !== m.snap[i]) { HEAPU8[m.ptr + i] = c; m.snap[i] = c; } }
+        if (!QJS.mirrorIn || m.hinted) continue;
+        QJS.pull(m, ab);
       }
       QJS.MIR = live;
     },
@@ -172,12 +178,14 @@ addToLibrary({
       QJS.drain();
       wasmExports['qjs_drain']();
       for (const m of QJS.MIR) {
+        if (m.hinted && !QJS.DIRTY.has(m)) continue;   // C never touched it in this call
         const ab = m.w.deref();
         if (!ab) continue;
         const mem = HEAPU8.subarray(m.ptr, m.ptr + m.len);
         new Uint8Array(ab).set(mem);
         m.snap.set(mem);
       }
+      QJS.DIRTY.clear();
       const s = QJS.shadows; QJS.shadows = [];
       for (const sh of s) { new Uint8Array(sh.ab).set(HEAPU8.subarray(sh.ptr, sh.ptr + sh.len)); _free(sh.ptr); }
     },
@@ -512,17 +520,31 @@ addToLibrary({
   qjs_new_extbuf__deps: ['$QJS'],
   qjs_new_extbuf: (ptr, len, rec, live, out) => {
     // same memory handed out again (StkFrames.buffer on every access): reuse the live mirror instead of growing the list
+    const hinted = QJS.HINT.delete(ptr);
     const old = QJS.MBY.get(ptr), oab = old && old.len === len ? old.w.deref() : undefined;
     if (oab) { wasmExports['qjs_ext_free'](rec); QJS.wr(out, oab); return; }
     const ab = new ArrayBuffer(len), mem = HEAPU8.slice(ptr, ptr + len);
     new Uint8Array(ab).set(mem);
     if (!live) { QJS.extfin.register(ab, { rec, ptr: -1, m: null }); QJS.wr(out, ab); return; }   // handed over: a plain copy
     QJS.EXT.set(ab, { ptr, len });
-    const m = { w: new WeakRef(ab), ptr, len, snap: mem, snap32: new Uint32Array(mem.buffer, 0, len >> 2) };
+    const m = { w: new WeakRef(ab), ptr, len, snap: mem, snap32: new Uint32Array(mem.buffer, 0, len >> 2), hinted };
     QJS.MIR.push(m);
     QJS.MBY.set(ptr, m);
     QJS.extfin.register(ab, { rec, ptr, m });
     QJS.wr(out, ab);
+  },
+  // the next qjs_new_extbuf of `ptr` makes a hinted mirror: it is synced only after qjs_mirror_touch(ptr) in a C call, not on every
+  // call (cost of a call then no longer grows with the bytes of all live mirrors)
+  qjs_mirror_hint__deps: ['$QJS'],
+  qjs_mirror_hint: (ptr) => { QJS.HINT.add(ptr); },
+  // C is about to read or write the memory at `ptr`: JS writes into its hinted mirror are copied in now (unless qjsMirrorIn(false)),
+  // and the mirror is refreshed from C memory when the outermost call returns
+  qjs_mirror_touch__deps: ['$QJS'],
+  qjs_mirror_touch: (ptr) => {
+    const m = QJS.MBY.get(ptr), ab = m && m.hinted && m.w.deref();
+    if (!ab) return;
+    if (QJS.mirrorIn && !QJS.DIRTY.has(m)) QJS.pull(m, ab);
+    QJS.DIRTY.add(m);
   },
   // pointer and size of the bytes of an ArrayBuffer (a copy that is written back when the outermost C call returns)
   // or of C memory; -1 when the value is no buffer
