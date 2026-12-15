@@ -601,3 +601,8 @@ Asked: can `~/Sources/phalanx/repl.js` run on a foreign engine through the qjs m
 - [ ] 21.6 after 21.3: run phalanx `smoke.sh` step 2 (pty session) with the runner in place of qjsm; real network through `lws.so` (a chat request) on each engine
 
 - [ ] 21.7 tools/tests: `make -f qjs-api-wrap/{jsc,v8,spidermonkey}.mk test` is 95 checks now (JS_LoadModule rejects instead of throwing); add a test for JS_DupContext/JS_FreeContext pairing and for JS_ExecutePendingJob on JSC; run phalanx smoke.sh step 2 with a runner
+- [ ] 21.6 result (2026-12-15, phalanx `smoke.sh` with `qjsm` replaced by each runner, same module path): qjsm passes (139 modules, 8 commands); qjs-sm, qjs-v8 and qjs-jsc import all 139 modules and fail the same five checks. Runner side:
+  - `process` is not defined (tui-overlay, menu-open): qjsm preloads `import process from 'process'; globalThis.process = process` (qjsm.c:4110), `preload_globals` in qjs-sm.c does not
+  - `import.meta.url` is not a `file://` URL, so `new URL('../lib/x.js', import.meta.url)` throws "Invalid URL" (keys-help; TODO 2 item `import.meta.url` of the main script, same cause)
+  - `--listen SOCK` of the REPL: "cannot listen on /tmp/or-sm-N.s: argument 1 must be of type SockAddr" (sockets.so `SockAddr` check fails, so the REPL exits 1); not analysed yet
+  Phalanx side (probably not the runners): `tests/test-delegates.js` calls `check()` at line 6 before `const check` at line 9, a TDZ error that qjsm swallows with exit 0 (an unhandled module rejection); `test-availability.js` ("providers is not defined") may be the same kind, not checked
