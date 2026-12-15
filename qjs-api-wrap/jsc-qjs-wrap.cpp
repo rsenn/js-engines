@@ -79,6 +79,7 @@ struct JSContext {
     JSGlobalContextRef g;
     JSObjectRef h;                    /* the prelude object, protected */
     JSObjectRef fproto;               /* Function.prototype, protected */
+    int ref = 1;                      /* JS_DupContext/JS_FreeContext count, the last free destroys */
 };
 
 struct FnRec {
@@ -454,7 +455,7 @@ extern "C" void *JS_GetRuntimeOpaque(JSRuntime *rt) { return rt->opaque; }
 extern "C" void JS_SetContextOpaque(JSContext *c, void *o) { c->opaque = o; }
 extern "C" void *JS_GetContextOpaque(JSContext *c) { return c->opaque; }
 extern "C" JSRuntime *JS_GetRuntime(JSContext *c) { return c->rt; }
-extern "C" JSContext *JS_DupContext(JSContext *c) { return c; }
+extern "C" JSContext *JS_DupContext(JSContext *c) { c->ref++; return c; }
 extern "C" void JS_RunGC(JSRuntime *rt) { qg_gc(rt->root); }
 extern "C" void JS_SetMemoryLimit(JSRuntime *, size_t) {}
 extern "C" void JS_SetGCThreshold(JSRuntime *, size_t) {}
@@ -492,6 +493,7 @@ extern "C" JSContext *JS_NewContext(JSRuntime *rt) {
 
 extern "C" void JS_FreeContext(JSContext *ctx) {
     if (!ctx) return;
+    if (--ctx->ref > 0) return;
     if (g_alive) {
         JSValueUnprotect(ctx->rt->root, ctx->h);
         JSValueUnprotect(ctx->rt->root, ctx->fproto);
@@ -1673,7 +1675,10 @@ static bool cmod_source(JSContext *ctx, JSModuleDef *m, std::string &src) {
 static bool hook_resolve(JSContextRef, const std::string &spec, const std::string &referrer, std::string &out, std::string &err) {
     JSContext *ctx = g_cur;
     if (referrer.empty() && g_mod_by_name.count(spec)) { out = spec; return true; }
-    if (!normalize_name(ctx, referrer, spec, out)) { err = pending_text(ctx); return false; }
+    /* the base of a relative name is the file the loader found, not the key the module was asked for ("serve") */
+    auto rit = g_mod_by_name.find(referrer);
+    const std::string &base = rit != g_mod_by_name.end() && !rit->second->name.empty() ? rit->second->name : referrer;
+    if (!normalize_name(ctx, base, spec, out)) { err = pending_text(ctx); return false; }
     return true;
 }
 
@@ -1761,11 +1766,35 @@ extern "C" JSValue JS_EvalFunction(JSContext *ctx, JSValue fun) {
     return from_jsc(ctx, p);
 }
 
+/* JS_LoadModule answers a promise that settles with the module namespace: the engine's own import() promise does that */
 extern "C" JSValue JS_LoadModule(JSContext *ctx, const char *basename, const char *filename) {
+    JSValue rf[2], promise = JS_NewPromiseCapability(ctx, rf);
+    if (JS_IsException(promise)) return promise;
     std::string full;
-    if (!normalize_name(ctx, basename ? basename : "", filename, full)) return JS_EXCEPTION;
-    JSModuleDef *m = load_module_def(ctx, full);
-    return m ? JS_EvalFunction(ctx, module_value(m)) : JS_EXCEPTION;
+    JSModuleDef *m = normalize_name(ctx, basename ? basename : "", filename, full) ? load_module_def(ctx, full) : nullptr;
+    JSValueRef e = nullptr;
+    JSObjectRef p = nullptr;
+    if (m) {
+        ENTER(ctx);
+        p = qg_import(CX(ctx), m->name, "", &e);
+    }
+    if (p) {
+        /* the engine's promise settles with the namespace: hand it on */
+        JSValue pv = from_jsc(ctx, p), cb[2] = { rf[0], rf[1] };
+        JSAtom then = JS_NewAtom(ctx, "then");
+        JSValue ret = JS_Invoke(ctx, pv, then, 2, cb);
+        JS_FreeAtom(ctx, then);
+        JS_FreeValue(ctx, ret);
+        JS_FreeValue(ctx, pv);
+    } else {
+        if (m && e) set_pending(ctx, e);
+        JSValue err = JS_GetException(ctx), ret = JS_Call(ctx, rf[1], JS_UNDEFINED, 1, &err);
+        JS_FreeValue(ctx, ret);
+        JS_FreeValue(ctx, err);
+    }
+    JS_FreeValue(ctx, rf[0]);
+    JS_FreeValue(ctx, rf[1]);
+    return promise;
 }
 
 extern "C" int JS_ResolveModule(JSContext *ctx, JSValueConst obj) {
@@ -1938,6 +1967,7 @@ extern "C" int JS_EnqueueJob(JSContext *ctx, JSJobFunc *fn, int argc, JSValueCon
 
 /* the queue runs by itself, nothing is left pending for the host */
 extern "C" int JS_ExecutePendingJob(JSRuntime *rt, JSContext **pctx) {
+    if (rt->cur) qg_drain(CX(rt->cur));
     if (pctx) *pctx = rt->cur;
     return 0;
 }

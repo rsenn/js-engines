@@ -107,6 +107,7 @@ struct JSContext {
     JSRuntime *rt;
     void *opaque;
     JS::PersistentRooted<JSObject *> *global;
+    int ref = 1;                      /* JS_DupContext/JS_FreeContext count, the last free destroys */
 };
 
 struct FnRec {
@@ -321,7 +322,7 @@ extern "C" void *JS_GetRuntimeOpaque(JSRuntime *rt) { return rt->opaque; }
 extern "C" void JS_SetContextOpaque(JSContext *c, void *o) { c->opaque = o; }
 extern "C" void *JS_GetContextOpaque(JSContext *c) { return c->opaque; }
 extern "C" JSRuntime *JS_GetRuntime(JSContext *c) { return c->rt; }
-extern "C" JSContext *JS_DupContext(JSContext *c) { return c; }
+extern "C" JSContext *JS_DupContext(JSContext *c) { c->ref++; return c; }
 extern "C" void JS_RunGC(JSRuntime *rt) { JS_GC(rt->cx); }
 extern "C" void JS_SetMemoryLimit(JSRuntime *, size_t) {}
 extern "C" void JS_SetGCThreshold(JSRuntime *, size_t) {}
@@ -352,6 +353,7 @@ extern "C" JSContext *JS_NewContext(JSRuntime *rt) {
 
 extern "C" void JS_FreeContext(JSContext *ctx) {
     if (!ctx) return;
+    if (--ctx->ref > 0) return;
     delete ctx->global;
     if (g_cur == ctx) g_cur = nullptr;
     if (ctx->rt->cur == ctx) ctx->rt->cur = nullptr;
@@ -1748,11 +1750,55 @@ extern "C" JSValue JS_EvalFunction(JSContext *ctx, JSValue fun) {
     return from_sm(ctx, rv);
 }
 
+/* JS_LoadModule answers a promise that settles with the module namespace (quickjs.c JS_LoadModuleInternal):
+   func_data = resolve, reject, the module value; the evaluation promise is chained to them */
+static JSValue load_module_fulfilled(JSContext *ctx, JSValueConst, int, JSValueConst *, int, JSValue *data) {
+    JSModuleDef *m = def_of(data[2]);
+    JSValue ns = m ? JS_GetModuleNamespace(ctx, m) : JS_UNDEFINED;
+    JSValue ret;
+    if (JS_IsException(ns)) {
+        JSValue err = JS_GetException(ctx);
+        ret = JS_Call(ctx, data[1], JS_UNDEFINED, 1, &err);
+        JS_FreeValue(ctx, err);
+    } else {
+        ret = JS_Call(ctx, data[0], JS_UNDEFINED, 1, &ns);
+        JS_FreeValue(ctx, ns);
+    }
+    JS_FreeValue(ctx, ret);
+    return JS_UNDEFINED;
+}
+
+static JSValue load_module_rejected(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv, int, JSValue *data) {
+    JSValueConst none = JS_UNDEFINED;
+    JSValue ret = JS_Call(ctx, data[1], JS_UNDEFINED, 1, argc > 0 ? argv : &none);
+    JS_FreeValue(ctx, ret);
+    return JS_UNDEFINED;
+}
+
 extern "C" JSValue JS_LoadModule(JSContext *ctx, const char *basename, const char *filename) {
+    JSValue rf[2], promise = JS_NewPromiseCapability(ctx, rf);
+    if (JS_IsException(promise)) return promise;
     std::string full;
-    if (!normalize_name(ctx, basename ? basename : "", filename, full)) return JS_EXCEPTION;
-    JSModuleDef *m = load_module_def(ctx, full);
-    return m ? JS_EvalFunction(ctx, module_value(m)) : JS_EXCEPTION;
+    JSModuleDef *m = normalize_name(ctx, basename ? basename : "", filename, full) ? load_module_def(ctx, full) : nullptr;
+    JSValue ev = m ? JS_EvalFunction(ctx, module_value(m)) : JS_EXCEPTION;
+    if (JS_IsException(ev)) {
+        JSValue err = JS_GetException(ctx), ret = JS_Call(ctx, rf[1], JS_UNDEFINED, 1, &err);
+        JS_FreeValue(ctx, ret);
+        JS_FreeValue(ctx, err);
+    } else {
+        JSValue data[3] = { rf[0], rf[1], module_value(m) };
+        JSValue cb[2] = { JS_NewCFunctionData(ctx, load_module_fulfilled, 0, 0, 3, data), JS_NewCFunctionData(ctx, load_module_rejected, 0, 0, 3, data) };
+        JSAtom then = JS_NewAtom(ctx, "then");
+        JSValue ret = JS_Invoke(ctx, ev, then, 2, cb);
+        JS_FreeAtom(ctx, then);
+        JS_FreeValue(ctx, ret);
+        JS_FreeValue(ctx, cb[0]);
+        JS_FreeValue(ctx, cb[1]);
+        JS_FreeValue(ctx, ev);
+    }
+    JS_FreeValue(ctx, rf[0]);
+    JS_FreeValue(ctx, rf[1]);
+    return promise;
 }
 
 extern "C" int JS_ResolveModule(JSContext *ctx, JSValueConst obj) {

@@ -579,3 +579,30 @@ helpers, cutils.c, libregexp.c, libunicode.c, libutf and `compat/qsort_r.c`; `QM
   `qjsm.c`) returns at once with the promise still pending; such code needs an async path (await from JS) in the browser.
 - `JS_NewBigInt64/Uint64` are library functions here, so C never produces the engine-internal short-bigint tag (7); `rd()`
   needs no case for it.
+
+## phalanx `repl.js` on qjs-sm, qjs-v8, qjs-jsc (probed 2026-12-15)
+
+`~/Sources/phalanx/repl.js` is a qjsm program: `std`/`os`, the qjs-modules JS libraries (`terminal/*`, `repl`, `fs`, `util`), the
+native modules that qjsm links in statically (`misc`, `textcode`, `sockets`, `path`, ...) and `lws.so`. Verified:
+
+- The runners find the statically linked modules only as `.so` from a shared qjs-modules build:
+  `Q=~/Sources/qjs-modules; B=$Q/build/x86_64-linux-gnu; QUICKJS_MODULE_PATH="$B;$Q/lib;/usr/local/lib/x86_64-linux-gnu/quickjs;/usr/local/lib/quickjs" LD_LIBRARY_PATH=$B`.
+  `LD_LIBRARY_PATH=$B` is needed because `misc.so` lists `syscallerror.so` as NEEDED by bare name. Without the path every
+  `import 'fs'|'util'|'terminal'|'textcode'|'sockets'` fails (the installed `x86_64-linux-gnu/quickjs` dir has no `misc.so`, `textcode.so`, `sockets.so`).
+- A native module that calls `js_std_*` needs the runner to export them: qjs-sm lacked `-Wl,--export-dynamic` (fixed, see ChangeLog).
+- With that, `repl.js --help` runs on all three runners, and all 139 `lib/*.js` of phalanx import on each (138 plus `wasm-bridge.js`,
+  which needs the `TextEncoder` global; qjsm preloads it through `globals`).
+- Starting the REPL: `lib/tui/chat-repl.js:286` reads `console.options`, which only qjs-modules' `console.js` global has; qjs-sm.c
+  preloads `globals` and `ConsoleSetup()` itself now (`--no-globals` skips it), so the runners start `repl.js` directly.
+- With those globals the REPL runs on all three (verified 2026-12-15, pty session, `/help`, a chat request and `/exit` with Ollama):
+  `OllamaClient.chat()` and `chatStream()` give the same answers as qjsm. Three wrapper bugs stood in the way, found with gdb:
+  1. `JS_DupContext` was a no-op while `JS_FreeContext` destroyed the context: qjs-modules' `jsfunc_free` pairs them
+     (`writer_free` after every `misc.ttyWrite(std.out, ...)`), so the live context was freed and the next call crashed
+     (`ctx->rt` = 0x100000000). Contexts now count references.
+  2. `JS_LoadModule` must return a promise that settles with the module NAMESPACE (quickjs.c `JS_LoadModuleInternal`), not
+     the evaluation promise (undefined); qjs-lws `js_module_namespace_sync("os")` got `undefined`, so no
+     `os.setReadHandler` was ever set and lws never serviced a socket. A missing or broken module rejects the promise.
+  3. JSC runs promise jobs only when the outermost API call returns: `JS_ExecutePendingJob` now calls `VM::drainMicrotasks`
+     (`qg_drain` in the glue), which `js_module_namespace_sync` needs.
+  Also: SpiderMonkey aborts in its static destructors on any `std.exit()` (a Mutex still in use), so qjs-sm leaves
+  through `_exit(status)` from an `on_exit` hook (glibc only, `QJS_SM_FAST_EXIT`).

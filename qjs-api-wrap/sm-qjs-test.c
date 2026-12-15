@@ -454,11 +454,14 @@ int main(int argc, char **argv) {
         /* failures: a missing module and a missing export are thrown, a throwing body rejects */
         {
             JSValue pm = JS_LoadModule(ctx, "", "lib/missing.js");
-            CHECK(JS_IsException(pm));
-            JS_FreeValue(ctx, JS_GetException(ctx));
+            CHECK(!JS_IsException(pm));
             JSValue pb = JS_LoadModule(ctx, "", "lib/bad.js");
-            CHECK(JS_IsException(pb));
-            JS_FreeValue(ctx, JS_GetException(ctx));
+            CHECK(!JS_IsException(pb));
+            JS_ExecutePendingJob(rt, &c2);
+            CHECK(JS_PromiseState(ctx, pm) == JS_PROMISE_REJECTED);
+            CHECK(JS_PromiseState(ctx, pb) == JS_PROMISE_REJECTED);
+            JS_FreeValue(ctx, pm);
+            JS_FreeValue(ctx, pb);
             JSValue pt = JS_LoadModule(ctx, "", "lib/throws.js");
             CHECK(!JS_IsException(pt));
             JS_ExecutePendingJob(rt, &c2);

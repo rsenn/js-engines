@@ -586,3 +586,18 @@ Files: `qjs-api-wrap/emscripten.mk`, `emscripten-qjs-wrap.cpp`, `emscripten-qjs-
 - [ ] 20.13 report the two bugs in BUGS to the owner of qjs-modules (`qjs-modules-writer-free-cast`: stream-utils.c `writer_free` calls a 1-argument finalizer through a 2-argument cast; deep.c `js_deep_clone` reads a value after `JS_FreeValue`); once fixed there, drop `QM_LINK = -sEMULATE_FUNCTION_POINTER_CASTS=1` from emscripten.mk and delete the BUGS entry
 - [ ] 20.14 WASI option (webassembly.sh, wasmtime): no JS engine there, so the shim does not apply; the route is a real QuickJS built with wasi-sdk and the modules registered (`js_init_module_*`), which gives a `qjs` for webassembly.sh. Not started; decide whether it is wanted
 - [ ] 20.15 keep `docs/emscripten.md` in step with the build targets and limits when 20.7 to 20.11 land; the README mentions it (done)
+
+## 21. phalanx `repl.js` on SpiderMonkey, V8 and JavaScriptCore (user 2026-12-15, in progress)
+
+Asked: can `~/Sources/phalanx/repl.js` run on a foreign engine through the qjs module wrappers? Answer: it runs on qjs-sm, qjs-v8 and qjs-jsc
+(REPL, chat, streaming) with the modules of a shared qjs-modules build. Facts and the recipe are in NOTES.md.
+
+- [x] 21.1 qjs-sm exports the quickjs-libc symbols (`--export-dynamic`), so `misc.so` loads (spidermonkey.mk)
+- [x] 21.2 qjs-jsc resolves a relative import against the found file (jsc-qjs-wrap.cpp `hook_resolve`)
+- [x] 21.3 SIGSEGV after `ready!`, and no lws I/O: JS_DupContext refcount, JS_LoadModule namespace promise, JSC job drain, qjs-sm exit (NOTES.md); chat + stream verified on all three
+- [ ] 21.4 installed runners and make install: the module path and `LD_LIBRARY_PATH` of NOTES.md are by hand; decide how the
+  runners learn the qjs-modules build (menu option, or a `qjs-<x>.env` next to the runner); the installed runners still lack 21.1 to 21.3 until `make install` (built only in a scratch dir so far)
+- [x] 21.5 qjs-sm.c preloads qjs-modules `globals` and `console` (silent when they are not on the module path; `--no-globals` skips it): phalanx repl.js runs without a wrapper
+- [ ] 21.6 after 21.3: run phalanx `smoke.sh` step 2 (pty session) with the runner in place of qjsm; real network through `lws.so` (a chat request) on each engine
+
+- [ ] 21.7 tools/tests: `make -f qjs-api-wrap/{jsc,v8,spidermonkey}.mk test` is 95 checks now (JS_LoadModule rejects instead of throwing); add a test for JS_DupContext/JS_FreeContext pairing and for JS_ExecutePendingJob on JSC; run phalanx smoke.sh step 2 with a runner

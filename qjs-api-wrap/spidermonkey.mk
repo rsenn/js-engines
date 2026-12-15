@@ -10,11 +10,14 @@ ROOT   := $(abspath $(HERE)..)
 SMOBJ  ?= $(ROOT)/build/spidermonkey-esr153-obj
 OUT    ?= $(ROOT)/build/qjs-api-wrap
 SYSLIBS ?= -ldl -lpthread
+# glibc: exit() runs SpiderMonkey's static destructors with the engine live and aborts (qjs-sm.c, on_exit)
+QJS_SM_DEFS ?= -DQJS_SM_FAST_EXIT
 # bionic (Android, Termux): mozglue logs through liblog, and the libc++ symbols it uses (std::string::push_back is
 # hidden in libc++_shared) come from the static libc++ of the NDK sysroot (the fake NDK of build-spidermonkey.sh's
 # Termux mode, or NDKLIB=<sysroot>/usr/lib/<triple>)
 ifneq ($(findstring android,$(shell $(CXX) -dumpmachine 2>/dev/null)),)
 NDKLIB ?= $(firstword $(wildcard $(ROOT)/build/fake-ndk/toolchains/llvm/prebuilt/*/sysroot/usr/lib/aarch64-linux-android))
+QJS_SM_DEFS :=
 SYSLIBS := -llog $(NDKLIB)/libc++_static.a $(NDKLIB)/libc++abi.a -Wl,--exclude-libs,libc++_static.a:libc++abi.a
 endif
 # modules built for QuickJS list libquickjs.so.<ver> as a dependency; a bundle gives the adapter that soname (and file name)
@@ -58,8 +61,8 @@ $(OUT)/quickjs-config.h:
 $(OUT)/quickjs-find-module.o: $(QJS)/quickjs-find-module.c $(OUT)/quickjs-config.h
 	$(CC) -O1 -g -fPIC -I$(OUT) -I$(QJS) -D_GNU_SOURCE -DHOST_SYSTEM_NAME='"$(shell $(CC) -dumpmachine)"' -c $< -o $@
 $(OUT)/qjs-sm: $(HERE)qjs-sm.c $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o $(OUT)/libqjs-sm.so
-	$(CC) -O1 -g -I$(QJS) -c $(HERE)qjs-sm.c -o $(OUT)/qjs-sm.o
-	$(CXX) $(OUT)/qjs-sm.o $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o -L$(OUT) -lqjs-sm -Wl,-rpath,'$$ORIGIN' -lm $(SYSLIBS) -o $@
+	$(CC) -O1 -g -I$(QJS) $(QJS_SM_DEFS) -c $(HERE)qjs-sm.c -o $(OUT)/qjs-sm.o
+	$(CXX) $(OUT)/qjs-sm.o $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o -L$(OUT) -lqjs-sm -Wl,-rpath,'$$ORIGIN' -Wl,--export-dynamic -lm $(SYSLIBS) -o $@
 shell: $(OUT)/qjs-sm
 
 # the host: plain C against the real quickjs.h, plus the unmodified example module

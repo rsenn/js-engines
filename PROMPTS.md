@@ -932,3 +932,11 @@ not in the export, so they carry the date only.
 ## 2026-12-03 21:56 - roman
 
 Track the work in blume
+
+## 2026-12-15 19:31 - roman
+
+> could we make ~/Sources/phalanx/repl.js run in a spidermonkey, V8 or JavaScriptCode runtime with the qjs module wrappers?
+
+## 2026-12-15 20:40 - roman
+
+> put the globals and console preload into qjs-sm.c

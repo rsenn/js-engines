@@ -27,6 +27,8 @@ JSObjectRef qg_import(JSContextRef ctx, const std::string &name, const std::stri
 bool qg_check_module(JSContextRef ctx, const std::string &name, const std::string &src, std::string &err);
 /* 0 pending, 1 fulfilled, 2 rejected, -1 not a promise */
 int qg_promise_state(JSContextRef ctx, JSObjectRef promise, JSValueRef *result);
+/* run the pending promise jobs now (JSC otherwise drains them when the outermost API call returns) */
+void qg_drain(JSContextRef ctx);
 /* the url of the running script, empty when unknown */
 std::string qg_current_script(JSContextRef ctx);
 /* a synchronous full collection, finalizers included (JSGarbageCollect is asynchronous) */

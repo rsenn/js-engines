@@ -219,6 +219,14 @@ int qg_promise_state(JSContextRef ctx, JSObjectRef promise, JSValueRef *result)
     }
 }
 
+void qg_drain(JSContextRef ctx)
+{
+    JSGlobalObject* g = global_of(ctx);
+    VM& vm = g->vm();
+    JSLockHolder locker(vm);
+    vm.drainMicrotasks();
+}
+
 std::string qg_current_script(JSContextRef)
 {
     return std::string();

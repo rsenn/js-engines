@@ -256,3 +256,17 @@
 - Emscripten flavour: JS_EvalFunction releases its function with a normal reference drop, iterator_next keeps the final value, handle slot 0 is reserved in init (stats count from 0)
 
 - docs/emscripten.md: the Emscripten flavour in one page (files, targets, use, what is implemented, limits, what is not this shim); the open work of TODO section 20 split into 20.7 to 20.15
+
+- qjs-sm links with -Wl,--export-dynamic (spidermonkey.mk), as qjs-v8 and qjs-jsc already did: qjs-modules' misc.so needs js_std_await from the runner, so on SpiderMonkey `import 'misc.so'` (and fs, util, terminal) failed to load; phalanx repl.js --help now runs on qjs-sm
+
+- qjs-jsc: a relative import inside a module that was found through QUICKJS_MODULE_PATH resolves against the file the loader found, not against the key the module was asked for (jsc-qjs-wrap.cpp, hook_resolve); `import 'serve'` failed with "could not load module './lws/context.js'", as SpiderMonkey and V8 never did; `make -f qjs-api-wrap/jsc.mk test` still passes its 93 checks
+
+- JS_DupContext/JS_FreeContext count references in the SpiderMonkey, V8 and JSC wrappers (the last free destroys the context): qjs-modules frees a duplicated context after every misc.ttyWrite(std.out, ...), which used to destroy the live context and crash the process; phalanx repl.js no longer segfaults after "ready!"
+
+- JS_LoadModule returns a promise that settles with the module namespace and rejects for a missing or broken module, as quickjs.c does (SpiderMonkey, V8, JSC): qjs-lws gets the `os` namespace, registers its os.setReadHandler fds, and HTTP/WebSocket I/O runs on the three runners; the 93 checks are 95 (missing.js and bad.js now give a rejected promise)
+
+- JSC: JS_ExecutePendingJob drains the microtask queue (qg_drain in jsc-qjs-glue.cpp, VM::drainMicrotasks), so C code that spins on it to wait for a promise ends with the promise settled
+
+- qjs-sm (SpiderMonkey): leaves through _exit(status) from an on_exit hook (QJS_SM_FAST_EXIT, glibc only), because SpiderMonkey's static destructors abort with a Mutex still in use on every std.exit(); phalanx /exit returns the right status
+
+- qjs-sm/qjs-v8/qjs-jsc (qjs-sm.c) load qjs-modules' `globals` and `console` before the script, as qjsm does (TextEncoder, console.options, ...), and stay silent when the modules are not on QUICKJS_MODULE_PATH; `--no-globals` skips it; phalanx repl.js starts without a wrapper script
