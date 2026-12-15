@@ -274,3 +274,5 @@
 - qjs-sm.c: the main module gets import.meta.url and import.meta.main (evaluated through JS_EVAL_FLAG_COMPILE_ONLY and js_module_set_import_meta, as qjs.c does), and the preload defines the `process` global as qjsm does; phalanx tests that build paths from import.meta.url run on the three runners
 
 - phalanx smoke.sh (qjsm replaced by qjs-sm, qjs-v8, qjs-jsc) passes on all three; qjs-modules' sockets module registered its SockAddr class without JS_NewClassID (fixed in ~/Sources/qjs-modules, uncommitted there), which only the wrappers noticed
+
+- the installed runners find qjs-modules' native modules without `QUICKJS_MODULE_PATH` or `LD_LIBRARY_PATH` once qjs-modules is installed with `QJSM_INSTALL_BUILTIN_NATIVE=ON` (misc, path, sockets, textcode, ... as .so); phalanx smoke.sh passes on qjs-sm and qjs-jsc, and on qjs-v8 except an intermittent exit 139 (BUGS)

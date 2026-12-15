@@ -948,3 +948,7 @@ Track the work in blume
 ## 2026-12-15 21:05 - roman
 
 > talk with 'phalanx' session and let it make item 4
+
+## 2026-12-15 21:40 - roman
+
+> write a plan for the complete, fully fledged tar builtin with granular and in-detail description to implement it as bounded tasks to some new file in doc/

@@ -595,8 +595,7 @@ Asked: can `~/Sources/phalanx/repl.js` run on a foreign engine through the qjs m
 - [x] 21.1 qjs-sm exports the quickjs-libc symbols (`--export-dynamic`), so `misc.so` loads (spidermonkey.mk)
 - [x] 21.2 qjs-jsc resolves a relative import against the found file (jsc-qjs-wrap.cpp `hook_resolve`)
 - [x] 21.3 SIGSEGV after `ready!`, and no lws I/O: JS_DupContext refcount, JS_LoadModule namespace promise, JSC job drain, qjs-sm exit (NOTES.md); chat + stream verified on all three
-- [ ] 21.4 installed runners and make install: the module path and `LD_LIBRARY_PATH` of NOTES.md are by hand; decide how the
-  runners learn the qjs-modules build (menu option, or a `qjs-<x>.env` next to the runner); the installed runners still lack 21.1 to 21.3 until `make install` (built only in a scratch dir so far)
+- [x] 21.4 (2026-12-16) with qjs-modules configured `-DQJSM_INSTALL_BUILTIN_NATIVE=ON` and installed (misc.so, path.so, sockets.so, textcode.so, ... land in `/usr/local/lib/x86_64-linux-gnu/quickjs`), the installed runners need neither `QUICKJS_MODULE_PATH` nor `LD_LIBRARY_PATH`; qjs-modules `qjsm-layout.cmake` now defaults the option to ON (2026-12-16), so a fresh `make install` does it
 - [x] 21.5 qjs-sm.c preloads qjs-modules `globals` and `console` (silent when they are not on the module path; `--no-globals` skips it): phalanx repl.js runs without a wrapper
 - [ ] 21.6 after 21.3: run phalanx `smoke.sh` step 2 (pty session) with the runner in place of qjsm; real network through `lws.so` (a chat request) on each engine
 
