@@ -20,9 +20,15 @@ char *js_module_normalize_path(JSContext *ctx, const char *base_name, const char
 JSModuleDef *js_module_loader_path(JSContext *ctx, const char *module_name, void *opaque, JSValueConst attributes);
 
 static int eval_buf(JSContext *ctx, const void *buf, size_t len, const char *name, int flags) {
-    JSValue v = JS_Eval(ctx, buf, len, name, flags);
-    if (!JS_IsException(v) && (flags & JS_EVAL_TYPE_MODULE))
-        v = js_std_await(ctx, v);
+    int module = flags & JS_EVAL_TYPE_MODULE;
+    JSValue v = JS_Eval(ctx, buf, len, name, module ? flags | JS_EVAL_FLAG_COMPILE_ONLY : flags);
+    if (module && !JS_IsException(v)) {
+        /* import.meta.url and .main of the main module, as qjs does */
+        js_module_set_import_meta(ctx, v, 1, 1);
+        v = JS_EvalFunction(ctx, v);
+        if (!JS_IsException(v))
+            v = js_std_await(ctx, v);
+    }
     int ret = 0;
     if (JS_IsException(v)) {
         js_std_dump_error(ctx);
@@ -50,7 +56,7 @@ static void fast_exit(int status, void *arg) { fflush(NULL); _exit(status); }
 /* what qjsm sets up before a script: the web globals (TextEncoder, ...) and qjs-modules' console (console.options).
    A silent no-op where the modules are not on QUICKJS_MODULE_PATH (a bare QuickJS tree) */
 static void preload_globals(JSContext *ctx) {
-    static const char src[] = "import 'globals';\nimport ConsoleSetup from 'console';\nConsoleSetup();\n";
+    static const char src[] = "import 'globals';\nimport ConsoleSetup from 'console';\nimport process from 'process';\nConsoleSetup();\nglobalThis.process ??= process;\n";
     JSValue v = JS_Eval(ctx, src, sizeof(src) - 1, "<preload>", JS_EVAL_TYPE_MODULE);
     if (!JS_IsException(v)) v = js_std_await(ctx, v);
     if (JS_IsException(v)) JS_FreeValue(ctx, JS_GetException(ctx));

@@ -270,3 +270,7 @@
 - qjs-sm (SpiderMonkey): leaves through _exit(status) from an on_exit hook (QJS_SM_FAST_EXIT, glibc only), because SpiderMonkey's static destructors abort with a Mutex still in use on every std.exit(); phalanx /exit returns the right status
 
 - qjs-sm/qjs-v8/qjs-jsc (qjs-sm.c) load qjs-modules' `globals` and `console` before the script, as qjsm does (TextEncoder, console.options, ...), and stay silent when the modules are not on QUICKJS_MODULE_PATH; `--no-globals` skips it; phalanx repl.js starts without a wrapper script
+
+- qjs-sm.c: the main module gets import.meta.url and import.meta.main (evaluated through JS_EVAL_FLAG_COMPILE_ONLY and js_module_set_import_meta, as qjs.c does), and the preload defines the `process` global as qjsm does; phalanx tests that build paths from import.meta.url run on the three runners
+
+- phalanx smoke.sh (qjsm replaced by qjs-sm, qjs-v8, qjs-jsc) passes on all three; qjs-modules' sockets module registered its SockAddr class without JS_NewClassID (fixed in ~/Sources/qjs-modules, uncommitted there), which only the wrappers noticed

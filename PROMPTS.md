@@ -940,3 +940,11 @@ Track the work in blume
 ## 2026-12-15 20:40 - roman
 
 > put the globals and console preload into qjs-sm.c
+
+## 2026-12-15 20:58 - roman
+
+> yes, fix 1, 2 and 3
+
+## 2026-12-15 21:05 - roman
+
+> talk with 'phalanx' session and let it make item 4

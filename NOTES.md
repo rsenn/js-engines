@@ -606,3 +606,6 @@ native modules that qjsm links in statically (`misc`, `textcode`, `sockets`, `pa
      (`qg_drain` in the glue), which `js_module_namespace_sync` needs.
   Also: SpiderMonkey aborts in its static destructors on any `std.exit()` (a Mutex still in use), so qjs-sm leaves
   through `_exit(status)` from an `on_exit` hook (glibc only, `QJS_SM_FAST_EXIT`).
+
+- phalanx `smoke.sh` passes on all three runners (2026-12-15), after: `process` in the qjs-sm.c preload; `import.meta.url` and `.main` of the main module (qjs-sm.c evaluates it with JS_EVAL_FLAG_COMPILE_ONLY, `js_module_set_import_meta`, `JS_EvalFunction`, as qjs.c does);
+  and qjs-modules `quickjs-sockets.c`, whose `js_sockets_init` called `JS_NewClass(rt, js_sockaddr_class_id, ...)` without `JS_NewClassID`: the id stayed 0, which real QuickJS tolerates by accident (qjsm works) and the wrappers treat as "no class", so every SockAddr getter threw "not a SockAddr object" and `--listen` failed. One line added in ~/Sources/qjs-modules (not committed there). A module that registers a class must call JS_NewClassID first.
