@@ -98,6 +98,9 @@ cross_args() {
   esac
 }
 global=$(printf '%s\n' "$plan" | sed -n 's/^global *//p')
+# a -D value like QUICKJS_SOURCES_ROOT=~/Sources/quickjs reaches cmake with the ~ unexpanded (no tilde expansion after `set --`): it
+# names no directory, and the qjs-* build falls back to a clone under third_party/
+global=${global//=\~\//=$HOME/}
 steps=$(printf '%s\n' "$plan" | grep -E '^(engine|wrap|install|qjs)-' || true)
 [ -n "$steps" ] || die "nothing is enabled in $conf"
 
@@ -190,6 +193,8 @@ while IFS= read -r line; do
 
     qjs-*)
       dir=$src/$name
+      # QJS_SRC unset: the qjs-* checkouts may sit beside quickjs/ in ~/Sources instead of inside it
+      [ -d "$dir" ] || [ -n "${QJS_SRC:-}" ] || ! [ -d "$HOME/Sources/$name" ] || dir=$HOME/Sources/$name
       if [ ! -d "$dir" ]; then echo "$name: $dir is missing" >&2; summary="$summary$name: MISSING"$'\n'; failed=1; break; fi
       state=$top/build/stack/$name.builddir
       if [ "$clean" = 1 ]; then

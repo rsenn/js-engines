@@ -278,3 +278,9 @@
 - the installed runners find qjs-modules' native modules without `QUICKJS_MODULE_PATH` or `LD_LIBRARY_PATH` once qjs-modules is installed with `QJSM_INSTALL_BUILTIN_NATIVE=ON` (misc, path, sockets, textcode, ... as .so); phalanx smoke.sh passes on qjs-sm and qjs-jsc, and on qjs-v8 except an intermittent exit 139 (BUGS)
 
 - phalanx smoke.sh no longer crashes intermittently on qjs-v8: qjs-modules' js_typedarray_prototype cached a reference it did not own (fixed there); 24 pty sessions under gdb, no crash (it was 2 of 12)
+
+- phalanx runs in a terminal on qjs-sm, qjs-v8 and qjs-jsc: qjs-modules compared objects by pointer (always unequal here) and let a missing SharedArrayBuffer global leave a pending TypeError; both fixed in qjs-modules (BUGS lists the callers that still compare by pointer)
+
+- circular objects are detected in inspect and deep on qjs-sm, qjs-v8 and qjs-jsc (qjs-modules compared them by pointer; fixed there)
+
+- `make install` (stack.sh) configures qjs-modules again: a `~` in a -D value such as QUICKJS_SOURCES_ROOT is expanded, and without QJS_SRC the qjs-* directories are also looked up in ~/Sources
