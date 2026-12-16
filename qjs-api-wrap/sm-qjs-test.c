@@ -159,6 +159,16 @@ int main(int argc, char **argv) {
         JS_FreeValue(ctx, v);
     }
     {
+        /* an embedded NUL stays in the string (JavaScriptCore built it from a C string and cut it there) */
+        JSValue v = JS_NewStringLen(ctx, "a\0b\xc3\xa9", 5);
+        size_t n = 0;
+        const char *s = JS_ToCStringLen(ctx, &n, v);
+        CHECK(s && n == 5 && !memcmp(s, "a\0b\xc3\xa9", 5));
+        JS_FreeCString(ctx, s);
+        JS_FreeValue(ctx, v);
+        CHECK(eval_int(ctx, "'a\\0b'.length") == 3);
+    }
+    {
         JSValue v = eval(ctx, "({a: 1, b: [1, 2, 3]})");
         CHECK(JS_IsObject(v));
         JSValue b = JS_GetPropertyStr(ctx, v, "b");

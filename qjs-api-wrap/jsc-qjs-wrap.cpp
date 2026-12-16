@@ -136,7 +136,27 @@ static Box *box_of(void *p) { return (Box *)((char *)p - 8); }
 /* a UTF-8 string as a JSStringRef, released at the end of the scope */
 struct S {
     JSStringRef s;
-    S(const char *p, size_t n) { std::string t(p, n); s = JSStringCreateWithUTF8CString(t.c_str()); }
+    S(const char *p, size_t n) {
+        if (!memchr(p, 0, n)) { std::string t(p, n); s = JSStringCreateWithUTF8CString(t.c_str()); return; }
+        /* an embedded NUL would end a C string: decode the UTF-8 here (a bad sequence becomes U+FFFD) */
+        std::vector<JSChar> u;
+        for (size_t i = 0; i < n;) {
+            unsigned char c = p[i];
+            uint32_t cp = 0xFFFD;
+            size_t len = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+            if (len == 1) { if (c < 0x80) cp = c; }
+            else if (i + len <= n) {
+                cp = c & (0xFF >> (len + 1));
+                for (size_t k = 1; k < len && cp != 0xFFFD; k++) {
+                    if ((p[i + k] & 0xC0) != 0x80) cp = 0xFFFD; else cp = (cp << 6) | (p[i + k] & 0x3F);
+                }
+            }
+            i += len;
+            if (cp >= 0x10000 && cp <= 0x10FFFF) { cp -= 0x10000; u.push_back((JSChar)(0xD800 + (cp >> 10))); u.push_back((JSChar)(0xDC00 + (cp & 0x3FF))); }
+            else u.push_back((JSChar)(cp > 0x10FFFF ? 0xFFFD : cp));
+        }
+        s = JSStringCreateWithCharacters(u.data(), u.size());
+    }
     explicit S(const char *p) { s = JSStringCreateWithUTF8CString(p); }
     explicit S(const std::string &t) { s = JSStringCreateWithUTF8CString(t.c_str()); }
     ~S() { JSStringRelease(s); }
