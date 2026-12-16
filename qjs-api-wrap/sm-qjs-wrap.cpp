@@ -1785,6 +1785,19 @@ extern "C" JSValue JS_LoadModule(JSContext *ctx, const char *basename, const cha
         JSValue err = JS_GetException(ctx), ret = JS_Call(ctx, rf[1], JS_UNDEFINED, 1, &err);
         JS_FreeValue(ctx, ret);
         JS_FreeValue(ctx, err);
+    } else if (JS_PromiseState(ctx, ev) != JS_PROMISE_PENDING) {
+        /* a module without top-level await is evaluated at once: settle the answer now, so a caller that is itself
+           inside a job (where no job can be run from here) does not need one (requireModule, lws's os lookup) */
+        JSValue data[3] = { rf[0], rf[1], module_value(m) };
+        if (JS_PromiseState(ctx, ev) == JS_PROMISE_FULFILLED) {
+            JSValue ret = load_module_fulfilled(ctx, JS_UNDEFINED, 0, nullptr, 0, data);
+            JS_FreeValue(ctx, ret);
+        } else {
+            JSValue err = JS_PromiseResult(ctx, ev), ret = JS_Call(ctx, rf[1], JS_UNDEFINED, 1, &err);
+            JS_FreeValue(ctx, ret);
+            JS_FreeValue(ctx, err);
+        }
+        JS_FreeValue(ctx, ev);
     } else {
         JSValue data[3] = { rf[0], rf[1], module_value(m) };
         JSValue cb[2] = { JS_NewCFunctionData(ctx, load_module_fulfilled, 0, 0, 3, data), JS_NewCFunctionData(ctx, load_module_rejected, 0, 0, 3, data) };

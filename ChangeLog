@@ -288,3 +288,5 @@
 - qjs-sm, qjs-v8 and qjs-jsc define registerHooks() (qjsm's module.registerHooks), requireModule(), locateModule() and builtins, and preload qjs-modules' `node` and `bun`: `node:` specifiers, `file://` imports, fetch, Request, Response, Headers, FormData, WebSocket and Bun work as on qjsm (the network globals come lazily from qjs-lws when `node` does not load)
 
 - JS_NewStringLen on JavaScriptCore keeps an embedded NUL (the string was cut there; std.loadFile of a binary file lost its NUL); sm-qjs-test.c checks it, 97 checks on each wrapper
+
+- JS_LoadModule on SpiderMonkey and V8 settles its promise at once for a module that needs no job (no top-level await); phalanx's lws requests (test-fetch-json-cache, test-context-recovery, test-openai-stream) work on qjs-sm and qjs-v8 when a module with top-level await (logger.js) is in the graph
