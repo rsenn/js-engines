@@ -6,8 +6,9 @@
  * loader (JS files and .so native modules found through QUICKJS_MODULE_PATH or
  * next to the importer), timers and the promise job loop.  The QuickJS
  * sources are used unmodified, only this file is new.  Before the script it
- * loads qjs-modules' `globals` and `console` when they are on the module path
- * (as qjsm does); --no-globals skips that.
+ * loads qjs-modules' `globals`, `console`, `node` and `bun` when they are on the module path
+ * (as qjsm does: fetch, Bun, node: specifiers, file:// imports); --no-globals skips that.  registerHooks(),
+ * requireModule(), locateModule() and builtins are defined here for them.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +19,204 @@
 /* bare module names ("opencv") are looked up on QUICKJS_MODULE_PATH, as qjs does */
 char *js_module_normalize_path(JSContext *ctx, const char *base_name, const char *name, void *opaque);
 JSModuleDef *js_module_loader_path(JSContext *ctx, const char *module_name, void *opaque, JSValueConst attributes);
+char *js_find_module(JSContext *ctx, const char *module_name);
+
+/* ---- module customization hooks: registerHooks() as in qjsm and Node's module.registerHooks()
+   Without a registered hook the loader is the plain one above.  With hooks every import goes through the JS
+   below: resolve hooks give the module's key (a path or a bare name), load hooks may hand back the source.
+   The globals the node and bun modules of qjs-modules expect (builtins, locateModule, requireModule) are here too. */
+static JSValue hooks_obj = JS_UNDEFINED;
+
+static int hooks_active(JSContext *ctx) {
+    int32_t n = 0;
+    if (!JS_IsObject(hooks_obj)) return 0;
+    JSValue v = JS_GetPropertyStr(ctx, hooks_obj, "n");
+    JS_ToInt32(ctx, &n, v);
+    JS_FreeValue(ctx, v);
+    return n > 0;
+}
+
+static char *hook_normalize(JSContext *ctx, const char *base, const char *name, void *opaque) {
+    if (!hooks_active(ctx)) return js_module_normalize_path(ctx, base, name, opaque);
+    JSValue fn = JS_GetPropertyStr(ctx, hooks_obj, "resolve");
+    JSValue args[2] = { JS_NewString(ctx, name), JS_NewString(ctx, base ? base : "") };
+    JSValue r = JS_Call(ctx, fn, hooks_obj, 2, args);
+    JS_FreeValue(ctx, fn);
+    JS_FreeValue(ctx, args[0]);
+    JS_FreeValue(ctx, args[1]);
+    if (JS_IsException(r)) return NULL;
+    const char *s = JS_ToCString(ctx, r);
+    char *ret = s ? js_strdup(ctx, s) : NULL;
+    if (s) JS_FreeCString(ctx, s);
+    JS_FreeValue(ctx, r);
+    return ret;
+}
+
+static JSModuleDef *hook_loader(JSContext *ctx, const char *name, void *opaque, JSValueConst attrs) {
+    if (!hooks_active(ctx)) return js_module_loader_path(ctx, name, opaque, attrs);
+    JSValue fn = JS_GetPropertyStr(ctx, hooks_obj, "load");
+    JSValue arg = JS_NewString(ctx, name);
+    JSValue r = JS_Call(ctx, fn, hooks_obj, 1, &arg);
+    JS_FreeValue(ctx, fn);
+    JS_FreeValue(ctx, arg);
+    if (JS_IsException(r)) return NULL;
+    JSValue src = JS_GetPropertyStr(ctx, r, "source"), fmt = JS_GetPropertyStr(ctx, r, "format");
+    JS_FreeValue(ctx, r);
+    if (!JS_IsString(src)) {
+        JS_FreeValue(ctx, src);
+        JS_FreeValue(ctx, fmt);
+        return js_module_loader_path(ctx, name, opaque, attrs);
+    }
+    const char *f = JS_IsString(fmt) ? JS_ToCString(ctx, fmt) : NULL;
+    int json = f && !strcmp(f, "json");
+    if (f) JS_FreeCString(ctx, f);
+    JS_FreeValue(ctx, fmt);
+    size_t len;
+    const char *s = JS_ToCStringLen(ctx, &len, src);
+    JS_FreeValue(ctx, src);
+    if (!s) return NULL;
+    static const char pre[] = "export default ";
+    size_t n = len + (json ? sizeof(pre) : 0) + 1;
+    char *buf = js_malloc(ctx, n);
+    if (!buf) { JS_FreeCString(ctx, s); return NULL; }
+    if (json) { memcpy(buf, pre, sizeof(pre) - 1); memcpy(buf + sizeof(pre) - 1, s, len); buf[sizeof(pre) - 1 + len] = ';'; len += sizeof(pre); }
+    else memcpy(buf, s, len);
+    JS_FreeCString(ctx, s);
+    JSValue func = JS_Eval(ctx, buf, len, name, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    js_free(ctx, buf);
+    if (JS_IsException(func)) return NULL;
+    js_module_set_import_meta(ctx, func, 1, 0);
+    JSModuleDef *m = JS_VALUE_GET_PTR(func);
+    JS_FreeValue(ctx, func);
+    return m;
+}
+
+static JSValue js_hook_normalize(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+    const char *name = JS_ToCString(ctx, argv[0]), *base = JS_ToCString(ctx, argv[1]);
+    JSValue ret = JS_EXCEPTION;
+    if (name && base) {
+        char *r = js_module_normalize_path(ctx, base, name, NULL);
+        if (r) { ret = JS_NewString(ctx, r); js_free(ctx, r); }
+    }
+    if (name) JS_FreeCString(ctx, name);
+    if (base) JS_FreeCString(ctx, base);
+    return ret;
+}
+
+static JSValue js_hook_read_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+    const char *path = JS_ToCString(ctx, argv[0]);
+    if (!path) return JS_EXCEPTION;
+    size_t len;
+    uint8_t *buf = js_load_file(ctx, &len, path);
+    JS_FreeCString(ctx, path);
+    if (!buf) return JS_NULL;
+    JSValue ret = JS_NewStringLen(ctx, (const char *)buf, len);
+    js_free(ctx, buf);
+    return ret;
+}
+
+/* locateModule(name): the file the module path has for name, else undefined */
+static JSValue js_locate_module(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+    const char *name = JS_ToCString(ctx, argv[0]);
+    if (!name) return JS_EXCEPTION;
+    char *f = js_find_module(ctx, name);
+    JS_FreeCString(ctx, name);
+    if (!f) return JS_UNDEFINED;
+    JSValue ret = JS_NewString(ctx, f);
+    js_free(ctx, f);
+    return ret;
+}
+
+/* requireModule(name): imports the module and runs jobs until it is loaded, returns its namespace */
+static JSValue js_require_module(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+    const char *name = JS_ToCString(ctx, argv[0]);
+    if (!name) return JS_EXCEPTION;
+    JSRuntime *rt = JS_GetRuntime(ctx);
+    JSContext *job_ctx;
+    JSValue p = JS_LoadModule(ctx, ".", name);
+    if (JS_IsException(p)) { JS_FreeCString(ctx, name); return p; }
+    while (JS_PromiseState(ctx, p) == JS_PROMISE_PENDING && JS_ExecutePendingJob(rt, &job_ctx) > 0) {}
+    int st = JS_PromiseState(ctx, p);
+    JSValue ret = st == JS_PROMISE_FULFILLED ? JS_PromiseResult(ctx, p)
+                : st == JS_PROMISE_REJECTED ? JS_Throw(ctx, JS_PromiseResult(ctx, p))
+                : JS_ThrowReferenceError(ctx, "module '%s' did not finish loading", name);
+    JS_FreeCString(ctx, name);
+    JS_FreeValue(ctx, p);
+    return ret;
+}
+
+static void install_hooks(JSContext *ctx) {
+    static const char src[] =
+    "(function(g, normalize, readFile) {\n"
+    "  const stack = [];\n"
+    "  const hex = c => '%' + (c.charCodeAt(0) + 256).toString(16).slice(1).toUpperCase();\n"
+    "  const bad = c => c.charCodeAt(0) <= 32 || c.charCodeAt(0) == 127 || '%#?'.includes(c);\n"
+    "  const toURL = k => (k.startsWith('/') ? 'file://' + Array.from(k, c => (bad(c) ? hex(c) : c)).join('') : k);\n"
+    "  const toKey = u => {\n"
+    "    if(!u.startsWith('file://')) return u;\n"
+    "    try { return decodeURIComponent(u.slice(7)); } catch(e) { return u.slice(7); }\n"
+    "  };\n"
+    "  const fail = (code, msg) => Object.assign(new Error(msg), { code });\n"
+    "  const resolveFrom = i => (spec, ctx) => {\n"
+    "    if(i < 0) {\n"
+    "      const s = toKey(spec);\n"
+    "      if(/^(data|https?):/.test(s)) return { url: s, shortCircuit: true };\n"
+    "      return { url: toURL(normalize(s, ctx?.parentURL ? toKey(ctx.parentURL) : '')), shortCircuit: true };\n"
+    "    }\n"
+    "    const h = stack[i].resolve;\n"
+    "    return h ? h(spec, ctx ?? {}, resolveFrom(i - 1)) : resolveFrom(i - 1)(spec, ctx);\n"
+    "  };\n"
+    "  const loadFrom = i => (url, ctx) => {\n"
+    "    if(i < 0) {\n"
+    "      const k = toKey(url);\n"
+    "      if(k.endsWith('.so')) return { format: 'addon', source: null, shortCircuit: true };\n"
+    "      if(!k.startsWith('/')) return { format: 'builtin', source: null, shortCircuit: true };\n"
+    "      const source = readFile(k);\n"
+    "      if(source === null) throw new ReferenceError(`could not load module '${k}'`);\n"
+    "      return { format: k.endsWith('.json') ? 'json' : 'module', source, shortCircuit: true };\n"
+    "    }\n"
+    "    const h = stack[i].load;\n"
+    "    return h ? h(url, ctx ?? {}, loadFrom(i - 1)) : loadFrom(i - 1)(url, ctx);\n"
+    "  };\n"
+    "  const hooks = {\n"
+    "    n: 0,\n"
+    "    resolve(spec, base) {\n"
+    "      const r = resolveFrom(stack.length - 1)(spec, { parentURL: base ? toURL(base) : undefined, conditions: ['node', 'import'], importAttributes: {} });\n"
+    "      if(typeof r?.url != 'string') throw fail('ERR_INVALID_RETURN_VALUE', 'a resolve hook must return { url }');\n"
+    "      return toKey(r.url);\n"
+    "    },\n"
+    "    load(key) {\n"
+    "      const r = loadFrom(stack.length - 1)(toURL(key), { format: undefined, conditions: ['node', 'import'], importAttributes: {} });\n"
+    "      let source = r?.source;\n"
+    "      if(source != null && typeof source != 'string') source = new TextDecoder().decode(source);\n"
+    "      return { format: r?.format, source };\n"
+    "    },\n"
+    "  };\n"
+    "  g.__hooks = hooks;\n"
+    "  g.registerHooks = function registerHooks(h) {\n"
+    "    if(typeof h?.resolve != 'function' && typeof h?.load != 'function') throw new TypeError('registerHooks needs a resolve or a load hook');\n"
+    "    stack.push(h);\n"
+    "    hooks.n = stack.length;\n"
+    "    const deregister = () => {\n"
+    "      const i = stack.indexOf(h);\n"
+    "      if(i >= 0) stack.splice(i, 1);\n"
+    "      hooks.n = stack.length;\n"
+    "    };\n"
+    "    return { deregister, [Symbol.dispose]: deregister };\n"
+    "  };\n"
+    "})(globalThis, __normalize, __readFile);\n";
+    JSValue g = JS_GetGlobalObject(ctx);
+    JS_SetPropertyStr(ctx, g, "__normalize", JS_NewCFunction(ctx, js_hook_normalize, "__normalize", 2));
+    JS_SetPropertyStr(ctx, g, "__readFile", JS_NewCFunction(ctx, js_hook_read_file, "__readFile", 1));
+    JS_SetPropertyStr(ctx, g, "locateModule", JS_NewCFunction(ctx, js_locate_module, "locateModule", 1));
+    JS_SetPropertyStr(ctx, g, "requireModule", JS_NewCFunction(ctx, js_require_module, "requireModule", 1));
+    JS_SetPropertyStr(ctx, g, "builtins", JS_NewArray(ctx));
+    JSValue v = JS_Eval(ctx, src, sizeof(src) - 1, "<hooks>", JS_EVAL_TYPE_GLOBAL);
+    if (JS_IsException(v)) js_std_dump_error(ctx);
+    JS_FreeValue(ctx, v);
+    hooks_obj = JS_GetPropertyStr(ctx, g, "__hooks");
+    JS_FreeValue(ctx, g);
+}
 
 static int eval_buf(JSContext *ctx, const void *buf, size_t len, const char *name, int flags) {
     int module = flags & JS_EVAL_TYPE_MODULE;
@@ -56,11 +255,36 @@ static void fast_exit(int status, void *arg) { fflush(NULL); _exit(status); }
 /* what qjsm sets up before a script: the web globals (TextEncoder, ...) and qjs-modules' console (console.options).
    A silent no-op where the modules are not on QUICKJS_MODULE_PATH (a bare QuickJS tree) */
 static void preload_globals(JSContext *ctx) {
-    static const char src[] = "import 'globals';\nimport ConsoleSetup from 'console';\nimport process from 'process';\nConsoleSetup();\nglobalThis.process ??= process;\n";
-    JSValue v = JS_Eval(ctx, src, sizeof(src) - 1, "<preload>", JS_EVAL_TYPE_MODULE);
-    if (!JS_IsException(v)) v = js_std_await(ctx, v);
-    if (JS_IsException(v)) JS_FreeValue(ctx, JS_GetException(ctx));
-    JS_FreeValue(ctx, v);
+    /* the second module is the Node and Bun layer of qjsm (registerHooks above); where it does not load, the network
+       globals of a browser come lazily from the qjs-lws modules */
+    static const char *const src[] = {
+        "import 'globals';\nimport ConsoleSetup from 'console';\nimport process from 'process';\nConsoleSetup();\nglobalThis.process ??= process;\n",
+        "try {\n"
+        "  await import('node');\n"
+        "  const bun = await import('bun');\n"
+        "  globalThis.Bun ??= bun.default;\n"
+        "} catch(e) {}\n"
+        "for(const [n, spec] of [['fetch', 'fetch'], ['Request', 'serve'], ['Response', 'serve'], ['Headers', 'lws/headers'], ['FormData', 'lws/formdata'], ['WebSocket', 'websocket']]) {\n"
+        "  if(n in globalThis) continue;\n"
+        "  const set = value => Object.defineProperty(globalThis, n, { value, writable: true, configurable: true });\n"
+        "  Object.defineProperty(globalThis, n, { configurable: true, set, get() {\n"
+        "    let v;\n"
+        "    try { v = requireModule(spec)[n]; } catch(e) {}\n"
+        "    if(v === undefined) delete globalThis[n]; else set(v);\n"
+        "    return v;\n"
+        "  } });\n"
+        "}\n",
+    };
+    for (size_t i = 0; i < sizeof(src) / sizeof(*src); i++) {
+        char name[16];
+        snprintf(name, sizeof(name), "<preload%zu>", i);
+        JSValue v = JS_Eval(ctx, src[i], strlen(src[i]), name, JS_EVAL_TYPE_MODULE);
+        if (!JS_IsException(v)) v = js_std_await(ctx, v);
+        int failed = JS_IsException(v);
+        if (failed) JS_FreeValue(ctx, JS_GetException(ctx));
+        JS_FreeValue(ctx, v);
+        if (i == 0 && failed) break;
+    }
 }
 
 int main(int argc, char **argv) {
@@ -85,11 +309,12 @@ int main(int argc, char **argv) {
     js_std_init_handlers(rt);
     JSContext *ctx = JS_NewContext(rt);
     if (!ctx) { fprintf(stderr, "qjs-sm: cannot create the context\n"); return 1; }
-    JS_SetModuleLoaderFunc2(rt, js_module_normalize_path, js_module_loader_path, js_module_check_attributes, NULL);
+    JS_SetModuleLoaderFunc2(rt, hook_normalize, hook_loader, js_module_check_attributes, NULL);
     js_std_add_helpers(ctx, argc - i + (file != NULL), argv + i - (file != NULL));
     js_init_module_std(ctx, "std");
     js_init_module_os(ctx, "os");
     JS_SetHostPromiseRejectionTracker(rt, js_std_promise_rejection_tracker, NULL);
+    install_hooks(ctx);
     if (globals) preload_globals(ctx);
 
     int ret = 0;
