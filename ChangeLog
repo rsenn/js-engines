@@ -276,3 +276,5 @@
 - phalanx smoke.sh (qjsm replaced by qjs-sm, qjs-v8, qjs-jsc) passes on all three; qjs-modules' sockets module registered its SockAddr class without JS_NewClassID (fixed in ~/Sources/qjs-modules, uncommitted there), which only the wrappers noticed
 
 - the installed runners find qjs-modules' native modules without `QUICKJS_MODULE_PATH` or `LD_LIBRARY_PATH` once qjs-modules is installed with `QJSM_INSTALL_BUILTIN_NATIVE=ON` (misc, path, sockets, textcode, ... as .so); phalanx smoke.sh passes on qjs-sm and qjs-jsc, and on qjs-v8 except an intermittent exit 139 (BUGS)
+
+- phalanx smoke.sh no longer crashes intermittently on qjs-v8: qjs-modules' js_typedarray_prototype cached a reference it did not own (fixed there); 24 pty sessions under gdb, no crash (it was 2 of 12)

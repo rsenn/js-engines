@@ -110,9 +110,3 @@ qjs-modules-writer-free-cast: `writer_free()` in `qjs-modules/src/stream-utils.c
   while another reference keeps the object alive; the shim now keeps freed boxes
   until the outermost C call returns). Found 2026-12-03 building qjs-modules
   for the browser; report to the qjs-modules project.
-
-qjs-v8-smoke-segv-intermittent: phalanx `smoke.sh` on qjs-v8 (qjsm shimmed to
-  the runner) ended with `repl exit status 139` in 1 of about 7 runs (a core dump
-  once before, 2026-12-15); the same script passes on qjs-sm and qjs-jsc and on
-  the other qjs-v8 runs. Not reproduced under a debugger yet. Repro: loop
-  `PATH=<dir with qjsm -> qjs-v8>:$PATH sh ~/Sources/phalanx/smoke.sh`.
