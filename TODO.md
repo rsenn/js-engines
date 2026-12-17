@@ -601,9 +601,27 @@ Asked: can `~/Sources/phalanx/repl.js` run on a foreign engine through the qjs m
 
 - [ ] 21.8 (2026-12-16) phalanx `tests/test-*.js` (174, `tests/run-test.sh` with `qjsm` shimmed to the runner): qjsm fails 19 (most need a tty). After registerHooks/node/bun in qjs-sm.c and the JSC embedded-NUL fix, still failing where qjsm passes:
   - [x] qjs-sm, qjs-v8: test-context-recovery, test-fetch-json-cache, test-openai-stream (2026-12-16): a module with top-level await (logger.js) puts the rest of the graph in a job; lws and requireModule then pumped jobs from inside a job, which SM and V8 cannot do; JS_LoadModule now settles its answer at once for a module that evaluated without await
-  - [ ] qjs-sm: test-shish-wasi exits 139 (core dump)
+  - [x] qjs-sm: test-shish-wasi exits 139 (fixed 2026-12-17, NOTES.md)
   - [ ] all three: test-exploration (duplicate `probeBrief` declaration in the test) and qjs-jsc test-lag (lib/lag.js parses `at fn` stack lines): sent to the phalanx session 2026-12-16
   - done: test-bounded-task (file:// import), test-shell-ui, test-shish-portable (fetch, Bun), test-file-refs on JSC (an embedded NUL cut a string)
-- [ ] 21.9 (2026-12-16) JS_LoadModule on JavaScriptCore always answers through a job: a module graph with top-level await followed by an lws request (`import tla.mjs; import lws...; fetch`) hangs on qjs-jsc (repro: scratchpad lw7.mjs, an `await Promise.resolve()` module imported before lws/context.js and an http client request); add a regression check for the synchronous answer to sm-qjs-test.c (SM and V8) once JSC has it too
+- [x] 21.9 (2026-12-17, JS_LoadModule answers at once on all three; the remaining hang is 22.7) (2026-12-16) JS_LoadModule on JavaScriptCore always answers through a job: a module graph with top-level await followed by an lws request (`import tla.mjs; import lws...; fetch`) hangs on qjs-jsc (repro: scratchpad lw7.mjs, an `await Promise.resolve()` module imported before lws/context.js and an http client request); add a regression check for the synchronous answer to sm-qjs-test.c (SM and V8) once JSC has it too
 - [ ] 21.7 tools/tests: `make -f qjs-api-wrap/{jsc,v8,spidermonkey}.mk test` is 95 checks now (JS_LoadModule rejects instead of throwing); add a test for JS_DupContext/JS_FreeContext pairing and for JS_ExecutePendingJob on JSC; run phalanx smoke.sh step 2 with a runner
 - [x] 21.6 phalanx `smoke.sh` with each runner in place of qjsm (2026-12-15): `smoke ok: 139 modules, repl started and ran 8 commands` on qjs-sm, qjs-v8 and qjs-jsc, as qjsm. Fixed on the way: `process` preload and `import.meta.url`/`.main` of the main module (qjs-sm.c), the SockAddr class id (a qjs-modules bug, see NOTES.md), and two phalanx test bugs (phalanx session). Not covered: smoke.sh itself still starts `qjsm`; the scratch copy only substitutes the name (a `RUNNER=` variable in phalanx's smoke.sh would do)
+
+## 22. shish as WASM inside qjs-sm, qjs-v8 and qjs-jsc (user 2026-12-17, queued behind 21.9)
+
+Asked: run shish's WASM builds (`~/Sources/shish/build/{emscripten,emscripten-all,emscripten-shutil}/shish.wasm`,
+`build/wasi-ttyshish-web.wasm`, `build/wasm32-unknown-wasi/shish.wasm`) in the three foreign-engine runners. Order:
+
+- [x] 22.1 finish 21.9 (JSC) + sm-qjs-test.c regression check + qjs-sm test-shish-wasi exit 139 (21.8)
+- [x] 22.2 survey: what qjs-modules / qjs-wasm / shish provide (shformat.wasm, shish.wasm, shutil.wasm), how the builds are produced
+- [x] 22.3 make each runner load and run the .wasm (WASI / Emscripten / shutil) end to end; a shish command through wasm
+- [x] 22.4 document the invocation (env vars, module path, .wasm paths) in NOTES.md; add a smoke/test check
+- [ ] 22.5 `make install ONLY=spidermonkey,v8,jsc` (+ qjs-modules if touched); phalanx smoke.sh and test-context-recovery, test-fetch-json-cache,
+  test-openai-stream, test-exploration, test-lag, test-file-refs, test-subagent-dir, test-shish-wasi, test-bounded-task, test-shell-ui,
+  test-shish-portable on qjs-sm/v8/jsc vs qjsm
+- [ ] 22.6 commit + push js-engines (and qjs-modules if touched), ChangeLog entries, no trailers
+
+- [ ] 22.7 JSC: a lazy global first read inside a module graph with top-level await (other than DOMException, now preloaded) still hangs; the nested drain
+  cannot be avoided without `VM::defaultMicrotaskQueue()` (not exported) or a synchronous module link of our own (jsc-qjs-glue.cpp)
+- [ ] 22.8 `wasi-tty/shish-web.wasm` (`wasi_tty` imports) is not run on the runners

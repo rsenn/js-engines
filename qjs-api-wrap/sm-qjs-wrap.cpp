@@ -224,6 +224,8 @@ extern "C" void __JS_FreeValue(JSContext *, JSValue v) {
 }
 extern "C" void __JS_FreeValueRT(JSRuntime *, JSValue v) { __JS_FreeValue(nullptr, v); }
 
+static bool g_destroying;     /* JS_FreeRuntime is destroying the engine context */
+
 static bool is_obj(JSValueConst v) { return JS_VALUE_GET_TAG(v) == JS_TAG_OBJECT; }
 
 /* the JSObject of a value, primitives become wrapper objects like in JS */
@@ -310,7 +312,9 @@ extern "C" void JS_FreeRuntime(JSRuntime *rt) {
         JS_FreeValue(nullptr, c.proto);
         c.proto = JS_UNDEFINED;
     }
+    g_destroying = true;
     JS_DestroyContext(rt->cx);
+    g_destroying = false;
     if (g_rt == rt) g_rt = nullptr;
     delete rt;
     JS_ShutDown();                  /* joins the helper threads, or exit() trips over their mutexes */
@@ -839,6 +843,10 @@ extern "C" void *JS_GetOpaque(JSValueConst obj, JSClassID id) {
     if (!is_obj(obj)) return nullptr;
     Box *b = box_of(JS_VALUE_GET_PTR(obj));
     if (b->b.kind == FINAL) return b->b.fin_id == id ? b->b.fin_opaque : nullptr;
+    /* the runtime is being destroyed: the GC finalizes every object in an order of its own and the rooted values of
+       other boxes are gone, so a finalizer that reads an object it keeps a reference to (a module of wasm.so, its
+       env) must see "none" */
+    if (g_destroying) return nullptr;
     JSObject *o = real_of(&to_sm(obj).toObject());
     if (!JS::GetClass(o) || class_id_of(o) != id) return nullptr;
     return JS::GetReservedSlot(o, 1).toPrivate();

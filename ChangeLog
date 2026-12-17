@@ -290,3 +290,8 @@
 - JS_NewStringLen on JavaScriptCore keeps an embedded NUL (the string was cut there; std.loadFile of a binary file lost its NUL); sm-qjs-test.c checks it, 97 checks on each wrapper
 
 - JS_LoadModule on SpiderMonkey and V8 settles its promise at once for a module that needs no job (no top-level await); phalanx's lws requests (test-fetch-json-cache, test-context-recovery, test-openai-stream) work on qjs-sm and qjs-v8 when a module with top-level await (logger.js) is in the graph
+
+- JS_LoadModule on JavaScriptCore settles its promise at once for a module that needs no job, as on SpiderMonkey and V8 (the microtasks are drained before the answer is handed out); sm-qjs-test.c checks both the synchronous answer and the one of a top-level await module, 99 checks on each wrapper
+- qjs-sm: leaving the process no longer crashes (exit 139) after wasm.so was loaded (phalanx test-shish-wasi): JS_GetOpaque answers NULL while JS_FreeRuntime destroys the engine, and qjs-modules `quickjs-wasm.c` finalizers tolerate a missing env
+- qjs-sm.c preload reads `globalThis.DOMException` outside of any module graph: lws/streams.js reads it while it evaluates, and a module loaded from inside a graph with top-level await never finishes on JavaScriptCore (phalanx lw7 repro, TODO.md 21.9)
+- shish built for WebAssembly runs on qjs-sm, qjs-v8 and qjs-jsc: `tests/wasm/run.sh` (Emscripten builds through `tests/wasm/emsh.mjs` on the engine's own WebAssembly, WASI builds through phalanx's test-shish-wasi.js and wasm.so), 15 of 15 ok

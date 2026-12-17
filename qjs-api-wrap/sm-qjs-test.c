@@ -118,6 +118,8 @@ static const struct { const char *name, *src; } mod_table[] = {
     { "lib/meta.js", "export const url = import.meta.url; export const main = import.meta.main;" },
     { "lib/usepoint.js", "import { Point } from 'point'; export const n = new Point(3, 4).norm();" },
     { "lib/bad.js", "import { nothing } from './b.js'; export const z = nothing;" },
+    { "lib/plain.js", "export const p = 5;" },
+    { "lib/tla.js", "await Promise.resolve(1); export const t = 6;" },
     { "lib/throws.js", "throw new Error('module body failed');" },
 };
 static int loads;
@@ -412,6 +414,15 @@ int main(int argc, char **argv) {
         JS_ExecutePendingJob(rt, &c2);
         CHECK(JS_PromiseState(ctx, pa) == JS_PROMISE_FULFILLED);
         JS_FreeValue(ctx, pa);
+        /* a module without top-level await settles its answer at once (callers inside a job cannot run one); one
+           with it answers after a job */
+        JSValue pp = JS_LoadModule(ctx, "", "lib/plain.js");
+        CHECK(JS_PromiseState(ctx, pp) == JS_PROMISE_FULFILLED);
+        JS_FreeValue(ctx, pp);
+        JSValue pt2 = JS_LoadModule(ctx, "", "lib/tla.js");
+        JS_ExecutePendingJob(rt, &c2);
+        CHECK(JS_PromiseState(ctx, pt2) == JS_PROMISE_FULFILLED);
+        JS_FreeValue(ctx, pt2);
         JSValue pe = eval(ctx, "'ok'");
         JS_FreeValue(ctx, pe);
         {

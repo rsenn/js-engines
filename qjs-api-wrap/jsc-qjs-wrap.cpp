@@ -1799,6 +1799,22 @@ extern "C" JSValue JS_LoadModule(JSContext *ctx, const char *basename, const cha
         p = qg_import(CX(ctx), m->name, "", &e);
     }
     if (p) {
+        /* import() settles through microtasks even for a module without top-level await: run them now, so a caller
+           that is itself inside a job still gets its answer at once (requireModule, lws's os lookup) */
+        JSValueRef res = nullptr;
+        int st = qg_promise_state(CX(ctx), p, &res);
+        if (st == 0) {
+            qg_drain(CX(ctx));
+            st = qg_promise_state(CX(ctx), p, &res);
+        }
+        if (st == 1 || st == 2) {
+            JSValue v = from_jsc(ctx, res), ret = JS_Call(ctx, rf[st == 1 ? 0 : 1], JS_UNDEFINED, 1, &v);
+            JS_FreeValue(ctx, ret);
+            JS_FreeValue(ctx, v);
+            JS_FreeValue(ctx, rf[0]);
+            JS_FreeValue(ctx, rf[1]);
+            return promise;
+        }
         /* the engine's promise settles with the namespace: hand it on */
         JSValue pv = from_jsc(ctx, p), cb[2] = { rf[0], rf[1] };
         JSAtom then = JS_NewAtom(ctx, "then");

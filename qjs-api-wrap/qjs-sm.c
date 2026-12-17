@@ -256,7 +256,9 @@ static void fast_exit(int status, void *arg) { fflush(NULL); _exit(status); }
    A silent no-op where the modules are not on QUICKJS_MODULE_PATH (a bare QuickJS tree) */
 static void preload_globals(JSContext *ctx) {
     /* the second module is the Node and Bun layer of qjsm (registerHooks above); where it does not load, the network
-       globals of a browser come lazily from the qjs-lws modules */
+       globals of a browser come lazily from the qjs-lws modules. DOMException is read here, outside of any module graph:
+       lws/streams.js reads it while it evaluates, and a module loaded from inside a graph with top-level await
+       never finishes on JavaScriptCore (TODO.md 21.9) */
     static const char *const src[] = {
         "import 'globals';\nimport ConsoleSetup from 'console';\nimport process from 'process';\nConsoleSetup();\nglobalThis.process ??= process;\n",
         "try {\n"
@@ -264,6 +266,7 @@ static void preload_globals(JSContext *ctx) {
         "  const bun = await import('bun');\n"
         "  globalThis.Bun ??= bun.default;\n"
         "} catch(e) {}\n"
+        "try { void globalThis.DOMException; } catch(e) {}\n"
         "for(const [n, spec] of [['fetch', 'fetch'], ['Request', 'serve'], ['Response', 'serve'], ['Headers', 'lws/headers'], ['FormData', 'lws/formdata'], ['WebSocket', 'websocket']]) {\n"
         "  if(n in globalThis) continue;\n"
         "  const set = value => Object.defineProperty(globalThis, n, { value, writable: true, configurable: true });\n"

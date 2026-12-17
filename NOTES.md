@@ -612,3 +612,28 @@ native modules that qjsm links in statically (`misc`, `textcode`, `sockets`, `pa
 - 2026-12-16: the runners need no `QUICKJS_MODULE_PATH`/`LD_LIBRARY_PATH` when qjs-modules is installed with `-DQJSM_INSTALL_BUILTIN_NATIVE=ON` (default OFF, so the modules qjsm links statically are not installed as .so otherwise); the .so files find libquickjs.so.1.4 and syscallerror.so through their RUNPATH. Verified with `env -u QUICKJS_MODULE_PATH -u LD_LIBRARY_PATH qjs-{sm,v8,jsc} -e "import('misc')"`.
 - 2026-12-16: qjs-sm.c carries the registerHooks machinery (a JS source in install_hooks, normalize and load functions in C): with a hook registered every import goes through JS, resolve hooks give the module key (path or bare name), a load hook that returns source gets it compiled by hook_loader. Modules evaluated by JS_Eval must have distinct names on JSC (two `<preload>` modules shared one registry entry). A requireModule() on V8 must not read JS_PromiseResult of a pending promise (fatal error in v8_Promise_Result). Remaining phalanx test failures per runner: TODO 21.8.
 - 2026-12-16: SM and V8 cannot run jobs from inside a job (js::RunJobs and the V8 microtask checkpoint do nothing when nested), unlike QuickJS: code that pumps `while(pending && JS_ExecutePendingJob())` (qjs-lws js_module_namespace_sync, requireModule in qjs-sm.c) inside a promise job saw a never-settling promise. After a module with top-level await the rest of the importing graph runs in a job, so lws requests failed (`dropped`, `closed before established`, a 10 s timeout). JS_LoadModule now settles at once when the evaluation promise is already settled. JSC still goes through a job (TODO 21.9).
+
+## shish.wasm on qjs-sm, qjs-v8 and qjs-jsc (verified 2026-12-17)
+
+- Two ways, both bounded by `tests/wasm/run.sh [RUNNER...]` (`SHISH=` picks the checkout, default `~/Sources/shish`; 15 of 15 ok on the three runners):
+  - **WASI preview1** (`build/wasi/shish.wasm`, `build/wasm32-unknown-wasi/shish.wasm`): phalanx's `lib/wasm-bridge.js` over the `wasm` module of
+    qjs-modules (`wasm.so`, backend wamr, in `/usr/local/lib/x86_64-linux-gnu/quickjs`). Run `PHALANX_SHISH_WASM=<wasm> tests/run-test.sh tests/test-shish-wasi.js`
+    with the runner linked as `qjsm` first on PATH. `build/wasi-tty/shish-web.wasm` imports `wasi_tty` as well and is not covered.
+  - **Emscripten** (`build/emscripten`, `emscripten-all`, `emscripten-shutil`): `qjs-sm tests/wasm/emsh.mjs <dir> shish -c 'echo hello'`. The engine's own
+    `WebAssembly` runs it (SpiderMonkey, V8 and JSC each have one; wasm.so is not involved). Three traps: the glue takes its node path only when
+    `process.versions.node` is set (else it wants `fetch`); V8 and JSC finish an async `WebAssembly.instantiate` only when the host pumps the engine's tasks,
+    which the runners do not, so the module is compiled synchronously through `Module.instantiateWasm`; `-sINVOKE_RUN` is off, `Module.callMain(args)` runs it.
+    The "keepRuntimeAlive() is set" line of the plain and shutil builds goes to stderr.
+- `wc` and other utilities are builtins of `emscripten-all` only; the plain and shutil builds know `echo` and the shell language.
+- qjs-sm exit 139 after loading `wasm.so`: at `JS_FreeRuntime` SpiderMonkey finalizes every object in an order of its own, and the Module finalizer
+  of wasm.so read its env through a reference whose rooted value was already gone. The wrapper answers NULL from `JS_GetOpaque` while it destroys
+  the context, and wasm.so's finalizers skip the backend free when the env is NULL.
+- JSC: a module loaded from inside a graph with top-level await (a lazy global read while lws/streams.js evaluates) hangs the main module: the nested
+  `drainMicrotasks` runs the continuation of the graph being evaluated. A nested drain cannot be skipped either (`requireModule('globals')` in the
+  preload needs it), and `VM::defaultMicrotaskQueue()` is not exported. The preload therefore reads `DOMException` up front; other lazy globals first read
+  inside such a graph remain open (TODO.md 22.7).
+- phalanx tests still failing on the runners after this (phalanx side): test-exploration (`redeclaration of const probeCells` on SM, V8 and JSC; qjsm accepts it),
+  test-lag on JSC (lib/lag.js reads QuickJS stack lines), test-subagent-dir (fails on qjsm too).
+- phalanx `smoke.sh` with each runner first on PATH as `qjsm` (2026-12-17): `smoke ok: 159 modules, repl started and ran 8 commands` on qjs-sm, qjs-v8 and
+  qjs-jsc at phalanx c6723d7. At the later phalanx HEAD (9d7c85c, `bootRepl` / `bootClient` hoisting in progress) the REPL step fails on all three runners
+  (`ReferenceError: availability is not defined` on V8) while qjsm passes: a phalanx refactor bug that QuickJS tolerates, not a runner problem.
