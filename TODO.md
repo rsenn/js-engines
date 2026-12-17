@@ -624,7 +624,13 @@ Asked: run shish's WASM builds (`~/Sources/shish/build/{emscripten,emscripten-al
 
 - [ ] 22.7 JSC: a lazy global first read inside a module graph with top-level await (other than DOMException, now preloaded) still hangs; the nested drain
   cannot be avoided without `VM::defaultMicrotaskQueue()` (not exported) or a synchronous module link of our own (jsc-qjs-glue.cpp)
-- [ ] 22.8 `wasi-tty/shish-web.wasm` (`wasi_tty` imports) is not run on the runners
+- [ ] 22.8 (2026-12-17) `wasi-tty/shish-web.wasm` (`wasi_tty` imports): `node:wasi` and wasm.so's WASI object know only preview1, so run it through shish's own JS host
+  `~/Sources/shish/web/wasi-host.js` (VFS, line discipline, `wasi_tty`): scripted keys (`tests/wasm/tty.mjs`, `echo hi` then ^D) work on Bun, Node, Deno, qjsm, qjs-sm, qjs-v8.
+  Gaps: (a) qjs-jsc hangs in `await WebAssembly.instantiate(mod, imports)` inside `spawn()` (wasi-host.js:1728; async wasm jobs are never pumped on JSC): make the jsc runner
+  settle `WebAssembly.compile/instantiate` (or define them over the synchronous constructors); (b) interactive use needs a real stdin provider for the host's `input`
+  (`read(max, timeoutMs)`, `sleep`): raw tty mode, a blocking read with a timeout (needs a poll primitive: none in QuickJS `os`, `fs.readSync` on Bun/Node blocks without one),
+  ^C -> `signal` abort, the `ESC [ 8 ; rows ; cols t` size report, a resize path; the web host uses a Worker + SharedArrayBuffer rings instead, and `os.Worker` is not in the Bun shim;
+  (c) the VFS is in memory: a VFS over the real file system (node:fs, QuickJS os) for `ls /`, `cat file` on the host; (d) phalanx's `lib/wasm-bridge.js` (wasm.so's WASI object) has no `wasi_tty` namespace (the installed wasm.so is the WAMR backend, verified 2026-12-17)
 - [x] 22.9 (2026-12-17) phalanx tests on Bun: os/std shims extended (mkdir, lstat, close, realpath, pipe, exec, waitpid, setRead/WriteHandler, FILE objects), qjs-modules libraries resolved
   by `matrix/hooks/bun-plugin.js` with no env vars, `quickjs:<name>` specifier agreed with the qjs-modules and phalanx sessions; smoke.sh and all 11 tests pass on Bun, `tests/runners/phalanx-matrix.sh` gives
   the five-runner table (NOTES.md). Left: 22.11, 22.12
