@@ -21,6 +21,13 @@ char *js_module_normalize_path(JSContext *ctx, const char *base_name, const char
 JSModuleDef *js_module_loader_path(JSContext *ctx, const char *module_name, void *opaque, JSValueConst attributes);
 char *js_find_module(JSContext *ctx, const char *module_name);
 
+/* quickjs:<name> names qjs-modules' or the engine's own module <name> where the bare name is ambiguous (os, util, repl,
+   process, ... are Node builtins on Bun and Node); qjsm's normalizer (qjs-modules src/qjsm.c) maps the same prefix */
+static char *normalize_quickjs(JSContext *ctx, const char *base, const char *name, void *opaque) {
+    if (!strncmp(name, "quickjs:", 8)) name += 8;
+    return js_module_normalize_path(ctx, base, name, opaque);
+}
+
 /* ---- module customization hooks: registerHooks() as in qjsm and Node's module.registerHooks()
    Without a registered hook the loader is the plain one above.  With hooks every import goes through the JS
    below: resolve hooks give the module's key (a path or a bare name), load hooks may hand back the source.
@@ -37,7 +44,7 @@ static int hooks_active(JSContext *ctx) {
 }
 
 static char *hook_normalize(JSContext *ctx, const char *base, const char *name, void *opaque) {
-    if (!hooks_active(ctx)) return js_module_normalize_path(ctx, base, name, opaque);
+    if (!hooks_active(ctx)) return normalize_quickjs(ctx, base, name, opaque);
     JSValue fn = JS_GetPropertyStr(ctx, hooks_obj, "resolve");
     JSValue args[2] = { JS_NewString(ctx, name), JS_NewString(ctx, base ? base : "") };
     JSValue r = JS_Call(ctx, fn, hooks_obj, 2, args);
@@ -95,7 +102,7 @@ static JSValue js_hook_normalize(JSContext *ctx, JSValueConst this_val, int argc
     const char *name = JS_ToCString(ctx, argv[0]), *base = JS_ToCString(ctx, argv[1]);
     JSValue ret = JS_EXCEPTION;
     if (name && base) {
-        char *r = js_module_normalize_path(ctx, base, name, NULL);
+        char *r = normalize_quickjs(ctx, base, name, NULL);
         if (r) { ret = JS_NewString(ctx, r); js_free(ctx, r); }
     }
     if (name) JS_FreeCString(ctx, name);

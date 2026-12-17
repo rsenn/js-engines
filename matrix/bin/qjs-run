@@ -15,10 +15,9 @@ node)
     [[ $# -gt 0 ]] || set -- -i
     exec node --import "$M/hooks/node-register.mjs" "$@" ;;
 bun)
-    # Bun's runtime plugins see only the entry file, so bare names go through NODE_PATH packages
-    export NODE_PATH="$OUT/node_modules${NODE_PATH:+:$NODE_PATH}"
-    if [[ $# -eq 0 ]]; then exec bun --preload "$M/hooks/bun-plugin.js" repl; fi
-    exec bun --preload "$M/hooks/bun-plugin.js" "$@" ;;
+    # bare names (shims, native modules, the JS libraries of qjs-modules) are resolved by the preload plugin: no NODE_PATH
+    if [[ $# -eq 0 ]]; then exec bun --no-install --preload "$M/hooks/bun-plugin.js" repl; fi
+    exec bun --no-install --preload "$M/hooks/bun-plugin.js" "$@" ;;
 deno)
     if [[ $# -eq 0 ]]; then exec deno repl -A --import-map "$QJS_ESM_DIR/importmap.json"; fi
     case "$1" in

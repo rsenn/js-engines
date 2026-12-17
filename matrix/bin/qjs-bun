@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# qjsm-compatible entry point on Bun: `qjs-bun script.js [args...]`, `qjs-bun -e CODE`. Module resolution (the native
+# modules, os/std shims, the JS libraries of qjs-modules) is done by hooks/bun-plugin.js: no environment variables needed.
+# Put a symlink named qjsm to it first on PATH to run phalanx (smoke.sh, tests/run-test.sh) on Bun.
+M="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+exec bun --no-install --preload "$M/hooks/bun-plugin.js" "$M/run-script.mjs" "$@"

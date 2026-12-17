@@ -41,7 +41,7 @@ $(ADAPTER): $(ROOT)/qjs-api-wrap/napi-qjs-wrap.cpp $(ROOT)/qjs-api-wrap/napi.mk
 esm: $(ADAPTER) $(HERE)probe.mjs
 	@test -n "$(PROBE)" || { echo "no bun, node or deno found" >&2; exit 1; }
 	@mkdir -p $(ESM); rm -f $(ESM)/*.mjs $(ESM)/modules.txt $(ESM)/skipped.txt $(ESM)/shims.txt
-	@for f in $(HERE)shims/*.mjs; do n=$$(basename $$f .mjs); cp $$f $(ESM)/$$n.mjs; mkdir -p $(OUT)/node_modules/$$n; ln -sf $(ESM)/$$n.mjs $(OUT)/node_modules/$$n/index.mjs; \
+	@for f in $(HERE)shims/*.mjs; do n=$$(basename $$f .mjs); sed 's|@ADAPTER@|$(ADAPTER)|' $$f > $(ESM)/$$n.mjs; mkdir -p $(OUT)/node_modules/$$n; ln -sf $(ESM)/$$n.mjs $(OUT)/node_modules/$$n/index.mjs; \
 	  printf '{"name":"%s","type":"module","main":"index.mjs"}' $$n > $(OUT)/node_modules/$$n/package.json; echo $$n >> $(ESM)/shims.txt; done
 	@echo '{"imports": {' > $(ESM)/importmap.json; sep=''; for n in $$(cat $(ESM)/shims.txt); do printf '%s"%s": "file://%s/%s.mjs"' "$$sep" "$$n" "$(ESM)" "$$n" >> $(ESM)/importmap.json; sep=', '; done; \
 	for n in $(MODULES); do \

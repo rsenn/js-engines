@@ -115,7 +115,8 @@ static JSValue from_napi(napi_env env, napi_value v) {
     case napi_object:
     case napi_function:
     case napi_external:  return box_new(JS_TAG_OBJECT, SCOPED, v);
-    default:             return JS_UNDEFINED;     /* symbol, bigint: not here */
+    case napi_symbol:    return box_new(JS_TAG_SYMBOL, SCOPED, v);      /* a symbol is held like an object: Symbol.iterator as a key */
+    default:             return JS_UNDEFINED;
     }
 }
 
@@ -134,6 +135,7 @@ static napi_value to_napi(napi_env env, JSValueConst v) {
     case JS_TAG_BIG_INT:
         napi_create_bigint_int64(env, box_of(JS_VALUE_GET_PTR(v))->b.big, &r);
         break;
+    case JS_TAG_SYMBOL:
     case JS_TAG_OBJECT: {
         Box *b = box_of(JS_VALUE_GET_PTR(v));
         if (b->b.kind == PERSIST) napi_get_reference_value(env, b->b.ref, &r);
@@ -638,7 +640,7 @@ extern "C" void JS_FreeCString(JSContext *, const char *p) { free((void *)p); }
 /* ------------------------------------------------------------------ atoms */
 
 /* a JSAtom is an index into a table of interned keys (string or array index) */
-struct AtomEnt { bool is_num; std::string s; uint32_t n; };
+struct AtomEnt { bool is_num; std::string s; uint32_t n; napi_ref sym = nullptr; };   /* sym: a symbol key (kept by reference) */
 static std::vector<AtomEnt> g_atoms(1);                     /* 0 = JS_ATOM_NULL */
 static std::unordered_map<std::string, JSAtom> g_atom_str;
 static std::unordered_map<uint32_t, JSAtom> g_atom_num;
@@ -659,7 +661,8 @@ static JSAtom atom_num(uint32_t n) {
 static napi_value atom_key(napi_env env, JSAtom a) {
     napi_value k;
     const AtomEnt &e = g_atoms[a < g_atoms.size() ? a : 0];
-    if (e.is_num) napi_create_uint32(env, e.n, &k);
+    if (e.sym) napi_get_reference_value(env, e.sym, &k);
+    else if (e.is_num) napi_create_uint32(env, e.n, &k);
     else napi_create_string_utf8(env, e.s.data(), e.s.size(), &k);
     return k;
 }
@@ -673,6 +676,18 @@ extern "C" JSAtom JS_ValueToAtom(JSContext *ctx, JSValueConst v) {
     if (JS_VALUE_GET_TAG(v) == JS_TAG_STRING) {
         Box *b = box_of(JS_VALUE_GET_PTR(v));
         return atom_str(b->b.str.data(), b->b.str.size());
+    }
+    if (JS_VALUE_GET_TAG(v) == JS_TAG_SYMBOL) {                   /* one atom per symbol, found by identity */
+        napi_value sv = to_napi(g_env, v), o;
+        for (size_t i = 1; i < g_atoms.size(); i++) {
+            bool same = false;
+            if (g_atoms[i].sym && napi_get_reference_value(g_env, g_atoms[i].sym, &o) == napi_ok &&
+                napi_strict_equals(g_env, sv, o, &same) == napi_ok && same) return (JSAtom)i;
+        }
+        AtomEnt e{false, std::string(), 0};
+        napi_create_reference(g_env, sv, 1, &e.sym);
+        g_atoms.push_back(e);
+        return (JSAtom)(g_atoms.size() - 1);
     }
     size_t n;
     const char *c = JS_ToCStringLen2(ctx, &n, v, 0);
@@ -1301,8 +1316,40 @@ extern "C" JSValue JS_EvalFunction(JSContext *c, JSValue fun) {
     JS_FreeValue(c, fun);
     return JS_ThrowInternalError(c, "JS_EvalFunction: module evaluation is not supported by the N-API adapter");
 }
-extern "C" JSValue JS_LoadModule(JSContext *c, const char *, const char *) {
-    return JS_ThrowInternalError(c, "JS_LoadModule: module loading is not supported by the N-API adapter");
+/* JS_LoadModule(base, name) answers a promise of the module namespace. Callers that cannot run jobs (lws's os lookup)
+   need it settled at once, but a module Bun's plugin loaded counts as async for require(): so the host (matrix/hooks/
+   bun-plugin.js) has the namespaces of os and std ready in globalThis.qjsNs, keyed by file, and maps the QuickJS names
+   ("os", "std", "lws/context.js") to files with globalThis.qjsResolve. Anything else goes through require(), then import(). */
+static napi_ref g_load_module = nullptr;
+extern "C" JSValue JS_LoadModule(JSContext *c, const char *basename, const char *filename) {
+    static const char helper[] =
+        "(name, base, resolve, reject) => {"
+        " const f = globalThis.qjsResolve?.(name) ?? name;"
+        " const abs = base && base.startsWith('/') ? base : process.cwd() + '/' + (base ?? '.') + '/x.js';"
+        " if (globalThis.qjsNs?.[f]) return resolve(globalThis.qjsNs[f]);"
+        " try { resolve(process.getBuiltinModule('node:module').createRequire(abs)(f)); }"
+        " catch (e) {"
+        "  if (e && e.code === 'ERR_REQUIRE_ASYNC_MODULE') import(f).then(resolve, reject); else reject(e);"
+        " } }";
+    napi_value fn, args[4], undef, r;
+    if (!g_load_module) {
+        napi_value src;
+        napi_create_string_utf8(g_env, helper, sizeof helper - 1, &src);
+        if (napi_run_script(g_env, src, &fn) != napi_ok) return fail(g_env, "JS_LoadModule: helper failed");
+        napi_create_reference(g_env, fn, 1, &g_load_module);
+    }
+    JSValue rf[2], promise = JS_NewPromiseCapability(c, rf);
+    if (JS_IsException(promise)) return promise;
+    napi_get_reference_value(g_env, g_load_module, &fn);
+    napi_get_undefined(g_env, &undef);
+    napi_create_string_utf8(g_env, filename, NAPI_AUTO_LENGTH, &args[0]);
+    napi_create_string_utf8(g_env, basename ? basename : ".", NAPI_AUTO_LENGTH, &args[1]);
+    args[2] = to_napi(g_env, rf[0]);
+    args[3] = to_napi(g_env, rf[1]);
+    napi_call_function(g_env, undef, fn, 4, args, &r);
+    JS_FreeValue(c, rf[0]);
+    JS_FreeValue(c, rf[1]);
+    return promise;
 }
 
 extern "C" int JS_ToInt64Clamp(JSContext *c, int64_t *pres, JSValueConst v, int64_t min, int64_t max, int64_t neg_offset) {
@@ -1422,11 +1469,143 @@ static napi_value js_load(napi_env env, napi_callback_info info) {
     return exports;
 }
 
+
+/* ---- fd readiness for the os shim (matrix/shims/os.mjs): setReadHandler / setWriteHandler ----
+   Bun gives a net.Socket made from an fd no handle to poll, so readiness comes from here: one watcher thread runs
+   poll(2) over every watched fd (ONE entry per fd, its mask the OR of read=1 and write=2, so a read and a write handler
+   on the same fd never register twice) and hands each ready fd to the JS dispatcher on the main thread. Level-triggered
+   as QuickJS's loop is: an fd is not polled again until its dispatch ran, and fires again while still ready. The fd
+   belongs to the caller and is never closed here. */
+#include <poll.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <mutex>
+#include <thread>
+
+struct FdWatch { int fd; int mask; bool pending; };
+struct FdEvent { int fd; int ready; };
+static std::mutex g_fdm;
+static std::vector<FdWatch> g_fdw;
+static int g_wake[2] = {-1, -1};
+static bool g_thread_started = false, g_tsfn_ref = false;
+static napi_threadsafe_function g_tsfn = nullptr;
+
+static void fd_wake() { if (g_wake[1] >= 0) { char c = 1; (void)!write(g_wake[1], &c, 1); } }
+
+static void fd_thread() {
+    for (;;) {
+        std::vector<pollfd> pf;
+        pf.push_back({g_wake[0], POLLIN, 0});
+        {
+            std::lock_guard<std::mutex> l(g_fdm);
+            for (auto &w : g_fdw)
+                if (!w.pending && w.mask) pf.push_back({w.fd, (short)(((w.mask & 1) ? POLLIN : 0) | ((w.mask & 2) ? POLLOUT : 0)), 0});
+        }
+        if (poll(pf.data(), pf.size(), -1) < 0) continue;
+        if (pf[0].revents) { char b[64]; while (read(g_wake[0], b, sizeof b) > 0) {} }
+        for (size_t i = 1; i < pf.size(); i++) {
+            if (!pf[i].revents) continue;
+            int ready = 0, ev = pf[i].revents;
+            if (ev & (POLLIN | POLLHUP | POLLERR)) ready |= 1;
+            if (ev & (POLLOUT | POLLERR)) ready |= 2;
+            if (ev & POLLNVAL) ready |= 4;
+            {
+                std::lock_guard<std::mutex> l(g_fdm);
+                bool found = false;
+                for (auto &w : g_fdw)
+                    if (w.fd == pf[i].fd && !w.pending) { w.pending = found = true; }
+                if (!found) continue;
+            }
+            napi_call_threadsafe_function(g_tsfn, new FdEvent{pf[i].fd, ready}, napi_tsfn_nonblocking);
+        }
+    }
+}
+
+static void fd_dispatch(napi_env env, napi_value js_cb, void *, void *data) {
+    FdEvent *e = (FdEvent *)data;
+    if (env && js_cb) {
+        napi_value args[2], undef, r;
+        napi_create_int32(env, e->fd, &args[0]);
+        napi_create_int32(env, e->ready, &args[1]);
+        napi_get_undefined(env, &undef);
+        if (napi_call_function(env, undef, js_cb, 2, args, &r) != napi_ok) {
+            bool pending = false;
+            napi_is_exception_pending(env, &pending);
+            if (pending) { napi_value ex; napi_get_and_clear_last_exception(env, &ex); napi_fatal_exception(env, ex); }
+        }
+    }
+    {
+        std::lock_guard<std::mutex> l(g_fdm);
+        for (auto &w : g_fdw) if (w.fd == e->fd) w.pending = false;
+    }
+    delete e;
+    fd_wake();
+}
+
+/* fdInit(dispatch(fd, ready)): ready bits 1 readable (or hangup/error), 2 writable (or error), 4 invalid fd */
+static napi_value js_fd_init(napi_env env, napi_callback_info info) {
+    size_t argc = 1; napi_value argv[1], name;
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (g_tsfn) return nullptr;
+    napi_create_string_utf8(env, "qjs-fd-watch", NAPI_AUTO_LENGTH, &name);
+    if (napi_create_threadsafe_function(env, argv[0], nullptr, name, 0, 1, nullptr, nullptr, nullptr, fd_dispatch, &g_tsfn) != napi_ok) {
+        napi_throw_error(env, nullptr, "fdInit: cannot create the dispatcher");
+        return nullptr;
+    }
+    napi_unref_threadsafe_function(env, g_tsfn);
+    return nullptr;
+}
+
+/* fdPipe() -> [read, write]: an anonymous blocking pipe (Node has none; the child of exec() gets one end as its stdin) */
+static napi_value js_fd_pipe(napi_env env, napi_callback_info) {
+    int p[2];
+    napi_value arr, v;
+    if (pipe2(p, O_CLOEXEC) != 0) return nullptr;
+    napi_create_array_with_length(env, 2, &arr);
+    for (uint32_t i = 0; i < 2; i++) { napi_create_int32(env, p[i], &v); napi_set_element(env, arr, i, v); }
+    return arr;
+}
+
+/* fdWatch(fd, mask): mask 1 read, 2 write, 0 stops watching; the loop stays alive while any fd is watched */
+static napi_value js_fd_watch(napi_env env, napi_callback_info info) {
+    size_t argc = 2; napi_value argv[2];
+    int32_t fd = -1, mask = 0;
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    napi_get_value_int32(env, argv[0], &fd);
+    napi_get_value_int32(env, argv[1], &mask);
+    if (!g_tsfn) { napi_throw_error(env, nullptr, "fdWatch: fdInit first"); return nullptr; }
+    if (!g_thread_started) {
+        if (pipe2(g_wake, O_NONBLOCK | O_CLOEXEC) != 0) { napi_throw_error(env, nullptr, "fdWatch: pipe failed"); return nullptr; }
+        g_thread_started = true;
+        std::thread(fd_thread).detach();
+    }
+    bool any;
+    {
+        std::lock_guard<std::mutex> l(g_fdm);
+        size_t i = 0;
+        while (i < g_fdw.size() && g_fdw[i].fd != fd) i++;
+        if (!mask) { if (i < g_fdw.size()) g_fdw.erase(g_fdw.begin() + i); }
+        else if (i < g_fdw.size()) g_fdw[i].mask = mask;
+        else g_fdw.push_back({fd, mask, false});
+        any = !g_fdw.empty();
+    }
+    if (any && !g_tsfn_ref) { napi_ref_threadsafe_function(env, g_tsfn); g_tsfn_ref = true; }
+    else if (!any && g_tsfn_ref) { napi_unref_threadsafe_function(env, g_tsfn); g_tsfn_ref = false; }
+    fd_wake();
+    return nullptr;
+}
+
 extern "C" napi_value napi_register_module_v1(napi_env env, napi_value exports) {
     g_env = env;
     napi_value fn;
     napi_create_function(env, "load", NAPI_AUTO_LENGTH, js_load, nullptr, &fn);
     napi_set_named_property(env, exports, "load", fn);
+    napi_create_function(env, "fdInit", NAPI_AUTO_LENGTH, js_fd_init, nullptr, &fn);
+    napi_set_named_property(env, exports, "fdInit", fn);
+    napi_create_function(env, "fdWatch", NAPI_AUTO_LENGTH, js_fd_watch, nullptr, &fn);
+    napi_set_named_property(env, exports, "fdWatch", fn);
+    napi_create_function(env, "fdPipe", NAPI_AUTO_LENGTH, js_fd_pipe, nullptr, &fn);
+    napi_set_named_property(env, exports, "fdPipe", fn);
     return exports;
 }
 #else

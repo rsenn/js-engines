@@ -649,5 +649,75 @@ native modules that qjsm links in statically (`misc`, `textcode`, `sockets`, `pa
   without prototype is null, not undefined (`Object.create(undefined)` throws).
 - shish.wasm on Bun: Emscripten builds run on Bun's own WebAssembly (`tests/wasm/emsh.mjs`, needs `require` from `node:module`), WASI builds on `node:wasi`
   (Bun 1.4.2 prints a `buf`/`bufLen` dump to stdout before the output) and on wasm.so with phalanx's `lib/wasm-bridge.js` (`matrix/bin/qjs-run bun`).
-- phalanx's own tests do not run on Bun: they `import 'os'`/`'std'` (the matrix shims have timers, readdir, stat, remove only: no `mkdir`, `lstat`, `close`,
-  `realpath`, pipes, exec) and the JS libraries of qjs-modules (`lws/context.js`, `terminal/style`, `serve`, in `/usr/local/lib/quickjs`) are not on Bun's NODE_PATH.
+- (2026-12-17, superseded below) phalanx's own tests did not run on Bun: the os/std shims lacked mkdir, lstat, close, realpath, pipes, exec, and the
+  qjs-modules JS libraries were not on Bun's NODE_PATH.
+
+## Bun as a peer runner (2026-12-17)
+
+`matrix/bin/qjs-bun` is Bun's `qjsm`: `qjs-bun script.js [args]`, `qjs-bun -e CODE`; link it as `qjsm` first on PATH and phalanx's own scripts
+(`smoke.sh`, `tests/run-test.sh`) run unchanged. No `QUICKJS_MODULE_PATH`, `LD_LIBRARY_PATH` or `NODE_PATH`: everything is done by
+`matrix/hooks/bun-plugin.js` (run with `bun --no-install --preload`), after `make -C matrix`.
+
+- **Why a source rewrite.** Bun does not offer bare specifiers to `onResolve`: `os` is Bun's builtin, `std` was shadowed by an npm package left in
+  Bun's auto-install cache (`~/.bun/install/cache/std@0.1.40`), and an unknown bare name gets auto-installed from npm (a `lodash` came in through
+  `@75lb/deep-merge`). So `--no-install` is on and the plugin's `onLoad` rewrites every bare import of a source as it loads (`qjsRewrite`):
+  a QuickJS shim (`std`), a native module (`lws`, `lws.so`, `misc`, ...), a JS library of qjs-modules (`lws/context.js`, `terminal`, `serve`, found on
+  `QUICKJS_MODULE_PATH`, default `/usr/local/lib/quickjs`) becomes the file's absolute path. Names Bun has as builtins stay Bun's.
+- **Specifier decision: `quickjs:<name>`.** Bare `os`, `util`, `repl`, `assert`, `process` are Node builtins on Bun, so code that means the QuickJS module writes
+  `quickjs:os` (and `quickjs:util`, `quickjs:repl`, ...). Bare `os` and `node:os` stay Bun's (`node:os` is Node's os; the shims use it). `quickjs:<name>`
+  resolves to the shim (`os`, `std`) or the qjs-modules module `<name>`. Inside the qjs-modules libraries themselves (files under the module path, written
+  for QuickJS) the bare `os`, `util`, `assert`, `repl`, `process`, `console`, `path` mean qjs-modules' (`quickOwned` in the plugin); `timers`, `url`, `events`,
+  `stream`, `fs` stay Bun's there (their qjs-modules versions sit on QuickJS's os/std; the `timers.js` library calling the shim's `os.setTimeout`, which
+  called the global it had replaced, recursed).
+- **Handoff chain (who did what).** js-engines asked qjs-modules (`src/qjsm.c`, `jsm_module_normalize_core()`) for the prefix: `quickjs:os`/`quickjs:std`
+  first (qjs-modules 4af3962f), then any name (c99b219e), installed in `/usr/local/bin/qjsm`; the wrappers qjs-sm, qjs-v8, qjs-jsc take their normalizer
+  from `quickjs-libc`, so js-engines did the same strip in `qjs-api-wrap/qjs-sm.c` (`normalize_quickjs`) and reinstalled them. The phalanx session switched its
+  `os` imports (105 of them) to `quickjs:os`, then `repl` and `util` to `quickjs:repl` / `quickjs:util` (`tools/extract-js.js` keeps bare `os`: it runs under bun and
+  wants Node's), and fixed what Bun's stricter parser and run found on its side (below). Nobody edited another session's tree. `import.meta.resolve('quickjs:os')` still returns the specifier unchanged on qjsm.
+- **os shim** (`matrix/shims/os.mjs`): real fds over `node:fs`; `open close read write seek mkdir remove rename symlink readlink realpath getcwd chdir readdir utimes stat lstat
+  kill isatty ttyGetWinSize signal exec waitpid pipe`, the O_/S_/SIG constants. `seek` keeps a position per fd (Node has no lseek). `exec` is `spawn`/`spawnSync` with the
+  fds as stdio; a non-blocking exec reports its status through `waitpid`, which polls `/proc/<pid>/stat` for a zombie when asked to block (the exit event cannot
+  fire while the thread blocks). `pipe()` is a real `pipe2` from the adapter (a FIFO opened twice was non-blocking, which the shish harness child read as EOF).
+  Not provided: `Worker`. **std shim**: `open fdopen popen tmpfile loadFile loadScript getenv setenv in out err Error` (FILE objects with own position, getline, printf, ...); `popen` runs the
+  command to completion when opened ('r') or closed ('w').
+- **`setReadHandler` / `setWriteHandler`** are implemented for every pollable fd (pipes, tty, sockets, FIFOs), natively: Bun gives a `net.Socket` made from an fd no
+  handle to poll (`_handle` is an empty object, no `readStart`; `data` never fires on a FIFO), so the adapter has a watcher thread running `poll(2)`
+  (`fdInit`/`fdWatch` in `napi-qjs-wrap.cpp`). One entry per fd with a read|write mask, so a read and a write handler on the same fd share one registration (no EEXIST);
+  `setWriteHandler(fd, null)` leaves the read handler alone. Level-triggered as QuickJS: an fd is polled again only after its handler ran. The fd stays the caller's: nothing
+  closes it, `os.close` works after the handlers are cleared. A fd found invalid (`POLLNVAL`, closed behind our back) drops its handlers. The `flags` argument is accepted
+  and ignored (QuickJS defines none). The watch keeps the event loop alive only while a handler is set. `matrix/tests/os-handlers.mjs` checks all of this.
+- **N-API adapter additions.** `JS_LoadModule` (lws's constructor looks up `os` through it and must be settled at once): the plugin preloads the namespaces of `os` and `std`
+  (`globalThis.qjsNs`) because a module loaded through a plugin counts as async for `require()`; other names go through `require()` then `import()`. JS **symbols** are values now
+  (`napi_symbol` boxed like an object, symbol atoms by identity): `Symbol.iterator` came back `undefined`, so qjs-lws's `to_valuearray` failed and the context constructor
+  crashed Bun (`strdup(NULL)` after a pending exception) as soon as `protocols` was set. `matrix/tests/adapter-lws.mjs`.
+- **Other Bun glue.** `console.options` (qjsm's inspect options, which `repl.js` reads) and `console.config` come from `matrix/run-script.mjs`; `-e CODE` runs through an
+  indirect eval with the rewrite applied.
+
+### phalanx on the five runners (2026-12-17, phalanx working tree after its `quickjs:` switch, `tests/runners/phalanx-matrix.sh`)
+
+Each runner linked as `qjsm` first on PATH, no `QUICKJS_MODULE_PATH` / `LD_LIBRARY_PATH` / `NODE_PATH`, bounded 4 GB / 120 s:
+
+| check | qjsm | qjs-sm | qjs-v8 | qjs-jsc | Bun |
+|---|---|---|---|---|---|
+| smoke.sh (213 modules, REPL ran 8 commands) | ok | ok | ok | ok | ok |
+| test-context-recovery | ok | ok | ok | ok | ok |
+| test-fetch-json-cache | ok | ok | ok | ok | ok |
+| test-openai-stream | ok | ok | ok | ok | ok |
+| test-exploration | ok | ok | ok | ok | ok |
+| test-lag | ok | ok | ok | FAIL | ok |
+| test-file-refs | ok | ok | ok | ok | ok |
+| test-subagent-dir | ok | ok | ok | ok | ok |
+| test-shish-wasi (*) | ok | ok | ok | ok | ok |
+| test-bounded-task | ok | ok | ok | ok | ok |
+| test-shell-ui | ok | ok | ok | ok | ok |
+| test-shish-portable | ok | ok | ok | ok | ok |
+
+(*) without `PHALANX_SHISH_WASM` the test skips the real wasm; `tests/wasm/run.sh bun` runs it (7 of 7 ok on Bun: three Emscripten builds, two WASI builds on `node:wasi` and on wasm.so;
+with `PHALANX_SHISH_WASM=build/wasi/shish.wasm` the phalanx test passes on Bun too). Only `test-lag` on JSC fails (`lib/lag.js` reads QuickJS stack lines), as before.
+
+- Failures that were phalanx's, found by Bun and fixed by the phalanx session: `test-exploration` declared `probeCells` twice (a SyntaxError in Bun's parser, QuickJS accepted it);
+  `lib/gateway/explore-run.js` read an undeclared `availability` (the "REPL step fails with `availability is not defined`" of 2026-12-17 above was this, not the hoisting refactor).
+  The earlier "test-bounded-task and test-subagent-dir fail on qjsm" and "exploration fails on sm/v8/jsc" no longer apply at this phalanx tree.
+- Bun-specific failures that were ours and are fixed: no `os`/`std` calls (shims), no module resolution (plugin), `JS_LoadModule` unsupported, symbols as keys (`protocols` crashed
+  `new LWSContext`), `setReadHandler` on a non-pollable socket handle, `pipe()` non-blocking (shish harness read EOF), `console.options` missing for qjs-modules' `repl`, `std.Error` and `std.loadScript` missing.
+

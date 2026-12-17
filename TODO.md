@@ -625,7 +625,9 @@ Asked: run shish's WASM builds (`~/Sources/shish/build/{emscripten,emscripten-al
 - [ ] 22.7 JSC: a lazy global first read inside a module graph with top-level await (other than DOMException, now preloaded) still hangs; the nested drain
   cannot be avoided without `VM::defaultMicrotaskQueue()` (not exported) or a synchronous module link of our own (jsc-qjs-glue.cpp)
 - [ ] 22.8 `wasi-tty/shish-web.wasm` (`wasi_tty` imports) is not run on the runners
-- [ ] 22.9 (2026-12-17) phalanx tests on Bun: the matrix `os` and `std` shims (matrix/shims) cover timers, readdir, stat and remove only; phalanx needs mkdir,
-  lstat, close, realpath, open/read/write on fds, pipes, exec/waitpid, and the JS libraries of qjs-modules (`/usr/local/lib/quickjs`) on NODE_PATH. Measure with
-  `matrix/bin/qjs-run bun matrix/run-script.mjs ~/Sources/phalanx/tests/test-<name>.js`
+- [x] 22.9 (2026-12-17) phalanx tests on Bun: os/std shims extended (mkdir, lstat, close, realpath, pipe, exec, waitpid, setRead/WriteHandler, FILE objects), qjs-modules libraries resolved
+  by `matrix/hooks/bun-plugin.js` with no env vars, `quickjs:<name>` specifier agreed with the qjs-modules and phalanx sessions; smoke.sh and all 11 tests pass on Bun, `tests/runners/phalanx-matrix.sh` gives
+  the five-runner table (NOTES.md). Left: 22.11, 22.12
+- [ ] 22.11 Bun: `os.dup2`, `os.Worker`, `os.waitpid` of a non-child and exit status of a signalled child are not provided or approximate (`matrix/shims/os.mjs`); `import.meta.resolve('quickjs:os')` returns the specifier unchanged on qjsm (qjs-modules)
+- [ ] 22.12 Deno and Node get the same plugin: the `quickjs:<name>` rewrite lives only in `matrix/hooks/bun-plugin.js`; node-hooks.mjs and the Deno import map still map bare `os`/`std` the old way
 - [ ] 22.10 Deno and Node rows of `make -C matrix check` re-run against the extended adapter (only Bun was re-run 2026-12-17)
