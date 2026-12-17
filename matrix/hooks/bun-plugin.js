@@ -13,7 +13,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const esm = process.env.QJS_ESM_DIR || join(here, '../../build/matrix/esm');
+// installed (lib/js-engines/bun/hooks) the shims sit in ../esm, in the repository in build/matrix/esm
+const esm = process.env.QJS_ESM_DIR || [join(here, '../esm'), join(here, '../../build/matrix/esm')].find((d) => existsSync(d)) || join(here, '../../build/matrix/esm');
 const libPath = (process.env.QUICKJS_MODULE_PATH || '/usr/local/lib/quickjs').split(/[;:]/).filter(Boolean);
 const builtin = new Set(builtinModules);
 // Node builtin names whose QuickJS library differs in API, so a QuickJS library importing them means qjs-modules' (the

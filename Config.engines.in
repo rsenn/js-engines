@@ -73,6 +73,11 @@ config WRAP_jsc__CHECK
 	bool "only the syntax check (make check)"
 endif
 
+config WRAP_bun
+	bool "N-API adapter and ESM shims for Bun (qjs-api-wrap/bun.mk)"
+	help
+	  Bun needs no engine build: this makes build/qjs-api-wrap/qjs-napi.node and build/matrix/esm, which qjs-bun uses.
+
 endmenu
 
 menu "Install the engines as script runners"
@@ -114,6 +119,16 @@ config INST_jsc__NAME
 	string "NAME: command name (empty: qjs-jsc)"
 config INST_jsc__STRIP
 	bool "STRIP: strip the installed libraries"
+	default y
+endif
+
+config INST_bun
+	bool "install qjs-bun (Bun as a runner: plugin, shims, N-API adapter; needs WRAP_bun built and bun on PATH)"
+if INST_bun
+config INST_bun__NAME
+	string "NAME: command name (empty: qjs-bun)"
+config INST_bun__STRIP
+	bool "STRIP: strip the installed adapter"
 	default y
 endif
 

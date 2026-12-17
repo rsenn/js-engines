@@ -984,3 +984,11 @@ Track the work in blume
 ## 2026-12-17 18:05 - roman
 
 > [screenshot of phalanx running on Bun: banner, tips and the likely-routes card, no earlier messages] wow!  but it doesn't read the cached session
+
+## 2026-12-17 20:10 - roman
+
+> [screenshot: `bun build/wasi-tty/shish-web.wasm` in ~/Sources/shish fails with "No WASI namespace found. Only wasi_unstable and wasi_snapshot_preview1 are supported", imports listed: wasi_tty:interrupted, wasi_tty:tcsetattr, wasi_tty:tcgetattr, wasi_snapshot_preview1:*] yeah, how could we run this under all runtimes, what are the gaps?
+
+## 2026-12-17 20:20 - roman
+
+> can you make the build wiring install qjs-bun to /usr/local/bin?

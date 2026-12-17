@@ -654,7 +654,7 @@ native modules that qjsm links in statically (`misc`, `textcode`, `sockets`, `pa
 
 ## Bun as a peer runner (2026-12-17)
 
-`matrix/bin/qjs-bun` is Bun's `qjsm`: `qjs-bun script.js [args]`, `qjs-bun -e CODE`; link it as `qjsm` first on PATH and phalanx's own scripts
+`matrix/bin/qjs-bun` is Bun's `qjsm` (installed to `/usr/local/bin/qjs-bun` by `make install ONLY=bun`, see below): `qjs-bun script.js [args]`, `qjs-bun -e CODE`; link it as `qjsm` first on PATH and phalanx's own scripts
 (`smoke.sh`, `tests/run-test.sh`) run unchanged. No `QUICKJS_MODULE_PATH`, `LD_LIBRARY_PATH` or `NODE_PATH`: everything is done by
 `matrix/hooks/bun-plugin.js` (run with `bun --no-install --preload`), after `make -C matrix`.
 
@@ -721,4 +721,13 @@ with `PHALANX_SHISH_WASM=build/wasi/shish.wasm` the phalanx test passes on Bun t
   The earlier "test-bounded-task and test-subagent-dir fail on qjsm" and "exploration fails on sm/v8/jsc" no longer apply at this phalanx tree.
 - Bun-specific failures that were ours and are fixed: no `os`/`std` calls (shims), no module resolution (plugin), `JS_LoadModule` unsupported, symbols as keys (`protocols` crashed
   `new LWSContext`), `setReadHandler` on a non-pollable socket handle, `pipe()` non-blocking (shish harness read EOF), `console.options` missing for qjs-modules' `repl`, `std.Error` and `std.loadScript` missing.
+
+### Installing qjs-bun (2026-12-17)
+
+`make install ONLY=bun` (symbols `WRAP_bun`, `INST_bun` in `Config.engines.in`; `make menuconfig` > engines): the `wrap-bun` step is `qjs-api-wrap/bun.mk` (the N-API adapter and the generated ESM shims
+through `make -C matrix esm`), `install-bun` is the `bun` case of `tools/kconfig/install-engine.sh`. Layout under `<prefix>/lib/js-engines/bun/`: `bin/qjs-bun`, `hooks/bun-plugin.js`,
+`run-script.mjs`, `esm/*.mjs`, `qjs-napi.node`; `<prefix>/bin/qjs-bun` is a relative link to `bin/qjs-bun`. The installed shims name the adapter relative to themselves
+(`new URL('../qjs-napi.node', import.meta.url)`), the plugin finds `../esm` before the repository's `build/matrix/esm`, so the tree can be moved (checked with the build adapter hidden).
+It needs `bun` on PATH at run time and the qjs-modules libraries/modules installed as for the other runners; no environment variable. phalanx `smoke.sh` passes with `/usr/local/bin/qjs-bun` linked as `qjsm`.
+Note: `install-engine.sh` computes `top` without `pwd -P`, so it can differ from the path the Makefiles baked into generated files (`/home/roman/Sources/js-engines` vs `/mnt/data/Projects/js-engines`): match patterns, not the literal path.
 

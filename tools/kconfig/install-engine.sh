@@ -9,6 +9,8 @@
 # as libquickjs.so.1.4, the name the QuickJS modules link against (libqjs-<x>.so and libquickjs.so are links to it).
 # OUT=dir takes the runner and the wrapper from there (default build/qjs-api-wrap, a cross build has its own), STRIPBIN=cmd
 # strips with that tool (llvm-strip for another architecture).
+# bun is no engine: it installs matrix/bin/qjs-bun with its plugin, run-script.mjs, the adapter and the generated ESM shims to
+# PREFIX/lib/js-engines/bun/ (the shims find the adapter next to themselves) and links PREFIX/bin/qjs-bun; needs `bun` at run time.
 # Exit 0: installed, 3: that engine has no runner yet, anything else: failed.
 # Called by `make stack STACKFLAGS=--install` for the INST_<engine> symbols of Config.engines.in.
 set -eu
@@ -18,6 +20,27 @@ name=; strip=0; out=; stripbin=strip
 for kv in "$@"; do case $kv in NAME=*) name=${kv#NAME=} ;; STRIP=*) strip=${kv#STRIP=} ;; OUT=*) out=${kv#OUT=} ;; STRIPBIN=*) stripbin=${kv#STRIPBIN=} ;; esac; done
 prefix=${prefix/#\~/$HOME}
 out=${out:-$top/build/qjs-api-wrap}
+
+if [ "$e" = bun ]; then
+  for f in build/qjs-api-wrap/qjs-napi.node build/matrix/esm/modules.txt matrix/bin/qjs-bun matrix/hooks/bun-plugin.js matrix/run-script.mjs; do
+    [ -f "$top/$f" ] || { echo "install-engine: $top/$f is missing: build it first (make stack with WRAP_bun, or make -f qjs-api-wrap/bun.mk)" >&2; exit 1; }
+  done
+  dest=$prefix/lib/js-engines/bun
+  rm -rf "$dest"; mkdir -p "$dest/bin" "$dest/hooks" "$dest/esm" "$prefix/bin"
+  install -m 755 "$top/build/qjs-api-wrap/qjs-napi.node" "$dest/qjs-napi.node"
+  [ "$strip" = 1 ] && "$stripbin" --strip-unneeded "$dest/qjs-napi.node"
+  install -m 755 "$top/matrix/bin/qjs-bun" "$dest/bin/qjs-bun"
+  install -m 644 "$top/matrix/hooks/bun-plugin.js" "$dest/hooks/bun-plugin.js"
+  install -m 644 "$top/matrix/run-script.mjs" "$dest/run-script.mjs"
+  # the shims name the adapter by its build path: point them at the copy next to them, so the tree can be moved
+  for f in "$top"/build/matrix/esm/*.mjs; do
+    sed -E "s|'[^']*/qjs-napi\\.node'|new URL('../qjs-napi.node', import.meta.url).pathname|" "$f" > "$dest/esm/$(basename "$f")"
+  done
+  : "${name:=qjs-bun}"
+  ln -sf "$(realpath -m --relative-to="$prefix/bin" "$dest/bin/qjs-bun")" "$prefix/bin/$name"
+  echo "install-engine: bun -> $dest, command $prefix/bin/$name"
+  exit 0
+fi
 
 case $e in
   spidermonkey) runner=qjs-sm; libs="libqjs-sm.so" ;;
