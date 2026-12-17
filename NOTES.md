@@ -690,6 +690,7 @@ native modules that qjsm links in statically (`misc`, `textcode`, `sockets`, `pa
   (`globalThis.qjsNs`) because a module loaded through a plugin counts as async for `require()`; other names go through `require()` then `import()`. JS **symbols** are values now
   (`napi_symbol` boxed like an object, symbol atoms by identity): `Symbol.iterator` came back `undefined`, so qjs-lws's `to_valuearray` failed and the context constructor
   crashed Bun (`strdup(NULL)` after a pending exception) as soon as `protocols` was set. `matrix/tests/adapter-lws.mjs`.
+- **console goes through `std.out.puts`.** qjsm's `console.log` writes through `std.out.puts` (stderr: `std.err.puts`), and phalanx's TUI replaces those to count every row it draws. Bun's own `console.log` bypasses them, so a resumed session's replay reached the terminal but not the TUI's accounting and the next repaint of the live panel overwrote it ("it doesn't read the cached session", 2026-12-17: the session was loaded, the history was drawn and then painted over). `matrix/run-script.mjs` routes `console.log/info/debug` and `warn/error` through the std shim (formatted with `node:util` `format`). Found by diffing the raw terminal streams of qjsm and Bun in tmux (`pipe-pane`).
 - **Other Bun glue.** `console.options` (qjsm's inspect options, which `repl.js` reads) and `console.config` come from `matrix/run-script.mjs`; `-e CODE` runs through an
   indirect eval with the rewrite applied.
 
