@@ -37,7 +37,8 @@ Example: `make -C matrix RUNTIMES='bun deno' MODULES='stk opencv nanovg glfw' ch
 
 ## Status
 
-- 31 of 34 prebuilt modules import on Bun, Node and Deno.
+- 51 of 51 prebuilt modules import on Bun (2026-12-17; the libraries `libonnxruntime_providers_*` are not QuickJS modules and are skipped). Deno and Node were last counted at 31 of 34 and not re-run.
+- A bare `lws.so` resolves as well as `lws` (an alias package per module for Bun).
 - `labsound`: the installed `.so` was broken until 2026-11-19 (`undefined symbol lab::IIRFilterNode`); rebuilt by the user, now imports on qjsm, bun, node and deno (19 exports).
 - SpiderMonkey: only the point.c-level proof of concept (`make -C matrix sm`); the core API milestone is not ported yet.
 - Modules that need QuickJS module loading (`JS_LoadModule`, `JS_EvalFunction`, bytecode) load, but those calls throw.

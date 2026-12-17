@@ -824,6 +824,65 @@ extern "C" JSValue JS_CallConstructor(JSContext *, JSValueConst fn, int argc, JS
     napi_value r;
     return call_result(napi_new_instance(g_env, to_napi(g_env, fn), argc, a.data(), &r), r);
 }
+extern "C" JSValue JS_CallConstructor2(JSContext *c, JSValueConst fn, JSValueConst new_target, int argc, JSValueConst *argv) {
+    /* N-API has no new.target for a call: Reflect.construct takes it */
+    napi_value recv, rc = js_global_fn(g_env, "Reflect", "construct", &recv), r;
+    napi_value arr, cargs[3];
+    napi_create_array_with_length(g_env, argc, &arr);
+    for (int i = 0; i < argc; i++) napi_set_element(g_env, arr, i, to_napi(g_env, argv[i]));
+    cargs[0] = to_napi(g_env, fn); cargs[1] = arr; cargs[2] = to_napi(g_env, new_target);
+    return call_result(napi_call_function(g_env, recv, rc, 3, cargs, &r), r);
+}
+extern "C" JS_BOOL JS_StrictEq(JSContext *, JSValueConst a, JSValueConst b) {
+    bool same = false;
+    napi_strict_equals(g_env, to_napi(g_env, a), to_napi(g_env, b), &same);
+    return same;
+}
+extern "C" JS_BOOL JS_IsError(JSContext *, JSValueConst v) {
+    bool r = false;
+    if (JS_VALUE_GET_TAG(v) == JS_TAG_OBJECT) napi_is_error(g_env, to_napi(g_env, v), &r);
+    return r;
+}
+extern "C" int JS_IsExtensible(JSContext *, JSValueConst v) {
+    if (JS_VALUE_GET_TAG(v) != JS_TAG_OBJECT) return 0;
+    napi_value recv, f = js_global_fn(g_env, "Object", "isExtensible", &recv), a = to_napi(g_env, v), r;
+    bool b = false;
+    if (napi_call_function(g_env, recv, f, 1, &a, &r) != napi_ok) return -1;
+    napi_get_value_bool(g_env, r, &b);
+    return b;
+}
+/* the runtime owns the objects: nothing is freed behind a value's back, and a constructor bit cannot be set */
+extern "C" JS_BOOL JS_IsLiveObject(JSRuntime *, JSValueConst) { return 1; }
+extern "C" JS_BOOL JS_SetConstructorBit(JSContext *, JSValueConst, JS_BOOL) { return 1; }
+extern "C" JS_BOOL JS_IsJobPending(JSRuntime *) { return 0; }
+/* a job is a microtask of the host's loop */
+struct NapiJob { JSContext *ctx; JSJobFunc *fn; int argc; std::vector<JSValue> argv; };
+static napi_value run_napi_job(napi_env env, napi_callback_info info) {
+    NapiJob *j = nullptr;
+    napi_get_cb_info(env, info, nullptr, nullptr, nullptr, (void **)&j);
+    JSValue r = j->fn(j->ctx, j->argc, j->argv.data());
+    JS_FreeValue(j->ctx, r);
+    for (JSValue v : j->argv) JS_FreeValue(j->ctx, v);
+    delete j;
+    return nullptr;
+}
+extern "C" int JS_EnqueueJob(JSContext *c, JSJobFunc *fn, int argc, JSValueConst *argv) {
+    NapiJob *j = new NapiJob{ c, fn, argc, {} };
+    for (int i = 0; i < argc; i++) j->argv.push_back(JS_DupValue(c, argv[i]));
+    napi_value f, recv, q = js_global_fn(g_env, "globalThis", "queueMicrotask", &recv), r;
+    if (napi_create_function(g_env, "job", NAPI_AUTO_LENGTH, run_napi_job, j, &f) != napi_ok) { delete j; return -1; }
+    return napi_call_function(g_env, recv, q, 1, &f, &r) == napi_ok ? 0 : -1;
+}
+/* quickjs-libc's blocking await: the host owns the loop, a promise cannot be waited for from native code */
+extern "C" JSValue js_std_await(JSContext *c, JSValue obj) {
+    JS_FreeValue(c, obj);
+    return JS_ThrowInternalError(c, "js_std_await: a promise cannot be awaited synchronously on the N-API adapter");
+}
+extern "C" uint8_t *JS_WriteObject(JSContext *c, size_t *psize, JSValueConst, int) {
+    *psize = 0;
+    JS_ThrowInternalError(c, "JS_WriteObject: bytecode and object serialization is not supported by the N-API adapter");
+    return nullptr;
+}
 extern "C" JSValue JS_Invoke(JSContext *c, JSValueConst thisv, JSAtom atom, int argc, JSValueConst *argv) {
     JSValue fn = JS_GetPropertyInternal(c, thisv, atom, thisv, 0);
     if (JS_IsException(fn)) return fn;
@@ -852,7 +911,8 @@ extern "C" int JS_SetPrototype(JSContext *, JSValueConst v, JSValueConst proto) 
 }
 
 extern "C" JSValue JS_GetClassProto(JSContext *c, JSClassID id) {
-    if (id >= g_classes.size()) return JS_UNDEFINED;
+    /* a class without a prototype answers null, as in QuickJS (class_proto starts as JS_NULL): Object.create(undefined) throws */
+    if (id >= g_classes.size() || JS_IsUndefined(g_classes[id].proto)) return JS_NULL;
     return JS_DupValue(c, g_classes[id].proto);
 }
 extern "C" JSValue JS_NewObjectClass(JSContext *c, int id) {
@@ -1070,6 +1130,27 @@ extern "C" JSValue JS_NewPromiseCapability(JSContext *, JSValue *resolving_funcs
     return from_napi(g_env, p);
 }
 
+extern "C" void JS_FreePropertyEnum(JSContext *c, JSPropertyEnum *tab, uint32_t len) {
+    if (!tab) return;
+    for (uint32_t i = 0; i < len; i++) JS_FreeAtom(c, tab[i].atom);
+    free(tab);
+}
+extern "C" JSValue JS_ToString(JSContext *c, JSValueConst v) {
+    napi_value r;
+    if (napi_coerce_to_string(g_env, to_napi(g_env, v), &r) != napi_ok) return fail(g_env, "cannot convert to string");
+    return from_napi(g_env, r);
+}
+/* new <kind>Array(...argv): an ArrayBuffer, offset and length as QuickJS takes them, or a length or an iterable */
+extern "C" JSValue JS_NewTypedArray(JSContext *, int argc, JSValueConst *argv, JSTypedArrayEnum kind) {
+    static const char *const names[] = { "Uint8ClampedArray", "Int8Array", "Uint8Array", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array",
+                                         "BigInt64Array", "BigUint64Array", "Float16Array", "Float32Array", "Float64Array" };
+    napi_value g, ctor, r;
+    std::vector<napi_value> a(argc ? argc : 1);
+    for (int i = 0; i < argc; i++) a[i] = to_napi(g_env, argv[i]);
+    napi_get_global(g_env, &g);
+    if (napi_get_named_property(g_env, g, names[kind], &ctor) != napi_ok) return fail(g_env, "no such typed array");
+    return call_result(napi_new_instance(g_env, ctor, argc, a.data(), &r), r);
+}
 extern "C" int JS_GetOwnPropertyNames(JSContext *, JSPropertyEnum **ptab, uint32_t *plen, JSValueConst obj, int flags) {
     napi_value o, recv, arr, key;
     if (!obj_of(g_env, obj, &o)) return -1;

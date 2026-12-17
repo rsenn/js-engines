@@ -55,6 +55,7 @@ esm: $(ADAPTER) $(HERE)probe.mjs
 	         [ -n "$$names" ] && echo "export const { $$names } = m;"; } > $(ESM)/$$n.mjs; \
 	       mkdir -p $(OUT)/node_modules/$$n; ln -sf $(ESM)/$$n.mjs $(OUT)/node_modules/$$n/index.mjs; \
 	       printf '{"name":"%s","type":"module","main":"index.mjs"}' $$n > $(OUT)/node_modules/$$n/package.json; \
+	       ln -sfn $$n $(OUT)/node_modules/$$n.so; \
 	       echo $$n >> $(ESM)/modules.txt; \
 	       printf '%s"%s": "file://%s/%s.mjs"' "$$sep" "$$n" "$(ESM)" "$$n" >> $(ESM)/importmap.json; sep=', '; \
 	       echo "  $$n: ok";; \

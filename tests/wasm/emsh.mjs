@@ -8,6 +8,10 @@
  * module is compiled synchronously through instantiateWasm instead. Exit status: the one of main().
  */
 import { readFileSync } from 'fs';
+import { createRequire } from 'module';
+
+/* Bun and node have no require in an ES module; the glue wants it for fs, path and crypto */
+globalThis.require ??= createRequire(import.meta.url);
 const [dir, name, ...args] = process.argv.slice(process.argv.findIndex(a => a.endsWith('emsh.mjs')) + 1);
 Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '22.0.0' }, configurable: true });
 let ready; const up = new Promise(r => (ready = r));

@@ -637,3 +637,17 @@ native modules that qjsm links in statically (`misc`, `textcode`, `sockets`, `pa
 - phalanx `smoke.sh` with each runner first on PATH as `qjsm` (2026-12-17): `smoke ok: 159 modules, repl started and ran 8 commands` on qjs-sm, qjs-v8 and
   qjs-jsc at phalanx c6723d7. At the later phalanx HEAD (9d7c85c, `bootRepl` / `bootClient` hoisting in progress) the REPL step fails on all three runners
   (`ReferenceError: availability is not defined` on V8) while qjsm passes: a phalanx refactor bug that QuickJS tolerates, not a runner problem.
+
+## Bun through the N-API adapter and phalanx (verified 2026-12-17)
+
+- `make -f qjs-api-wrap/napi.mk loader && make -C matrix RUNTIMES=bun check`: 51 of 51 prebuilt modules import on Bun 1.4.2 (`wasm.so`, `lws.so`, `misc.so` among them).
+  The adapter had been built on 2026-11-18 and lacked about a dozen C API functions that qjs-modules uses now (`undefined symbol: JS_StrictEq` and the
+  like, the ChangeLog lists them): after a qjs-modules change that uses a new API function the adapter has to follow, `nm -D <module>.so | grep ' U JS_'`
+  against `nm -D build/qjs-api-wrap/qjs-napi.node` shows the gap. Not modules: `libonnxruntime_providers_{tensorrt,cuda,shared}`.
+- Bun ignores the object a native constructor returns and has no `new.target`, so a constructor that reads `new_target.prototype` without a fallback to
+  the class prototype gets `undefined`: wasm.so's five constructors now fall back (`target_proto` in quickjs-wasm.c), and `JS_GetClassProto` of a class
+  without prototype is null, not undefined (`Object.create(undefined)` throws).
+- shish.wasm on Bun: Emscripten builds run on Bun's own WebAssembly (`tests/wasm/emsh.mjs`, needs `require` from `node:module`), WASI builds on `node:wasi`
+  (Bun 1.4.2 prints a `buf`/`bufLen` dump to stdout before the output) and on wasm.so with phalanx's `lib/wasm-bridge.js` (`matrix/bin/qjs-run bun`).
+- phalanx's own tests do not run on Bun: they `import 'os'`/`'std'` (the matrix shims have timers, readdir, stat, remove only: no `mkdir`, `lstat`, `close`,
+  `realpath`, pipes, exec) and the JS libraries of qjs-modules (`lws/context.js`, `terminal/style`, `serve`, in `/usr/local/lib/quickjs`) are not on Bun's NODE_PATH.
