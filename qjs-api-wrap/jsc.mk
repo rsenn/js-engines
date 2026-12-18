@@ -56,7 +56,7 @@ $(OUT)/quickjs-config.h:
 $(OUT)/quickjs-find-module.o: $(QJS)/quickjs-find-module.c $(OUT)/quickjs-config.h
 	$(CC) -O1 -g -fPIC -I$(OUT) -I$(QJS) -D_GNU_SOURCE -DHOST_SYSTEM_NAME='"$(shell $(CC) -dumpmachine)"' -c $< -o $@
 $(OUT)/qjs-jsc: $(HERE)qjs-sm.c $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o $(OUT)/libqjs-jsc.so
-	$(CC) -O1 -g -I$(QJS) -c $(HERE)qjs-sm.c -o $(OUT)/qjs-jsc.o
+	$(CC) -O1 -g -I$(QJS) -DQJS_SYNC_WASM -c $(HERE)qjs-sm.c -o $(OUT)/qjs-jsc.o
 	$(CXX) $(OUT)/qjs-jsc.o $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o -L$(OUT) -lqjs-jsc -Wl,-rpath,'$$ORIGIN' -Wl,--export-dynamic -lm -ldl -lpthread -o $@
 shell: $(OUT)/qjs-jsc
 

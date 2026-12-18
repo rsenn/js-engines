@@ -1,5 +1,5 @@
 // shish-web.wasm (wasi_tty build) through shish's own JS host, with scripted keys: prints `rc 0 "...echo hi..."` on success
-//   <runner> tests/wasm/tty.mjs   (~/Sources/shish/web/wasi-host.js and build/wasi-tty/shish-web.wasm; ok on bun node qjsm qjs-sm qjs-v8, hangs on qjs-jsc, TODO 22.8)
+//   <runner> tests/wasm/tty.mjs   (~/Sources/shish/web/wasi-host.js and build/wasi-tty/shish-web.wasm; ok on bun node qjsm qjs-sm qjs-v8 qjs-jsc; interactive: tests/wasm/shish-tty.mjs)
 import { readFileSync } from 'fs';
 import { createVfs, createHost, scriptedInput } from '/home/roman/Sources/shish/web/wasi-host.js';
 const p = '/home/roman/Sources/shish/build/wasi-tty/shish-web.wasm';

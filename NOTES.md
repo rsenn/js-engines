@@ -731,3 +731,16 @@ through `make -C matrix esm`), `install-bun` is the `bun` case of `tools/kconfig
 It needs `bun` on PATH at run time and the qjs-modules libraries/modules installed as for the other runners; no environment variable. phalanx `smoke.sh` passes with `/usr/local/bin/qjs-bun` linked as `qjsm`.
 Note: `install-engine.sh` computes `top` without `pwd -P`, so it can differ from the path the Makefiles baked into generated files (`/home/roman/Sources/js-engines` vs `/mnt/data/Projects/js-engines`): match patterns, not the literal path.
 
+### shish's wasi-tty build on every runtime (2026-12-17/18)
+
+`build/wasi-tty/shish-web.wasm` imports `wasi_tty` (`interrupted`, `tcgetattr`, `tcsetattr`) besides preview1, so `node:wasi`, Bun's WASI and wasm.so's `WASI` object refuse it
+(`No WASI namespace found`). shish's own JS host `web/wasi-host.js` (in-memory VFS, a line discipline written in JS, `wasi_tty`) runs it on all seven runtimes (`tests/wasm/tty.mjs`, scripted keys; in `tests/wasm/run.sh`).
+Interactive on a terminal: `<runner> tests/wasm/shish-tty.mjs [-c CMD]` (qjsm, qjs-sm, qjs-v8, qjs-jsc, qjs-bun, node; checked in tmux: echo, `$((6*7))`, Ctrl-C ending `sleep 30`, Ctrl-D, terminal restored). Facts:
+- The guest runs on the main thread and blocks, so there is no event loop to wait on: stdin is read non-blocking (`misc.fcntl` O_NONBLOCK) and polled every 5 ms in the host's `input.read/ready/sleep`; the real terminal is raw with
+  ISIG off (`misc.ttySetRaw(0, false, true)`: `os.ttySetRaw` keeps ISIG, so ^C killed the runner and its tmux pane); a Ctrl-C while the guest computes is found by `input.flag.peek()` (its `interrupted()` import) looking at the keys waiting
+  on stdin; a changed window size is sent as the `ESC [ 8 ; rows ; cols t` report the host's line discipline reads.
+- JSC and V8: `WebAssembly.compile` and `instantiate` run on the engine's task queue, which the runners do not pump (JSC: neither promise ever settles, V8: only `instantiate(module)` does): qjs-sm.c (`QJS_SYNC_WASM`, set in jsc.mk and v8.mk) replaces both by
+  promises over the synchronous constructors. SpiderMonkey needs nothing.
+- JSC: `JSObjectGetArrayBufferBytesPtr` gives no pointer for the buffer of a `WebAssembly.Memory`, so `TextDecoder.decode(new Uint8Array(memory.buffer))` threw `not an ArrayBuffer`: `JS_GetArrayBuffer` falls back to a typed array over it (`jsc-qjs-wrap.cpp`).
+- The earlier doc `shish/doc/wasm-runtimes.md` (2026-12-10) says wasm3 is qjsm's default and fails with `unknown memory`: the installed wasm.so is WAMR 2.4.3 (`import('wasm').backend`).
+

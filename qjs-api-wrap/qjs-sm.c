@@ -259,6 +259,29 @@ static int has_import(const char *s, size_t n) {
 static void fast_exit(int status, void *arg) { fflush(NULL); _exit(status); }
 #endif
 
+#ifdef QJS_SYNC_WASM
+/* WebAssembly.compile and instantiate(bytes | module) finish their work on the engine's own task queue, which this host does
+   not pump: on JavaScriptCore neither promise ever settles, on V8 only instantiate(module) does. The synchronous
+   constructors work on all three, so the promise functions are made over them (the work blocks, the promises settle). */
+static void sync_wasm(JSContext *ctx) {
+    static const char src[] =
+        "(function(W) {\n"
+        "  if(!W || !W.Module || !W.Instance) return;\n"
+        "  const def = (n, f) => Object.defineProperty(W, n, { value: f, writable: true, configurable: true });\n"
+        "  def('compile', b => new Promise((res, rej) => { try { res(new W.Module(b)); } catch(e) { rej(e); } }));\n"
+        "  def('instantiate', (src, imports) => new Promise((res, rej) => {\n"
+        "    try {\n"
+        "      if(src instanceof W.Module) res(new W.Instance(src, imports));\n"
+        "      else { const module = new W.Module(src); res({ module, instance: new W.Instance(module, imports) }); }\n"
+        "    } catch(e) { rej(e); }\n"
+        "  }));\n"
+        "})(globalThis.WebAssembly);\n";
+    JSValue v = JS_Eval(ctx, src, sizeof(src) - 1, "<wasm>", JS_EVAL_TYPE_GLOBAL);
+    if (JS_IsException(v)) JS_FreeValue(ctx, JS_GetException(ctx));
+    JS_FreeValue(ctx, v);
+}
+#endif
+
 /* what qjsm sets up before a script: the web globals (TextEncoder, ...) and qjs-modules' console (console.options).
    A silent no-op where the modules are not on QUICKJS_MODULE_PATH (a bare QuickJS tree) */
 static void preload_globals(JSContext *ctx) {
@@ -325,6 +348,9 @@ int main(int argc, char **argv) {
     js_init_module_os(ctx, "os");
     JS_SetHostPromiseRejectionTracker(rt, js_std_promise_rejection_tracker, NULL);
     install_hooks(ctx);
+#ifdef QJS_SYNC_WASM
+    sync_wasm(ctx);
+#endif
     if (globals) preload_globals(ctx);
 
     int ret = 0;

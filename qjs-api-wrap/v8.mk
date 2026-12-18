@@ -50,7 +50,7 @@ $(OUT)/quickjs-config.h:
 $(OUT)/quickjs-find-module.o: $(QJS)/quickjs-find-module.c $(OUT)/quickjs-config.h
 	$(CC) -O1 -g -fPIC -I$(OUT) -I$(QJS) -D_GNU_SOURCE -DHOST_SYSTEM_NAME='"$(shell $(CC) -dumpmachine)"' -c $< -o $@
 $(OUT)/qjs-v8: $(HERE)qjs-sm.c $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o $(OUT)/libqjs-v8.so $(OUT)/icudtl.dat
-	$(CC) -O1 -g -I$(QJS) -c $(HERE)qjs-sm.c -o $(OUT)/qjs-v8.o
+	$(CC) -O1 -g -I$(QJS) -DQJS_SYNC_WASM -c $(HERE)qjs-sm.c -o $(OUT)/qjs-v8.o
 	$(CXX) $(OUT)/qjs-v8.o $(OUT)/quickjs-libc.o $(OUT)/quickjs-find-module.o -L$(OUT) -lqjs-v8 -Wl,-rpath,'$$ORIGIN' -Wl,--export-dynamic -lm -ldl -lpthread -o $@
 shell: $(OUT)/qjs-v8
 

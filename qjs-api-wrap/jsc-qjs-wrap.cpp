@@ -1395,6 +1395,15 @@ extern "C" uint8_t *JS_GetArrayBuffer(JSContext *ctx, size_t *psize, JSValueCons
             *psize = JSObjectGetArrayBufferByteLength(CX(ctx), o, &e);
             return (uint8_t *)p;
         }
+        /* the buffer of a WebAssembly.Memory has no bytes pointer through the ArrayBuffer calls (JSC treats it as shared):
+           a typed array over it does have one, which is what TextDecoder over a view of a module's memory needs */
+        e = nullptr;
+        JSObjectRef ta = JSObjectMakeTypedArrayWithArrayBuffer(CX(ctx), kJSTypedArrayTypeUint8Array, o, &e);
+        if (ta && !e) {
+            void *tp = JSObjectGetTypedArrayBytesPtr(CX(ctx), ta, &e);
+            size_t tl = JSObjectGetTypedArrayLength(CX(ctx), ta, &e);
+            if (!e && tp) { *psize = tl; return (uint8_t *)tp; }
+        }
     }
     JS_ThrowTypeError(ctx, "not an ArrayBuffer");
     return nullptr;

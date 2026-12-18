@@ -9,6 +9,13 @@ here=$(cd "$(dirname "$0")" && pwd)
 shish=${SHISH:-$HOME/Sources/shish}
 [ $# -gt 0 ] || set -- qjs-sm qjs-v8 qjs-jsc bun
 fails=0
+# the wasi-tty build (wasi_tty imports) through shish's own JS host with scripted keys (tests/wasm/tty.mjs)
+tty_check() {
+  [ -f "$shish/build/wasi-tty/shish-web.wasm" ] && [ -f "$shish/web/wasi-host.js" ] || { echo "skip $1 wasi-tty: no build"; return; }
+  if [ "$1" = bun ]; then cmd=$here/../../matrix/bin/qjs-bun; else cmd=$1; fi
+  got=$(bounded "$cmd" "$here/tty.mjs" </dev/null | tail -1)
+  case $got in 'rc 0 '*'hi\r\nhi'*) echo "ok   $1 wasi-tty/shish-web.wasm (wasi-host.js)" ;; *) echo "FAIL $1 wasi-tty/shish-web.wasm: $got"; fails=$((fails + 1)) ;; esac
+}
 bounded() { timeout 60 systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 "$@" 2>/dev/null; }
 for r in "$@"; do
   for b in emscripten emscripten-all emscripten-shutil; do
@@ -28,6 +35,7 @@ for r in "$@"; do
         if [ "$got" = '["hello\n",0]' ]; then echo "ok   bun $b/shish.wasm (wasm.so)"; else echo "FAIL bun $b/shish.wasm (wasm.so): $got"; fails=$((fails + 1)); fi
       fi
     done
+    tty_check bun
     continue
   fi
   if [ -f "$ph/tests/test-shish-wasi.js" ]; then
@@ -39,5 +47,6 @@ for r in "$@"; do
       if [ "$got" = ok ]; then echo "ok   $r $b/shish.wasm (WASI)"; else echo "FAIL $r $b/shish.wasm (WASI): $got"; fails=$((fails + 1)); fi
     done
   fi
+  tty_check "$r"
 done
 [ "$fails" -eq 0 ] && echo "wasm: all ok" || { echo "wasm: $fails failed"; exit 1; }
