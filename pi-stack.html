@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The qjs- stack on the Raspberry Pi (cross build from this host) — js-engines</title>
+<meta name="description" content="js-engines — Buildroot-style JS engine __TAGLINE__ module deployment stack. Running native modules written against the QuickJS C API on other JavaScript engines, wasi_tty hosting, phalanx/qjs-ort/qjs-opencv integration, and planned Godbolt-style + JS scribble explorer">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">{ }</span> <span class="brand-name">js-engines</span></a>
+  <nav class="topnav">
+    <a href="getting-started.html">Get started</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>Documentation</h3><ul><li><a href="linux-stack.html">Linux stack</a></li><li><a href="script-runners.html">Script runners</a></li><li><a href="emscripten.html">Emscripten</a></li><li><a href="pi-stack.html" class="here">Raspberry Pi stack</a></li><li><a href="termux-stack.html">Termux stack</a></li><li><a href="landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="the-qjs--stack-on-the-raspberry-pi-cross-build-from-this-host"><a class="anchor" href="#the-qjs--stack-on-the-raspberry-pi-cross-build-from-this-host" aria-hidden="true">#</a>The qjs-* stack on the Raspberry Pi (cross build from this host)</h1>
+<p><code>make aarch64_defconfig</code> selects the Pi: clang <code>--target=aarch64-linux-gnu</code> with lld against the sysroot <code>~/sysroots/pi</code> (<code>make sysroot-pi</code>,
+toolchain <code>clang-pi</code> of <code>tools/kconfig/toolchains.sh</code>), OpenCV 5.1 from <code>/opt/opencv-5.1.0-aarch64-stage</code> (<code>DRIVER_FIND_ROOT</code>). TinyCC and rubberband
+are off (BUGS).</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">make</span> <span class="t-id">aarch64_defconfig</span>
+<span class="t-id">make</span> <span class="t-id">package</span>            <span class="t-cm"># build/package/js-engines-clang-pi-&lt;date&gt;.tar.gz + .sha256</span>
+<span class="t-id">cp</span> /<span class="t-id">path</span>/<span class="t-id">to</span>/<span class="t-id">config.host.bak</span> .<span class="t-id">config</span>   <span class="t-cm"># make aarch64_defconfig overwrote .config</span></code></pre></div>
+<p>The tarball unpacks to <code>usr/local/{bin,lib,share}</code>; native modules sit in <code>lib/aarch64-linux-gnu/quickjs</code>, the JS libraries in <code>lib/quickjs</code>.</p>
+<h2 id="deploy-and-run-verified-2026-11-26-raspberry-pi-4-glibc-236"><a class="anchor" href="#deploy-and-run-verified-2026-11-26-raspberry-pi-4-glibc-236" aria-hidden="true">#</a>Deploy and run (verified 2026-11-26, Raspberry Pi 4, glibc 2.36)</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">scp</span> <span class="t-id">build</span>/<span class="t-id">package</span>/<span class="t-id">js-engines-clang-pi</span>-*.<span class="t-id">tar.gz</span> <span class="t-id">pi</span>@&lt;<span class="t-id">pi</span>&gt;:<span class="t-id">ci-work</span>/<span class="t-id">deploy</span>/
+<span class="t-id">ssh</span> <span class="t-id">pi</span>@&lt;<span class="t-id">pi</span>&gt;
+<span class="t-id">D</span>=<span class="t-var">$HOME</span>/<span class="t-id">ci-work</span>/<span class="t-id">deploy</span>/<span class="t-id">qjs-stack-pi</span>; <span class="t-id">mkdir</span> <span class="t-op">-p</span> <span class="t-var">$D</span> &amp;&amp; <span class="t-id">tar</span> <span class="t-op">-xzf</span> ~/<span class="t-id">ci-work</span>/<span class="t-id">deploy</span>/<span class="t-id">js-engines-clang-pi</span>-*.<span class="t-id">tar.gz</span> <span class="t-op">-C</span> <span class="t-var">$D</span>
+<span class="t-id">P</span>=<span class="t-var">$D</span>/<span class="t-id">usr</span>/<span class="t-kw">local</span>; <span class="t-id">CV</span>=<span class="t-var">$HOME</span>/<span class="t-id">ci-work</span>/<span class="t-id">deploy</span>/<span class="t-id">opencv-5.1.0-aarch64</span>
+<span class="t-kw">export</span> <span class="t-id">LD_LIBRARY_PATH</span>=<span class="t-var">$P</span>/<span class="t-id">lib</span>/<span class="t-id">aarch64-linux-gnu</span>:<span class="t-var">$P</span>/<span class="t-id">lib</span>/<span class="t-id">aarch64-linux-gnu</span>/<span class="t-id">quickjs</span>:<span class="t-var">$P</span>/<span class="t-id">lib</span>/<span class="t-id">quickjs</span>:<span class="t-var">$CV</span>/<span class="t-id">lib</span>
+<span class="t-kw">export</span> <span class="t-id">QUICKJS_MODULE_PATH</span>=<span class="t-var">$P</span>/<span class="t-id">lib</span>/<span class="t-id">quickjs</span>:<span class="t-var">$P</span>/<span class="t-id">lib</span>/<span class="t-id">aarch64-linux-gnu</span>/<span class="t-id">quickjs</span>
+<span class="t-var">$P</span>/<span class="t-id">bin</span>/<span class="t-id">qjsm</span> <span class="t-id">script.js</span></code></pre></div>
+<p>Both module directories must be on <code>QUICKJS_MODULE_PATH</code> (<code>serve.js</code> and <code>fetch.js</code> live in <code>lib/quickjs</code>).</p>
+<p>Results: 30 of 31 native modules load (each in its own process); <code>glfw.so</code> aborts without a display (BUGS). <code>tests/termux/smoke.js</code> passes
+(sndfile, samplerate, ffi, OpenCV Canny + ArUco, lws loopback); <code>dsp-report.js</code> gives 7 onsets and tempo 103, <code>cv-edges.js</code> 1632 edge pixels.
+<code>typeof cv.RaspiCam</code> is <code>undefined</code> (aarch64_defconfig passes <code>BUILD_LIBCAMERA=OFF</code>), <code>cv.VideoCapture</code> is a function.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/pi-stack.md">Edit this page on GitHub →</a></p>
+</main>
+
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>js-engines — Buildroot-style JS engine __TAGLINE__ module deployment stack</title>
+<meta name="description" content="js-engines — Buildroot-style JS engine __TAGLINE__ module deployment stack. Running native modules written against the QuickJS C API on other JavaScript engines, wasi_tty hosting, phalanx/qjs-ort/qjs-opencv integration, and planned Godbolt-style + JS scribble explorer">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="landing" data-site="js-engines" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">{ }</span> <span class="brand-name">js-engines</span></a>
+  <nav class="topnav">
+    <a href="getting-started.html">Get started</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<section class="hero hero-center">
+  <span class="eyebrow">JS Engines</span>
+  <h1>js-engines</h1>
+  <p class="tagline">Buildroot-style JS engine __TAGLINE__ module deployment stack</p>
+  <div class="badges">
+    <a class="badge" href="getting-started.html">Getting started</a>
+    <a class="badge" href="linux-stack.html">Linux stack</a>
+    <a class="badge" href="script-runners.html">Script runners</a>
+    <a class="badge" href="emscripten.html">Emscripten</a>
+    <a class="badge" href="pi-stack.html">Raspberry Pi</a>
+    <a class="badge" href="termux-stack.html">Termux</a>
+    <a class="badge" href="landscape.html">Landscape</a>
+  </div>
+</section>
+
+<main>
+  <section class="section">
+    <h2>What is js-engines?</h2>
+    <p>
+      A Buildroot-style stack for deploying native JavaScript modules and
+      extensions across multiple runtimes — SpiderMonkey, V8, JavaScriptCore,
+      Bun and QuickJS. Supports <code>menuconfig</code>, <code>stack.sh</code>,
+      and <code>qjs-api-wrap/*</code> for SpiderMonkey, V8, JSC, Bun N-API/ESM
+      shims, and Emscripten targets (Linux, Raspberry Pi, Termux).
+    </p>
+  </section>
+
+  <section class="section" id="runtimes">
+    <h2>Runtimes</h2>
+    <ul class="checks">
+      <li><span class="bullet">✓</span> SpiderMonkey (wasi_tty, fork()‑less via shish-web.wasm)</li>
+      <li><span class="bullet">✓</span> V8 (Emscripten, Raspberry Pi, Termux)</li>
+      <li><span class="bullet">✓</span> JavaScriptCore (iOS/target)</li>
+      <li><span class="bullet">✓</span> Bun (N-API/ESM shims)</li>
+      <li><span class="bullet">✓</span> QuickJS (phalanx, qjs-ort, qjs-opencv bindings)</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <h2>Architecture</h2>
+    <p>
+      Projects consume <code>phalanx</code> for LLM harnessing, <code>qjs-ort</code>
+      for ONNX Runtime, and <code>qjs-opencv</code> for computer vision pipelines.
+      The <code>shish-web.wasm</code> package provides <code>wasi_tty</code> and
+      <code>fork()</code>-less execution in WebAssembly across all JS runtimes.
+    </p>
+  </section>
+
+  <section class="section">
+    <h2>Sample: Hello world (QuickJS)</h2>
+    <div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-pre">#include</span> <span class="t-op">&lt;</span><span class="t-id">quickjs</span><span class="t-op">/</span><span class="t-id">quickjs</span>.<span class="t-id">h</span><span class="t-op">&gt;</span>
+#<span class="t-id">include</span> <span class="t-op">&lt;</span><span class="t-id">stdio</span>.<span class="t-id">h</span><span class="t-op">&gt;</span>
+
+<span class="t-type">int</span> <span class="t-fn">main</span>(<span class="t-type">void</span>) {
+    <span class="t-id">JSRuntime</span> <span class="t-op">*</span><span class="t-id">rt</span> <span class="t-op">=</span> <span class="t-fn">js_create_runtime</span>();
+    <span class="t-id">JSContext</span> <span class="t-op">*</span><span class="t-id">ctx</span> <span class="t-op">=</span> <span class="t-fn">js_create_context</span>(<span class="t-id">rt</span>);
+    <span class="t-fn">js_eval</span>(<span class="t-id">ctx</span>, <span class="t-str">"&lt;m&gt;"</span>, <span class="t-fn">strlen</span>(<span class="t-str">"&lt;m&gt;"</span>), <span class="t-id">NULL</span>);
+    <span class="t-fn">js_free_runtime</span>(<span class="t-id">rt</span>);
+    <span class="t-kw">return</span> <span class="t-num">0</span>;
+}</code></pre></div>
+    <div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> <span class="t-type">Quicks</span> <span class="t-kw">from</span> <span class="t-str">'./quickjs.js'</span>;
+<span class="t-kw">const</span> <span class="t-id">module</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-type">Quicks</span>.<span class="t-fn">Module</span>(<span class="t-str">'&lt;m&gt;'</span>);
+<span class="t-id">module</span>.<span class="t-fn">eval</span>(<span class="t-str">'&lt;console.log("hello from QuickJS")&gt;'</span>);</code></pre></div>
+  </section>
+
+  <section class="section" id="table-wrap">
+    <h2>Table support</h2>
+    <p>
+      Documents use Markdown tables for runtime‑matrix data. The theme provides
+      <code>.tablewrap</code> to make wide tables scrollable on narrow viewports.
+    </p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Runtime</th><th>ARMsupport</th><th>WASI</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>SpiderMonkey</td><td>yes</td><td>via wasi_tty</td></tr>
+          <tr><td>V8</td><td>yes</td><td>Emscripten only</td></tr>
+          <tr><td>QuickJS</td><td>yes</td><td>yes</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <p>
+      <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub repo</a>
+      &nbsp;|&nbsp;
+      <a href="https://rsenn.github.io/js-engines/">Docs</a>
+    </p>
+  </footer>
+</main>
+
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

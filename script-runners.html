@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Script runners: qjs-sm, qjs-v8, qjs-jsc — js-engines</title>
+<meta name="description" content="js-engines — Buildroot-style JS engine __TAGLINE__ module deployment stack. Running native modules written against the QuickJS C API on other JavaScript engines, wasi_tty hosting, phalanx/qjs-ort/qjs-opencv integration, and planned Godbolt-style + JS scribble explorer">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">{ }</span> <span class="brand-name">js-engines</span></a>
+  <nav class="topnav">
+    <a href="getting-started.html">Get started</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>Documentation</h3><ul><li><a href="linux-stack.html">Linux stack</a></li><li><a href="script-runners.html" class="here">Script runners</a></li><li><a href="emscripten.html">Emscripten</a></li><li><a href="pi-stack.html">Raspberry Pi stack</a></li><li><a href="termux-stack.html">Termux stack</a></li><li><a href="landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="script-runners-qjs-sm-qjs-v8-qjs-jsc"><a class="anchor" href="#script-runners-qjs-sm-qjs-v8-qjs-jsc" aria-hidden="true">#</a>Script runners: qjs-sm, qjs-v8, qjs-jsc</h1>
+<p>Each foreign engine runs QuickJS native modules through a wrapper library that implements the QuickJS C API
+(<code>qjs-api-wrap/</code>), with the unmodified <code>qjs-sm.c</code> shell (quickjs-libc's std and os, the module loader, the job loop) on top.</p>
+<div class="tablewrap"><table><thead><tr><th>Runner</th><th>Engine</th><th>Wrapper</th><th>Build</th><th>Needs at runtime</th></tr></thead><tbody><tr><td><code>qjs-sm</code></td><td>SpiderMonkey</td><td><code>sm-qjs-wrap.cpp</code></td><td><code>make -f qjs-api-wrap/spidermonkey.mk</code></td><td><code>libqjs-sm.so</code></td></tr><tr><td><code>qjs-v8</code></td><td>V8</td><td><code>v8-qjs-wrap.cpp</code></td><td><code>make -f qjs-api-wrap/v8.mk</code></td><td><code>libqjs-v8.so</code>, <code>icudtl.dat</code></td></tr><tr><td><code>qjs-jsc</code></td><td>JavaScriptCore</td><td><code>jsc-qjs-wrap.cpp</code>, <code>jsc-qjs-glue.cpp</code></td><td><code>make -f qjs-api-wrap/jsc.mk</code></td><td><code>libqjs-jsc.so</code>, <code>libJavaScriptCore.so.1</code>, system ICU</td></tr></tbody></table></div>
+<p>Each <code>.mk</code> also has <code>test</code> (93 checks of <code>sm-qjs-test.c</code>, <code>examples/point.c</code> as a module), <code>shell</code> (only the runner) and <code>syms</code>.</p>
+<p>The whole flow (menu, sysroot, build, install, running, troubleshooting) is in <a href="linux-stack.html">linux-stack.md</a>.</p>
+<h2 id="from-the-menu"><a class="anchor" href="#from-the-menu" aria-hidden="true">#</a>From the menu</h2>
+<p><code>make menuconfig</code>, section "Install the engines as script runners": the install prefix (empty: <code>~/.local</code>) and per engine
+<code>INST_&lt;engine&gt;</code> with a command name and strip. Then <code>make all CONFIG=&lt;config&gt;</code> builds, <code>make install CONFIG=&lt;config&gt;</code> installs
+into <code>&lt;prefix&gt;/lib/js-engines/&lt;engine&gt;/</code> and links <code>&lt;prefix&gt;/bin/&lt;name&gt;</code>; <code>DESTDIR=</code> stages instead. <code>make help</code> lists the verbs.</p>
+<h2 id="what-differs-per-engine"><a class="anchor" href="#what-differs-per-engine" aria-hidden="true">#</a>What differs per engine</h2>
+<ul>
+<li><strong>SpiderMonkey, V8:</strong> modules are the engine's own. The V8 build reads <code>icudtl.dat</code> from the directory of the library.</li>
+<li><strong>JavaScriptCore:</strong> the public C API has no ES modules, so <code>jsc-qjs-glue.cpp</code> uses WebKit internals (a <code>JSGlobalObject</code> subclass
+with the module loader hooks, <code>loadAndEvaluateModule</code>, <code>importModule</code>). It is compiled with the flags of <code>jsc.cpp</code> from
+<code>build/jsc/compile_commands.json</code> and needs the <code>WebKit/</code> tree and the build's PrivateHeaders.</li>
+</ul>
+<h2 id="prebuilt-modules"><a class="anchor" href="#prebuilt-modules" aria-hidden="true">#</a>Prebuilt modules</h2>
+<p>Modules built for QuickJS list <code>libquickjs.so.1.4</code> as NEEDED. <code>make install</code> (<code>install-engine.sh</code>) installs the wrapper library under
+that name in <code>&lt;prefix&gt;/lib/js-engines/&lt;engine&gt;/</code>, points the runner at it and keeps <code>libqjs-&lt;x&gt;.so</code> and <code>libquickjs.so</code> as links, so there is
+nothing to patch by hand. The V8 and JSC runners export the quickjs-libc symbols (<code>js_std_loop</code>, ...) for the modules. Put the modules'
+directories on <code>QUICKJS_MODULE_PATH</code>. Modules built against an old Debian sysroot get the libraries the host lacks bundled next to them by
+<code>make install</code> (<code>tools/kconfig/bundle-libs.sh</code>).</p>
+<h2 id="not-supported"><a class="anchor" href="#not-supported" aria-hidden="true">#</a>Not supported</h2>
+<p><code>os.Worker</code>, QuickJS bytecode (<code>JS_ReadObject</code>, <code>JS_WriteObject</code>), the interrupt handler and memory statistics on V8 and JSC;
+on JSC also <code>JS_DetachArrayBuffer</code>, symbol property names and <code>define_own_property</code> in exotic classes. Details and traps: <code>NOTES.md</code>.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/script-runners.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#from-the-menu">From the menu</a></li><li class="lvl2"><a href="#what-differs-per-engine">What differs per engine</a></li><li class="lvl2"><a href="#prebuilt-modules">Prebuilt modules</a></li><li class="lvl2"><a href="#not-supported">Not supported</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

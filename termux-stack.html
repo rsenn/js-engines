@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building the QuickJS stack for Termux (aarch64, cross from this host) — js-engines</title>
+<meta name="description" content="js-engines — Buildroot-style JS engine __TAGLINE__ module deployment stack. Running native modules written against the QuickJS C API on other JavaScript engines, wasi_tty hosting, phalanx/qjs-ort/qjs-opencv integration, and planned Godbolt-style + JS scribble explorer">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">{ }</span> <span class="brand-name">js-engines</span></a>
+  <nav class="topnav">
+    <a href="getting-started.html">Get started</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>Documentation</h3><ul><li><a href="linux-stack.html">Linux stack</a></li><li><a href="script-runners.html">Script runners</a></li><li><a href="emscripten.html">Emscripten</a></li><li><a href="pi-stack.html">Raspberry Pi stack</a></li><li><a href="termux-stack.html" class="here">Termux stack</a></li><li><a href="landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="building-the-quickjs-stack-for-termux-aarch64-cross-from-this-host"><a class="anchor" href="#building-the-quickjs-stack-for-termux-aarch64-cross-from-this-host" aria-hidden="true">#</a>Building the QuickJS stack for Termux (aarch64, cross from this host)</h1>
+<p>State 2026-11-26: modules, ffi, lws, opencv, sound and debugger build for Termux through <code>make stack</code> (clean run, then a rerun on the
+existing dirs with <code>--stage</code>), and the packaged result runs on the phone (SM-G991B, Android 15, aarch64): <code>qjsm</code> starts, all 23 installed
+native modules load, and the smoke test passes (sndfile, samplerate, ffi, OpenCV, an lws loopback).
+Facts and the traps found on the way: <code>NOTES.md</code> ("Termux stack, cross build from this host").</p>
+<h2 id="prerequisites"><a class="anchor" href="#prerequisites" aria-hidden="true">#</a>Prerequisites</h2>
+<div class="tablewrap"><table><thead><tr><th>What</th><th>Where</th></tr></thead><tbody><tr><td>NDK r27c</td><td><code>/opt/android-ndk-r27c</code> (<code>NDK=</code> overrides), <code>cfg-termux</code> uses its <code>android.toolchain.cmake</code></td></tr><tr><td>Termux sysroot copy</td><td><code>~/sysroots/termux/usr</code> (<code>make sysroot-termux</code>, refresh by hand after <code>pkg upgrade</code> on the phone)</td></tr><tr><td>OpenCV 5.1 for Termux</td><td>staged in <code>/opt/opencv-5.1.0-aarch64-termux-stage</code> (<code>build-opencv.sh termux-cross</code> in qjs-opencv)</td></tr><tr><td><code>cfg-termux</code></td><td><code>~/Sources/c-utils/cfg.sh</code></td></tr><tr><td>qjs-* checkouts</td><td><code>~/Sources/quickjs/qjs-*</code></td></tr></tbody></table></div>
+<h2 id="build"><a class="anchor" href="#build" aria-hidden="true">#</a>Build</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">cp</span> .<span class="t-id">config</span> .<span class="t-id">config.host</span>                  <span class="t-cm"># the next line overwrites .config</span>
+<span class="t-id">make</span> <span class="t-id">termux_defconfig</span>                    <span class="t-cm"># configs/termux_defconfig</span>
+<span class="t-id">make</span> <span class="t-id">check-config</span>                        <span class="t-cm"># 0 stale expected</span>
+<span class="t-id">make</span> <span class="t-id">plan</span>                              <span class="t-cm"># the plan, nothing runs</span>
+<span class="t-id">make</span> <span class="t-id">all</span>                               <span class="t-cm"># configure + build each project, build/termux in each</span>
+<span class="t-id">make</span> <span class="t-id">install</span> <span class="t-id">DESTDIR</span>=<span class="t-id">build</span>/<span class="t-id">stage-termux</span>    <span class="t-cm"># also install into DESTDIR (no root needed)</span></code></pre></div>
+<p>Result: ELF aarch64 <code>.so</code> files with RUNPATH <code>/data/data/com.termux/files/usr/lib</code> in <code>~/Sources/quickjs/qjs-*/build/termux</code>.
+Run the long steps under a memory limit (CLAUDE.md, "Running things safely").</p>
+<h2 id="what-the-termux-config-models"><a class="anchor" href="#what-the-termux-config-models" aria-hidden="true">#</a>What the Termux config models</h2>
+<ul>
+<li><code>MENU_TARGET__TERMUX</code> selects the helper <code>cfg-termux</code>.</li>
+<li><code>DRIVER_FIND_ROOT</code> (a semicolon list) goes to the helper as <code>CROSS_FIND_ROOT</code> and is appended to <code>CMAKE_FIND_ROOT_PATH</code>:
+a prefix outside the sysroot (the OpenCV stage) is invisible to <code>find_package</code> otherwise.</li>
+<li><code>PROJ_opencv__OpenCV_DIR</code> points into that stage; <code>PROJ_opencv__USE_EXIV2</code> is off (it only builds <code>tools/exif-find</code>).</li>
+<li>sound is limited to sndfile and samplerate (no aubio: there is no libaubio in the Termux sysroot); nanovg, glfw and ort are off.</li>
+</ul>
+<h2 id="package-deploy-and-run-on-the-phone"><a class="anchor" href="#package-deploy-and-run-on-the-phone" aria-hidden="true">#</a>Package, deploy and run on the phone</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">make</span> <span class="t-id">termux_defconfig</span>
+<span class="t-id">make</span> <span class="t-id">package</span> <span class="t-id">NAME</span>=<span class="t-id">js-engines-termux-aarch64</span>-$(<span class="t-id">date</span> +%<span class="t-id">Y</span>%<span class="t-id">m</span>%<span class="t-id">d</span>) <span class="t-id">ROOT</span>=<span class="t-id">data</span>/<span class="t-id">data</span>/<span class="t-id">com.termux</span>/<span class="t-id">files</span>/<span class="t-id">usr</span></code></pre></div>
+<p><code>package.sh</code> runs the stack with <code>--stage</code>, tars the Termux prefix of the staging tree (<code>--root</code>, so the archive unpacks to <code>bin/ lib/ share/</code>) and writes the
+sha256. Nothing is written into the phone's <code>$PREFIX</code>; the archive goes to <code>~/deploy/qjs-stack-termux</code>:</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">scp</span> <span class="t-id">build</span>/<span class="t-id">package</span>/<span class="t-id">js-engines-termux-aarch64</span>-*.<span class="t-id">tar.gz</span> <span class="t-id">termux</span>:<span class="t-id">deploy</span>/
+<span class="t-id">ssh</span> <span class="t-id">termux</span>
+<span class="t-id">D</span>=<span class="t-var">$HOME</span>/<span class="t-id">deploy</span>/<span class="t-id">qjs-stack-termux</span>; <span class="t-id">mkdir</span> <span class="t-op">-p</span> <span class="t-var">$D</span> &amp;&amp; <span class="t-id">tar</span> <span class="t-op">-xzf</span> ~/<span class="t-id">deploy</span>/<span class="t-id">js-engines-termux-aarch64</span>-*.<span class="t-id">tar.gz</span> <span class="t-op">-C</span> <span class="t-var">$D</span>
+<span class="t-kw">export</span> <span class="t-id">LD_LIBRARY_PATH</span>=<span class="t-var">$D</span>/<span class="t-id">lib</span>:<span class="t-var">$D</span>/<span class="t-id">lib</span>/<span class="t-id">quickjs</span>:<span class="t-var">$PREFIX</span>/<span class="t-id">opt</span>/<span class="t-id">opencv-5.1.0</span>/<span class="t-id">lib</span>:<span class="t-var">$PREFIX</span>/<span class="t-id">lib</span>
+<span class="t-kw">export</span> <span class="t-id">QUICKJS_MODULE_PATH</span>=<span class="t-var">$D</span>/<span class="t-id">lib</span>/<span class="t-id">quickjs</span>
+<span class="t-var">$D</span>/<span class="t-id">bin</span>/<span class="t-id">qjsm</span> <span class="t-id">script.js</span></code></pre></div>
+<ul>
+<li>The module directory must be on <code>LD_LIBRARY_PATH</code> too: modules depend on each other (<code>lexer.so</code> needs <code>location.so</code>).</li>
+<li><code>lib/quickjs</code> holds both the JS libraries and the native modules.</li>
+<li>OpenCV comes from the phone (<code>$PREFIX/opt/opencv-5.1.0</code>, built by <code>build-opencv.sh termux</code>), sndfile/samplerate/png/fftw from the Termux packages.</li>
+<li>Write temporary files under <code>$D/tmp</code>: <code>/tmp</code> is not writable for Termux's user.</li>
+</ul>
+<h3 id="smoke-test"><a class="anchor" href="#smoke-test" aria-hidden="true">#</a>Smoke test</h3>
+<p><code>tests/termux/smoke.js</code> (sndfile, samplerate, ffi, OpenCV Canny and ArUco, an lws HTTP loopback) and <code>examples/{gen-wav,dsp-report,cv-edges}.js</code>:</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-var">$D</span>/<span class="t-id">bin</span>/<span class="t-id">qjsm</span> <span class="t-var">$D</span>/<span class="t-id">examples</span>/<span class="t-id">gen-wav.js</span> <span class="t-var">$D</span>/<span class="t-id">tmp</span>/<span class="t-id">melody.wav</span>
+<span class="t-id">TMPDIR</span>=<span class="t-var">$D</span>/<span class="t-id">tmp</span> <span class="t-var">$D</span>/<span class="t-id">bin</span>/<span class="t-id">qjsm</span> <span class="t-var">$D</span>/<span class="t-id">tests</span>/<span class="t-id">termux</span>/<span class="t-id">smoke.js</span>          <span class="t-cm"># PASS lines, exit code 0</span>
+<span class="t-var">$D</span>/<span class="t-id">bin</span>/<span class="t-id">qjsm</span> <span class="t-var">$D</span>/<span class="t-id">examples</span>/<span class="t-id">dsp-report.js</span> <span class="t-var">$D</span>/<span class="t-id">tmp</span>/<span class="t-id">melody.wav</span>     <span class="t-cm"># 7 onsets, tempo about 103 bpm</span>
+<span class="t-var">$D</span>/<span class="t-id">bin</span>/<span class="t-id">qjsm</span> <span class="t-var">$D</span>/<span class="t-id">examples</span>/<span class="t-id">cv-edges.js</span>                         <span class="t-cm"># edge pixels 1632</span></code></pre></div>
+<h3 id="spidermonkey-bundle-with-the-stacks-modules"><a class="anchor" href="#spidermonkey-bundle-with-the-stacks-modules" aria-hidden="true">#</a>SpiderMonkey bundle with the stack's modules</h3>
+<p><code>tools/bundle/build-termux-modules.sh [--stack] --adapter DIR</code> takes <code>opencv.so</code> and <code>aubio.so</code> from the stack build and packs them with the
+SpiderMonkey adapter (<code>make-bundle.sh</code>): <code>bin/qjs-sm</code>, <code>lib/libquickjs.so.1.4</code> (what <code>qjs-sm</code> needs) and the alias <code>lib/libquickjs.so</code> (what the stack's modules
+need). On the phone <code>bin/run examples/cv-edges.js</code> gives the same output as on QuickJS (Canny 5 ms against 11 ms).</p>
+<h2 id="rerunning"><a class="anchor" href="#rerunning" aria-hidden="true">#</a>Rerunning</h2>
+<p>With the 2026-11-26 <code>c-utils/cfg.sh</code> a second configure of an existing <code>build/termux</code> keeps the NDK toolchain. Before that patch
+the compiler cache flipped to host gcc: remove <code>build/termux</code> before a rerun if <code>cfg()</code> still passes <code>-DCMAKE_C_COMPILER</code>.</p>
+<h2 id="not-done"><a class="anchor" href="#not-done" aria-hidden="true">#</a>Not done</h2>
+<p>Barcode/QR decode and fisheye on the phone, the toolchain forwarding of the dependency builds that are
+not on this path (lws OpenSSL/MbedTLS and others), aubio. See <code>TODO.md</code> section 16.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/termux-stack.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#prerequisites">Prerequisites</a></li><li class="lvl2"><a href="#build">Build</a></li><li class="lvl2"><a href="#what-the-termux-config-models">What the Termux config models</a></li><li class="lvl2"><a href="#package-deploy-and-run-on-the-phone">Package, deploy and run on the phone</a></li><li class="lvl3"><a href="#smoke-test">Smoke test</a></li><li class="lvl3"><a href="#spidermonkey-bundle-with-the-stacks-modules">SpiderMonkey bundle with the stack's modules</a></li><li class="lvl2"><a href="#rerunning">Rerunning</a></li><li class="lvl2"><a href="#not-done">Not done</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

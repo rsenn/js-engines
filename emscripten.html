@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The QuickJS C API on Emscripten (browser, AudioWorklet, node) — js-engines</title>
+<meta name="description" content="js-engines — Buildroot-style JS engine __TAGLINE__ module deployment stack. Running native modules written against the QuickJS C API on other JavaScript engines, wasi_tty hosting, phalanx/qjs-ort/qjs-opencv integration, and planned Godbolt-style + JS scribble explorer">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">{ }</span> <span class="brand-name">js-engines</span></a>
+  <nav class="topnav">
+    <a href="getting-started.html">Get started</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>Documentation</h3><ul><li><a href="linux-stack.html">Linux stack</a></li><li><a href="script-runners.html">Script runners</a></li><li><a href="emscripten.html" class="here">Emscripten</a></li><li><a href="pi-stack.html">Raspberry Pi stack</a></li><li><a href="termux-stack.html">Termux stack</a></li><li><a href="landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="the-quickjs-c-api-on-emscripten-browser-audioworklet-node"><a class="anchor" href="#the-quickjs-c-api-on-emscripten-browser-audioworklet-node" aria-hidden="true">#</a>The QuickJS C API on Emscripten (browser, AudioWorklet, node)</h1>
+<p><code>qjs-api-wrap/emscripten.mk</code> builds unmodified QuickJS C/C++ modules to WebAssembly. The QuickJS C API is implemented on the
+JavaScript engine of the host, not by linking QuickJS: values live in a handle table on the JS side, C code holds boxes.</p>
+<div class="tablewrap"><table><thead><tr><th>file</th><th>role</th></tr></thead><tbody><tr><td><code>qjs-api-wrap/emscripten-qjs-wrap.cpp</code></td><td>the C++ half: <code>JS_*</code> functions, classes, function lists, atoms, module API, <code>qjs_dispatch</code></td></tr><tr><td><code>qjs-api-wrap/emscripten-qjs-lib.js</code></td><td>the JS half (<code>--js-library</code>): handle table, exceptions, mirrors, <code>Module.qjsLoad</code></td></tr><tr><td><code>qjs-api-wrap/emscripten.mk</code></td><td>targets <code>check test test-all sndobj stk sound sndobj-worklet apitest modules clean</code></td></tr><tr><td><code>tests/emscripten/</code></td><td><code>point sndobj stk both worklet api modules</code> (<code>.mjs</code>) and <code>apitest.c</code></td></tr></tbody></table></div>
+<p>Run <code>make -f qjs-api-wrap/emscripten.mk test-all</code> (emsdk in <code>/mnt/data/opt/emsdk</code>; qjs-sound's <code>build/wasm/</code> for libsndobj.a and
+libstk.a). The design, the traps and the measurements are in <code>NOTES.md</code> ("QuickJS C API on Emscripten ...").</p>
+<h2 id="using-a-build"><a class="anchor" href="#using-a-build" aria-hidden="true">#</a>Using a build</h2>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">const</span> <span class="t-type">M</span> <span class="t-op">=</span> <span class="t-kw">await</span> <span class="t-fn">createQjs</span>({ <span class="t-id">wasmBinary</span> });   <span class="t-cm">// -sMODULARIZE, EXPORT_NAME=createQjs</span>
+<span class="t-kw">const</span> <span class="t-id">stk</span> <span class="t-op">=</span> <span class="t-type">M</span>.<span class="t-fn">qjsLoad</span>(<span class="t-str">'stk'</span>);                <span class="t-cm">// QJS_MODULE_LIST='X(sndobj) X(stk)'</span>
+<span class="t-type">M</span>.<span class="t-fn">qjsStats</span>();                                <span class="t-cm">// { handles, finalized, mirrors, atoms }</span>
+<span class="t-type">M</span>.<span class="t-fn">qjsMirrorIn</span>(<span class="t-atom">false</span>);                        <span class="t-cm">// JS writes into a mirrored buffer no longer reach C (cheaper calls)</span></code></pre></div>
+<p>AudioWorklet scope: link with <code>-sENVIRONMENT=web,shell</code> and pass the bytes as <code>Module.wasmBinary</code>.</p>
+<h2 id="what-is-implemented"><a class="anchor" href="#what-is-implemented" aria-hidden="true">#</a>What is implemented</h2>
+<p>Classes with opaque data and finalizers, class call hooks (callable objects), function lists, <code>JS_NewCFunction2/Data</code>, all
+cprotos including <code>iterator_next</code>, exceptions, atoms, properties, calls, Promise capabilities, BigInt, <code>JS_Eval</code> (global code),
+JSON, own property names, ArrayBuffers and views (copy in/out plus mirrors), <code>JS_NewCModule</code> with export lists.</p>
+<h2 id="limits"><a class="anchor" href="#limits" aria-hidden="true">#</a>Limits</h2>
+<ul>
+<li>Memory is fixed (<code>ALLOW_MEMORY_GROWTH=0</code>, 64 MB).</li>
+<li>A mirror (C memory shown to JS as an ArrayBuffer) costs O(bytes) per call into C: about 250 us with a 44100-frame buffer
+alive, about 30 us with <code>qjsMirrorIn(false)</code>. One mirror per C address; a block handed over with a free callback and no opaque
+data is a plain copy.</li>
+<li>The host runs the microtasks: <code>JS_ExecutePendingJob</code> returns 0, <code>JS_PromiseState</code> knows only promises made by
+<code>JS_NewPromiseCapability</code>.</li>
+<li><code>JS_Eval</code> is indirect eval of global code (a CSP can forbid it); modules and <code>JS_EvalThis</code> with another <code>this</code> are not supported.</li>
+<li>Atoms and <code>JS_NewCFunctionData</code> data are never freed.</li>
+<li>Missing: <code>JS_ReadObject</code>/<code>JS_WriteObject</code> (no host equivalent of QuickJS bytecode), exotic classes
+(<code>JSClassExoticMethods</code>), module loading, <code>JS_SetInterruptHandler</code>, host promise rejection tracking.</li>
+<li>WebAssembly traps on a function pointer called through another signature: <code>-sEMULATE_FUNCTION_POINTER_CASTS=1</code> (modules build).</li>
+<li>Only <code>-fwasm-exceptions</code> code can throw C++ exceptions that are caught.</li>
+</ul>
+<h2 id="not-this-shim"><a class="anchor" href="#not-this-shim" aria-hidden="true">#</a>Not this shim</h2>
+<ul>
+<li><strong>WASI hosts</strong> (webassembly.sh, wasmtime): no JS engine to implement the API on. Link a real QuickJS with the modules instead
+(wasi-sdk); that needs no shim.</li>
+<li><strong>qjs-ort in the browser</strong>: <code>onnxruntime-web</code> behind a pure JS shim of the qjs-ort JS API (decision 2026-12-03; tracked in
+the qjs-ort project, not built through this shim).</li>
+</ul>
+<h2 id="open-work"><a class="anchor" href="#open-work" aria-hidden="true">#</a>Open work</h2>
+<p>See <code>TODO.md</code> section 20 (20.7 to 20.14).</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/emscripten.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#using-a-build">Using a build</a></li><li class="lvl2"><a href="#what-is-implemented">What is implemented</a></li><li class="lvl2"><a href="#limits">Limits</a></li><li class="lvl2"><a href="#not-this-shim">Not this shim</a></li><li class="lvl2"><a href="#open-work">Open work</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

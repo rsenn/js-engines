@@ -1,0 +1,23 @@
+/* js-engines — imprint. Override tokens once with light-dark(light, dark);
+   see tools/site/README.md "Theming" for the full token and hook list. */
+:root {
+  --bg:          light-dark(#fafbfc, #101217);
+  --bg-raised:   light-dark(#ffffff, #161a21);
+  --bg-sunken:   light-dark(#eef0f4, #0c0e13);
+  --bg-code:     light-dark(#f2f4f7, #161a21);
+  --fg:          light-dark(#181b21, #e3e7ee);
+  --fg-muted:    light-dark(#555b66, #969eae);
+  --fg-faint:    light-dark(#848a95, #626c80);
+  --line:        light-dark(#dde1e8, #1f2530);
+  --line-strong: light-dark(#c5cbd6, #2f3747);
+  --accent:      light-dark(#0b7c72, #79b7b1);
+  --accent-fg:   light-dark(#ffffff, #0d1114);
+  --accent-soft: light-dark(#e2efee, #102422);
+  --radius: 8px;
+
+  /* Hero & landing */
+  --hero-bg: none;
+
+  /* Table support */
+  --table-wrap: auto;
+}

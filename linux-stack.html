@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The stack and the three runners on Linux — js-engines</title>
+<meta name="description" content="js-engines — Buildroot-style JS engine __TAGLINE__ module deployment stack. Running native modules written against the QuickJS C API on other JavaScript engines, wasi_tty hosting, phalanx/qjs-ort/qjs-opencv integration, and planned Godbolt-style + JS scribble explorer">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">{ }</span> <span class="brand-name">js-engines</span></a>
+  <nav class="topnav">
+    <a href="getting-started.html">Get started</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>Documentation</h3><ul><li><a href="linux-stack.html" class="here">Linux stack</a></li><li><a href="script-runners.html">Script runners</a></li><li><a href="emscripten.html">Emscripten</a></li><li><a href="pi-stack.html">Raspberry Pi stack</a></li><li><a href="termux-stack.html">Termux stack</a></li><li><a href="landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="the-stack-and-the-three-runners-on-linux"><a class="anchor" href="#the-stack-and-the-three-runners-on-linux" aria-hidden="true">#</a>The stack and the three runners on Linux</h1>
+<p>How to configure, build and install the QuickJS native modules (qjs-modules, qjs-ffi, qjs-lws, qjs-opencv, qjs-sound, qjs-ort,
+qjs-nanovg, qjs-glfw, qjs-debugger) together with the three foreign engines, and how to run scripts with <code>qjs-sm</code> (SpiderMonkey),
+<code>qjs-v8</code> (V8) and <code>qjs-jsc</code> (JavaScriptCore). The runner internals are in <a href="script-runners.html">script-runners.md</a>, the Termux and Pi
+variants in <a href="termux-stack.html">termux-stack.md</a> and <a href="pi-stack.html">pi-stack.md</a>, verified traps in <code>NOTES.md</code>.</p>
+<h2 id="the-pieces"><a class="anchor" href="#the-pieces" aria-hidden="true">#</a>The pieces</h2>
+<div class="tablewrap"><table><thead><tr><th>Piece</th><th>What it is</th><th>Where it ends up</th></tr></thead><tbody><tr><td>engines</td><td>SpiderMonkey, V8, JavaScriptCore built by <code>build-*.sh</code> (minutes to hours)</td><td><code>build/</code> of the engine</td></tr><tr><td>wrappers</td><td><code>libqjs-sm.so</code>, <code>libqjs-v8.so</code>, <code>libqjs-jsc.so</code>: the QuickJS C API on top of an engine (<code>qjs-api-wrap/</code>)</td><td><code>build/qjs-api-wrap/</code></td></tr><tr><td>runners</td><td><code>qjs-sm</code>, <code>qjs-v8</code>, <code>qjs-jsc</code>: the QuickJS shell (std, os, module loader) linked to one wrapper</td><td><code>&lt;prefix&gt;/lib/js-engines/&lt;engine&gt;/</code>, linked from <code>&lt;prefix&gt;/bin/</code></td></tr><tr><td>modules</td><td>the qjs-* projects, native <code>.so</code> modules plus their JS helpers</td><td>the install prefix of the cfg helper (<code>/usr/local</code> here): <code>lib/&lt;triplet&gt;/quickjs</code> and <code>lib/quickjs</code></td></tr></tbody></table></div>
+<p>A module is written against the QuickJS C API and links <code>libquickjs.so.1.4</code>. A runner makes the wrapper library answer to that name, so the
+same module binary loads on all three engines.</p>
+<h2 id="configure"><a class="anchor" href="#configure" aria-hidden="true">#</a>Configure</h2>
+<p><code>make menuconfig</code> writes <code>./.config</code> (the user's choice, never touched by the build). <code>make plan</code> prints every step without running it.</p>
+<div class="tablewrap"><table><thead><tr><th>Menu entry</th><th>Symbol</th><th>Meaning</th></tr></thead><tbody><tr><td>engines</td><td><code>WRAP_spidermonkey</code>, <code>WRAP_v8</code>, <code>WRAP_jsc</code></td><td>which wrapper libraries and runners are built</td></tr><tr><td>the projects</td><td><code>PROJ_&lt;name&gt;</code> and its options</td><td>which qjs-* projects, and their features</td></tr><tr><td>Install the engines as script runners</td><td><code>INST_&lt;engine&gt;</code>, <code>DRIVER_INSTALL_PREFIX</code></td><td>which runners <code>make install</code> installs and where (empty prefix: <code>~/.local</code>)</td></tr><tr><td>toolchain</td><td><code>DRIVER_TOOLCHAIN</code>, <code>DRIVER_FIND_ROOT</code></td><td>a toolchain from <code>make toolchains</code> (for example <code>clang-debian-bullseye</code>) and more cmake find roots</td></tr><tr><td>OpenCV</td><td><code>PROJ_opencv__OPENCV_PREFIX</code></td><td>the OpenCV stage the binding links</td></tr></tbody></table></div>
+<p>After a change of the menu itself run <code>make check-config</code>. A named configuration: <code>make &lt;name&gt;_defconfig</code>, or <code>CONFIG=&lt;name&gt;</code> on the verbs.</p>
+<h3 id="building-against-an-old-debian-sysroot"><a class="anchor" href="#building-against-an-old-debian-sysroot" aria-hidden="true">#</a>Building against an old Debian sysroot</h3>
+<p>A sysroot with glibc 2.31 (<code>/opt/debian-bullseye</code>) keeps the modules free of newer glibc symbols. <code>make toolchains</code> lists it as
+<code>clang-debian-bullseye</code> (host clang with <code>--target</code>, <code>--sysroot</code> and lld). Set <code>DRIVER_TOOLCHAIN</code> to that id; <code>make stack</code> writes
+<code>build/toolchains/&lt;id&gt;.cmake</code> and a pkg-config that only looks into the sysroot.</p>
+<ol>
+<li><code>make sysroot-bullseye</code> (debootstrap, needs root, run it yourself) creates <code>/opt/debian-bullseye</code> with the <code>-dev</code> packages of the stack.</li>
+<li><code>bash tools/sysroot/debian-sysroot.sh -u</code> installs the package list into an existing sysroot (apt in a chroot, then chown and relink). The list
+includes the optional features: Ogg/Vorbis/FLAC/Opus/MP3/Speex codecs, samplerate, freetype, exiv2, GLU, EGL, Wayland and xkbcommon,
+ffmpeg, sqlite, postgres. A feature whose <code>-dev</code> package is missing is dropped by its project, with only a configure message.</li>
+<li><code>bash tools/sysroot/relink.sh /opt/debian-bullseye</code> makes the absolute symlinks of the tree relative (the script of step 2 does it). lld follows an
+absolute link such as <code>libpthread.so -&gt; /lib/x86_64-linux-gnu/libpthread.so.0</code> on the host, so without this every <code>find_package(Threads)</code> fails and
+shared modules pick the host's libraries.</li>
+<li>After installing packages or relinking, remove the stale cmake caches: <code>make stack-clean</code> (list first with <code>STACKFLAGS="-n"</code>). A cache filled
+earlier keeps results such as "libFLAC not found" or the non-PIC <code>libz.a</code>.</li>
+</ol>
+<h2 id="build-and-install"><a class="anchor" href="#build-and-install" aria-hidden="true">#</a>Build and install</h2>
+<div class="tablewrap"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody><tr><td><code>make all</code></td><td>configure and build the wrappers and the projects of <code>.config</code></td></tr><tr><td><code>make install</code></td><td><code>all</code>, then <code>cmake --install</code> of every project and the runners (<code>DESTDIR=&lt;dir&gt;</code> stages instead, no root)</td></tr><tr><td><code>make all ENGINES=1</code>, <code>make install ENGINES=1</code></td><td>also run the engine builds first</td></tr><tr><td><code>make stack STACKFLAGS="--build --engines --install"</code></td><td>the same through the script, any flag of <code>stack.sh</code></td></tr><tr><td><code>ONLY=lws,glfw</code></td><td>only these steps</td></tr><tr><td><code>DRYRUN=1</code></td><td>print instead of run</td></tr></tbody></table></div>
+<p><code>ENGINES=1</code> belongs to the verbs (<code>all</code>, <code>install</code>, <code>plan</code>, <code>configure</code>, <code>clean</code>); <code>make stack</code> takes <code>STACKFLAGS="--engines"</code>. A verb ignores
+<code>STACKFLAGS</code>. Without <code>--engines</code> an engine step prints <code>skipped (no --engines)</code> and keeps what was built before.</p>
+<p>Keep the log: <code>make install 2&gt;&amp;1 | tee stack.log</code>. The last block lists one line per step; the first line that says <code>FAILED</code> is the one to fix, the
+step before it in the log shows why. An engine or WebKit/V8 build takes minutes to hours and gigabytes: run it deliberately, in the background.</p>
+<h3 id="what-make-install-does-besides-copying"><a class="anchor" href="#what-make-install-does-besides-copying" aria-hidden="true">#</a>What <code>make install</code> does besides copying</h3>
+<ul>
+<li><strong>Runners</strong> (<code>tools/kconfig/install-engine.sh</code>): the wrapper library is installed as <code>libquickjs.so.1.4</code> (<code>libqjs-&lt;x&gt;.so</code> and <code>libquickjs.so</code> are
+links to it), the runner is pointed at it, V8 brings <code>icudtl.dat</code>, JSC brings <code>libJavaScriptCore.so.1</code>. Each engine has its own directory, so the three
+libraries never meet. The V8 and JSC runners link with <code>--export-dynamic</code> so a module can call the quickjs-libc functions of the runner (<code>js_std_loop</code>).</li>
+<li><strong>Bundling</strong> (<code>tools/kconfig/bundle-libs.sh</code>, for <code>clang-*</code> toolchains): a module built against the old sysroot may need a library the host lacks
+(<code>libffi.so.7</code>, <code>libssl.so.1.1</code>, <code>libcrypto.so.1.1</code>, <code>libFLAC.so.8</code>) and may carry the sysroot as RUNPATH, which makes the loader take the sysroot's
+<code>libdl</code>/<code>libpthread</code>. The script copies what <code>ldconfig -p</code> lacks next to the module and sets RUNPATH to <code>$ORIGIN</code> (plus its entries outside the
+sysroot). It does nothing for modules that need nothing, and can be run again. <code>-n</code> lists what it would do.</li>
+</ul>
+<h2 id="package-it"><a class="anchor" href="#package-it" aria-hidden="true">#</a>Package it</h2>
+<p><code>make package NAME=js-engines-linux-x86_64</code> builds into <code>build/package/&lt;NAME&gt;/</code> (a <code>DESTDIR</code> install, so files sit under <code>&lt;NAME&gt;/&lt;prefix&gt;</code>), reports the
+newest GLIBC and GLIBCXX symbol versions the staged files need, and writes <code>build/package/&lt;NAME&gt;.tar.gz</code> with its <code>.sha256</code>.</p>
+<ul>
+<li>Set <code>DRIVER_INSTALL_PREFIX</code> (menu: "Install the engines as script runners") to the prefix of the modules (<code>/usr/local</code>), so the runners and the
+modules land in one tree, and pass <code>ROOT=usr/local</code> to tar only that tree: the tarball then unpacks to <code>bin/</code>, <code>lib/</code>, <code>share/</code> and can be extracted
+into any prefix. The runner links in <code>bin/</code> are relative.</li>
+<li><code>NOBUILD=1</code> tars an existing stage without rebuilding.</li>
+<li><code>MAX_GLIBC=2.31 make package</code> fails when a file needs a newer glibc. The engines and the wrappers are host builds, so the runners need the
+glibc of the machine that built them; only the modules follow the sysroot.</li>
+<li>After unpacking elsewhere, <code>QUICKJS_MODULE_PATH</code> has to name <code>&lt;prefix&gt;/lib/quickjs</code> and <code>&lt;prefix&gt;/lib/&lt;triplet&gt;/quickjs</code>: the runners' built-in
+search path is the one of <code>/usr/local</code>.</li>
+</ul>
+<h2 id="run-scripts"><a class="anchor" href="#run-scripts" aria-hidden="true">#</a>Run scripts</h2>
+<div class="codeblock"><pre><code>export QUICKJS_MODULE_PATH=/usr/local/lib/quickjs:/usr/local/lib/x86_64-linux-gnu/quickjs
+~/.local/bin/qjs-v8 script.js        # or qjs-sm, qjs-jsc; put ~/.local/bin on PATH</code></pre></div>
+<p>Both directories must be on <code>QUICKJS_MODULE_PATH</code>: the native modules are in <code>lib/&lt;triplet&gt;/quickjs</code>, the JS helpers (<code>serve.js</code>, <code>fetch.js</code>, ...)
+in <code>lib/quickjs</code>. A script that runs on one runner runs on the others, apart from what a runner does not support (<code>os.Worker</code>, bytecode, the
+interrupt handler; see <a href="script-runners.html">script-runners.md</a>).</p>
+<p>Check that a module loads on every runner:</p>
+<div class="codeblock"><pre><code>echo "import * as m from 'sqlite'; import * as std from 'std'; std.puts(Object.keys(m).length + '\n');" &gt; /tmp/m.mjs
+for r in qjs-sm qjs-v8 qjs-jsc; do timeout 60 ~/.local/bin/$r /tmp/m.mjs; done</code></pre></div>
+<p>The export count has to be the same on all three. Run every runner and every unknown script under a limit; a runaway run once froze the machine:</p>
+<div class="codeblock"><pre><code>timeout 60 systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 qjs-v8 script.js</code></pre></div>
+<h2 id="when-the-build-stops"><a class="anchor" href="#when-the-build-stops" aria-hidden="true">#</a>When the build stops</h2>
+<div class="tablewrap"><table><thead><tr><th>Symptom in <code>stack.log</code></th><th>Cause and fix</th></tr></thead><tbody><tr><td><code>Could NOT find Threads</code> in a sub-build</td><td>absolute symlinks in the sysroot: <code>tools/sysroot/relink.sh</code></td></tr><tr><td><code>relocation R_X86_64_PC32 ... recompile with -fPIC</code> against <code>libz.a</code></td><td>stale cmake cache: <code>make stack-clean</code></td></tr><tr><td><code>sys/capability.h</code>, <code>porttime.h</code>, <code>rubberband/...</code>, <code>soundtouch/...</code>, <code>GL/glew.h</code>, <code>GL/glu.h</code> not found</td><td>the sysroot has no <code>-dev</code> package and the project's vendored copy exposed the wrong include path; fixed in the projects, or install the package with <code>debian-sysroot.sh -u</code></td></tr><tr><td><code>Could NOT find CUDA</code> while configuring qjs-opencv</td><td>the OpenCV stage was built with CUDA; use one without it in <code>PROJ_opencv__OPENCV_PREFIX</code> and <code>DRIVER_FIND_ROOT</code></td></tr><tr><td><code>wayland-client ... not found</code> in the GLFW configure</td><td>the sysroot lacks the Wayland packages; qjs-glfw then builds X11 only</td></tr><tr><td>module import fails with <code>could not load module ... as shared library</code></td><td><code>LD_DEBUG=libs qjs-v8 script.js 2&gt;&amp;1 | grep -i error</code> shows the missing library or symbol</td></tr><tr><td>a script fails with <code>undefined</code>, <code>Error: error</code> or a segfault at exit when it imports a native module</td><td>the runner did not find the module: without <code>QUICKJS_MODULE_PATH</code> it searches <code>&lt;prefix&gt;/lib/&lt;triplet&gt;/quickjs</code> and <code>&lt;prefix&gt;/lib/quickjs</code> of <code>/usr/local</code> only; set the variable for another prefix</td></tr><tr><td><code>skipped (no --engines)</code> although you passed the flag</td><td>the verbs read <code>ENGINES=1</code>, only <code>make stack</code> reads <code>STACKFLAGS</code></td></tr></tbody></table></div></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/linux-stack.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#the-pieces">The pieces</a></li><li class="lvl2"><a href="#configure">Configure</a></li><li class="lvl3"><a href="#building-against-an-old-debian-sysroot">Building against an old Debian sysroot</a></li><li class="lvl2"><a href="#build-and-install">Build and install</a></li><li class="lvl3"><a href="#what-make-install-does-besides-copying">What make install does besides copying</a></li><li class="lvl2"><a href="#package-it">Package it</a></li><li class="lvl2"><a href="#run-scripts">Run scripts</a></li><li class="lvl2"><a href="#when-the-build-stops">When the build stops</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>
