@@ -35,3 +35,14 @@
 .numbers span { color: var(--fg-muted); font-size: .88rem; }
 .yes { color: light-dark(#17803d, #7fd49a); font-weight: 600; }
 .no  { color: var(--fg-faint); }
+
+/* menuconfig screens, captured from a real `make menuconfig` run */
+.termwin { margin: 1.2rem 0; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; background: #1d2bd0; box-shadow: 0 6px 24px #0003; }
+.termwin figcaption { display: flex; gap: .4rem; align-items: center; padding: .4rem .7rem; background: #262a3a; color: #aab; font: 12px var(--mono); }
+.termwin figcaption i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; display: inline-block; }
+.termwin figcaption i + i { background: #febc2e; } .termwin figcaption i + i + i { background: #28c840; }
+.termwin figcaption span { margin-left: .5rem; }
+.termwin pre.tui { margin: 0; padding: .5rem .6rem; overflow-x: auto; background: #1d2bd0; color: #ccc; font: 12.5px/1.2 var(--mono); border: 0; }
+.termgrid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.termwin pre.tui span { display: inline-block; height: 1.25em; vertical-align: top; white-space: pre; }
+.termwin pre.tui { line-height: 1.25; }
