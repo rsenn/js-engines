@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>js-engines — Buildroot-style JS engine __TAGLINE__ module deployment stack</title>
-<meta name="description" content="js-engines — Buildroot-style JS engine __TAGLINE__ module deployment stack. Running native modules written against the QuickJS C API on other JavaScript engines, wasi_tty hosting, phalanx/qjs-ort/qjs-opencv integration, and planned Godbolt-style + JS scribble explorer">
+<title>js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/theme.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -15,18 +15,23 @@
   <a class="brand" href="index.html"><span class="mark">{ }</span> <span class="brand-name">js-engines</span></a>
   <nav class="topnav">
     <a href="getting-started.html">Get started</a>
+    <a href="script-runners.html">Runners</a>
+    <a href="landscape.html">Landscape</a>
     <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
   </nav>
   <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
 </header>
 <section class="hero hero-center">
-  <span class="eyebrow">JS Engines</span>
-  <h1>js-engines</h1>
-  <p class="tagline">Buildroot-style JS engine __TAGLINE__ module deployment stack</p>
+  <span class="eyebrow">QuickJS C API · everywhere</span>
+  <h1>One native module.<br>Every JavaScript engine.</h1>
+  <p class="tagline">Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</p>
+  <div class="cta">
+    <a class="btn primary" href="getting-started.html">Get started</a>
+    <a class="btn" href="script-runners.html">The runners</a>
+    <a class="btn" href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </div>
   <div class="badges">
-    <a class="badge" href="getting-started.html">Getting started</a>
     <a class="badge" href="linux-stack.html">Linux stack</a>
-    <a class="badge" href="script-runners.html">Script runners</a>
     <a class="badge" href="emscripten.html">Emscripten</a>
     <a class="badge" href="pi-stack.html">Raspberry Pi</a>
     <a class="badge" href="termux-stack.html">Termux</a>
@@ -36,81 +41,64 @@
 
 <main>
   <section class="section">
-    <h2>What is js-engines?</h2>
-    <p>
-      A Buildroot-style stack for deploying native JavaScript modules and
-      extensions across multiple runtimes — SpiderMonkey, V8, JavaScriptCore,
-      Bun and QuickJS. Supports <code>menuconfig</code>, <code>stack.sh</code>,
-      and <code>qjs-api-wrap/*</code> for SpiderMonkey, V8, JSC, Bun N-API/ESM
-      shims, and Emscripten targets (Linux, Raspberry Pi, Termux).
-    </p>
+    <h2>The idea</h2>
+    <p class="sub">The qjs-* bindings (OpenCV, ONNX Runtime, libwebsockets, audio, NanoVG ...) are written against the QuickJS C API. js-engines implements that API on top of another engine, so the <em>same <code>.so</code></em> loads there. No rewrite per engine, no per-engine binding.</p>
+    <div class="flow">
+      <div><b>module.so</b><small>written once against <code>JS_NewObject</code>, <code>JS_NewCFunction</code> ...</small></div>
+      <div class="arr">→</div>
+      <div class="hot"><b>qjs-api-wrap</b><small>the QuickJS C API, implemented on the host engine</small></div>
+      <div class="arr">→</div>
+      <div><b>engine</b><small>SpiderMonkey · V8 · JavaScriptCore · a JS host</small></div>
+    </div>
+    <p>A module lists <code>libquickjs.so.1.4</code> as NEEDED. <code>make install</code> installs the wrapper library under that very name next to the runner, so nothing is patched by hand.</p>
   </section>
 
   <section class="section" id="runtimes">
-    <h2>Runtimes</h2>
-    <ul class="checks">
-      <li><span class="bullet">✓</span> SpiderMonkey (wasi_tty, fork()‑less via shish-web.wasm)</li>
-      <li><span class="bullet">✓</span> V8 (Emscripten, Raspberry Pi, Termux)</li>
-      <li><span class="bullet">✓</span> JavaScriptCore (iOS/target)</li>
-      <li><span class="bullet">✓</span> Bun (N-API/ESM shims)</li>
-      <li><span class="bullet">✓</span> QuickJS (phalanx, qjs-ort, qjs-opencv bindings)</li>
-    </ul>
-  </section>
-
-  <section class="section">
-    <h2>Architecture</h2>
-    <p>
-      Projects consume <code>phalanx</code> for LLM harnessing, <code>qjs-ort</code>
-      for ONNX Runtime, and <code>qjs-opencv</code> for computer vision pipelines.
-      The <code>shish-web.wasm</code> package provides <code>wasi_tty</code> and
-      <code>fork()</code>-less execution in WebAssembly across all JS runtimes.
-    </p>
-  </section>
-
-  <section class="section">
-    <h2>Sample: Hello world (QuickJS)</h2>
-    <div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-pre">#include</span> <span class="t-op">&lt;</span><span class="t-id">quickjs</span><span class="t-op">/</span><span class="t-id">quickjs</span>.<span class="t-id">h</span><span class="t-op">&gt;</span>
-#<span class="t-id">include</span> <span class="t-op">&lt;</span><span class="t-id">stdio</span>.<span class="t-id">h</span><span class="t-op">&gt;</span>
-
-<span class="t-type">int</span> <span class="t-fn">main</span>(<span class="t-type">void</span>) {
-    <span class="t-id">JSRuntime</span> <span class="t-op">*</span><span class="t-id">rt</span> <span class="t-op">=</span> <span class="t-fn">js_create_runtime</span>();
-    <span class="t-id">JSContext</span> <span class="t-op">*</span><span class="t-id">ctx</span> <span class="t-op">=</span> <span class="t-fn">js_create_context</span>(<span class="t-id">rt</span>);
-    <span class="t-fn">js_eval</span>(<span class="t-id">ctx</span>, <span class="t-str">"&lt;m&gt;"</span>, <span class="t-fn">strlen</span>(<span class="t-str">"&lt;m&gt;"</span>), <span class="t-id">NULL</span>);
-    <span class="t-fn">js_free_runtime</span>(<span class="t-id">rt</span>);
-    <span class="t-kw">return</span> <span class="t-num">0</span>;
-}</code></pre></div>
-    <div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> <span class="t-type">Quicks</span> <span class="t-kw">from</span> <span class="t-str">'./quickjs.js'</span>;
-<span class="t-kw">const</span> <span class="t-id">module</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-type">Quicks</span>.<span class="t-fn">Module</span>(<span class="t-str">'&lt;m&gt;'</span>);
-<span class="t-id">module</span>.<span class="t-fn">eval</span>(<span class="t-str">'&lt;console.log("hello from QuickJS")&gt;'</span>);</code></pre></div>
-  </section>
-
-  <section class="section" id="table-wrap">
-    <h2>Table support</h2>
-    <p>
-      Documents use Markdown tables for runtime‑matrix data. The theme provides
-      <code>.tablewrap</code> to make wide tables scrollable on narrow viewports.
-    </p>
-    <div class="tablewrap">
-      <table>
-        <thead>
-          <tr><th>Runtime</th><th>ARMsupport</th><th>WASI</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>SpiderMonkey</td><td>yes</td><td>via wasi_tty</td></tr>
-          <tr><td>V8</td><td>yes</td><td>Emscripten only</td></tr>
-          <tr><td>QuickJS</td><td>yes</td><td>yes</td></tr>
-        </tbody>
-      </table>
+    <h2>Where it runs</h2>
+    <div class="engines">
+      <div class="engine"><b>SpiderMonkey</b><code>qjs-sm</code><small>ESR 153, mach + mozconfig</small></div>
+      <div class="engine"><b>V8</b><code>qjs-v8</code><small>15.9, GN + Ninja with GCC</small></div>
+      <div class="engine"><b>JavaScriptCore</b><code>qjs-jsc</code><small>JSCOnly via the WebKit tree, ES modules through WebKit internals</small></div>
+      <div class="engine"><b>Bun · Node · Deno</b><code>N-API adapter</code><small>generated ESM shims, <code>qjs-bun</code> runner</small></div>
+      <div class="engine"><b>Browser · AudioWorklet</b><code>Emscripten</code><small>unmodified C modules, values in a handle table</small></div>
+    </div>
+    <div class="numbers">
+      <div><b>3</b><span>engines built from source</span></div>
+      <div><b>31/34</b><span>prebuilt modules import on bun, node, deno</span></div>
+      <div><b>93</b><span>checks per wrapper (<code>make test</code>)</span></div>
+      <div><b>1</b><span>binary per module</span></div>
     </div>
   </section>
 
-  <footer>
-    <p>
-      <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub repo</a>
-      &nbsp;|&nbsp;
-      <a href="https://rsenn.github.io/js-engines/">Docs</a>
-    </p>
-  </footer>
+  <section class="section">
+    <h2>What you get</h2>
+    <div class="grid">
+      <article class="card"><span class="ico">01</span><h3>Buildroot-style stack</h3><p><code>make menuconfig</code> picks engines, qjs-* projects, toolchain and install prefix. <code>make plan</code> prints every step; <code>DESTDIR=</code> stages without root.</p></article>
+      <article class="card"><span class="ico">02</span><h3>Reproducible builds</h3><p>Resumable <code>build-*.sh</code> scripts per engine, a Debian bullseye sysroot (glibc 2.31) so modules carry no newer glibc symbols, and cross targets for Raspberry Pi and Termux.</p></article>
+      <article class="card"><span class="ico">03</span><h3>Honest about gaps</h3><p>No <code>os.Worker</code>, no QuickJS bytecode, no interrupt handler on V8 and JSC. Every trap is written down in <code>NOTES.md</code>, not hidden.</p></article>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Try it</h2>
+    <div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">git</span> <span class="t-id">clone</span> <span class="t-op">--recurse-submodules</span> <span class="t-id">https</span>://<span class="t-id">github.com</span>/<span class="t-id">rsenn</span>/<span class="t-id">js-engines.git</span>
+<span class="t-id">cd</span> <span class="t-id">js-engines</span>
+<span class="t-id">make</span> <span class="t-id">menuconfig</span>          <span class="t-cm"># engines, qjs-* projects, install prefix</span>
+<span class="t-id">make</span> <span class="t-id">plan</span>                <span class="t-cm"># show every step, run nothing</span>
+<span class="t-id">make</span> <span class="t-id">install</span>             <span class="t-cm"># wrappers, modules and the runners</span>
+<span class="t-id">QUICKJS_MODULE_PATH</span>=~/.<span class="t-kw">local</span>/<span class="t-id">lib</span>/<span class="t-id">quickjs</span> <span class="t-id">qjs-v8</span> <span class="t-id">script.js</span></code></pre></div>
+    <p>The same <code>script.js</code> runs under <code>qjs-sm</code>, <code>qjs-v8</code> and <code>qjs-jsc</code>. Full flow in the <a href="linux-stack.html">Linux stack</a> guide.</p>
+  </section>
+
+  <section class="section">
+    <h2>Where next</h2>
+    <p class="sub">The long-term goal is a Godbolt-style explorer for JavaScript engines, with native modules in the fiddle. <a href="landscape.html">The landscape study</a> found nobody doing it.</p>
+    <div class="grid">
+      <article class="card"><h3><a href="script-runners.html">Script runners</a></h3><p>qjs-sm, qjs-v8, qjs-jsc: what differs per engine and what is unsupported.</p></article>
+      <article class="card"><h3><a href="emscripten.html">Emscripten</a></h3><p>The QuickJS C API in the browser, an AudioWorklet or node.</p></article>
+      <article class="card"><h3><a href="pi-stack.html">Pi</a> · <a href="termux-stack.html">Termux</a></h3><p>The same stack on a Raspberry Pi and on an Android phone.</p></article>
+    </div>
+  </section>
 </main>
 
 <footer class="sitefoot">

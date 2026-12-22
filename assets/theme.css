@@ -1,23 +1,37 @@
-/* js-engines — imprint. Override tokens once with light-dark(light, dark);
-   see tools/site/README.md "Theming" for the full token and hook list. */
+/* js-engines - imprint: a matrix of engines, drawn as a grid of cells. */
 :root {
-  --bg:          light-dark(#fafbfc, #101217);
-  --bg-raised:   light-dark(#ffffff, #161a21);
-  --bg-sunken:   light-dark(#eef0f4, #0c0e13);
-  --bg-code:     light-dark(#f2f4f7, #161a21);
-  --fg:          light-dark(#181b21, #e3e7ee);
-  --fg-muted:    light-dark(#555b66, #969eae);
-  --fg-faint:    light-dark(#848a95, #626c80);
-  --line:        light-dark(#dde1e8, #1f2530);
-  --line-strong: light-dark(#c5cbd6, #2f3747);
-  --accent:      light-dark(#0b7c72, #79b7b1);
-  --accent-fg:   light-dark(#ffffff, #0d1114);
-  --accent-soft: light-dark(#e2efee, #102422);
-  --radius: 8px;
-
-  /* Hero & landing */
-  --hero-bg: none;
-
-  /* Table support */
+  --bg:          light-dark(#fafaff, #0f1018);
+  --bg-raised:   light-dark(#ffffff, #151723);
+  --bg-sunken:   light-dark(#eeeff8, #0b0c13);
+  --bg-code:     light-dark(#f2f2fa, #151723);
+  --fg:          light-dark(#181a26, #e4e6f2);
+  --fg-muted:    light-dark(#565a70, #9a9fba);
+  --fg-faint:    light-dark(#868aa0, #646a88);
+  --line:        light-dark(#dfe0ee, #1f2235);
+  --line-strong: light-dark(#c8cae0, #30344f);
+  --accent:      light-dark(#4a4fc8, #9ea2f2);
+  --accent-fg:   light-dark(#ffffff, #0d0e1a);
+  --accent-soft: light-dark(#e6e7fa, #1a1c38);
+  --radius: 6px;
+  --hero-bg:
+    linear-gradient(light-dark(#4a4fc814, #9ea2f214) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, light-dark(#4a4fc814, #9ea2f214) 1px, transparent 1px) 0 0 / 28px 28px;
   --table-wrap: auto;
 }
+.engines { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 1.2rem 0; }
+.engine { border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg-raised); padding: .8rem .9rem; }
+.engine b { display: block; font-size: 1.02rem; }
+.engine code { color: var(--accent); }
+.engine small { display: block; color: var(--fg-muted); margin-top: .3rem; line-height: 1.35; }
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 1.2rem 0; }
+.flow > div { flex: 1 1 150px; border: 1px dashed var(--line-strong); border-radius: var(--radius); padding: .7rem .8rem; background: var(--bg-sunken); }
+.flow > div.hot { border: 1px solid var(--accent); background: var(--accent-soft); }
+.flow b { display: block; margin-bottom: .2rem; }
+.flow small { color: var(--fg-muted); }
+.flow .arr { flex: 0 0 auto; align-self: center; border: 0; background: none; padding: 0; color: var(--accent); font-size: 1.4rem; }
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 1.2rem 0; text-align: center; }
+.numbers div { padding: .8rem; border-radius: var(--radius); background: var(--accent-soft); }
+.numbers b { display: block; font-size: 1.9rem; color: var(--accent); font-family: var(--mono); }
+.numbers span { color: var(--fg-muted); font-size: .88rem; }
+.yes { color: light-dark(#17803d, #7fd49a); font-weight: 600; }
+.no  { color: var(--fg-faint); }
