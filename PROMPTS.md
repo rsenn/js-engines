@@ -992,3 +992,41 @@ Track the work in blume
 ## 2026-12-17 20:20 - roman
 
 > can you make the build wiring install qjs-bun to /usr/local/bin?
+
+## 2026-12-24 14:25 - roman
+
+> for the js-engines project we want to organize, extend and structure the content of the web-page..... it began with a requirement (have other JS runtimes at disposal, because quickjs has no JIT) and an idea (i remember the times when spidermonkey was still the interpreter from netscape/mozilla around 2006.. its API was too, like JS_*() functions  ... back then i made https://sourceforge.net/projects/jsmm/  C++ wrappers for the Mozilla SpiderMonkey JavaScript engine.
+
+## 2026-12-24 14:25 - roman
+
+> no, forget that opening..  we don't mention it... but if you want to know: i wanted to wrap Stk/SndOBj libraries so i could "live-code" synthesizers and sequencers using JS (there was no webaudio back then i think)
+
+## 2026-12-24 14:25 - roman
+
+> yes, restructure the navigation and write the How it works pages...  also, the documentation section will feature a 2-dimensional or nested navigation.. for every runtime (quickjs, quickjs-ng, bun/node/deno, sm, v8, jsc) there will be at least 2 subsections: 1 about building/deploying, and 1 one about the wrapper/adapter...  the project had simply began because i asked google gemini out of curiosity if we could make a header-only drop-in adapter to make my modules compiled against another engine...  then i figured that the QuickJS C API would make for a much cleaner ABI layer interface..
+
+## 2026-12-24 14:34 - roman
+
+> yes, make the runners open a REPL like qjsm does
+
+## 2026-12-24 14:37 - roman
+
+> but not our repl from qjs-modules... use their own repl!
+
+(answer to "Which REPL do you mean by \"their own\"?": Each engine's shell REPL)
+
+## 2026-12-24 14:37 - roman
+
+> write more documentation in doc/  (ask the 'rsenn' session i gave some requirements there) .... its for the landing and documentation page ~/Sources/rsenn/sites/js-engines/  ... for each engine we must outline and document what is needed to build and deploy...  and then for each engine a 2nd section in which we go in-depth on the api-wrapper .. (showing code snippets and explaining)(
+
+## 2026-12-24 14:41 - roman
+
+> it all started form the preliminary wrappers google gemini gave me.. (it said such adapters would easily be feasible) ~/Desktop/qjs-api-wrap/
+
+## 2026-12-24 14:59 - roman
+
+> add readline to qjs-v8 too
+
+## 2026-12-24 15:01 - roman
+
+> commit the docs

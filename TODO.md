@@ -587,3 +587,14 @@ Asked: run shish's WASM builds (`~/Sources/shish/build/{emscripten,emscripten-al
 - [ ] 22.11 Bun: `os.dup2`, `os.Worker`, `os.waitpid` of a non-child and exit status of a signalled child are not provided or approximate (`matrix/shims/os.mjs`); `import.meta.resolve('quickjs:os')` returns the specifier unchanged on qjsm (qjs-modules)
 - [ ] 22.12 Deno and Node get the same plugin: the `quickjs:<name>` rewrite lives only in `matrix/hooks/bun-plugin.js`; node-hooks.mjs and the Deno import map still map bare `os`/`std` the old way
 - [ ] 22.10 Deno and Node rows of `make -C matrix check` re-run against the extended adapter (only Bun was re-run 2026-12-17)
+
+## 23. Website: structure and content (user 2026-12-24)
+
+- [x] nested navigation, "How it works" pages, build and wrapper page per runtime
+- [x] in-depth wrapper pages with code snippets, full build-and-deploy pages; origin (Gemini drafts) in the overview
+- [ ] `docs/script-runners.md` says 93 wrapper checks, `ChangeLog` says 99: re-run and correct
+- [ ] performance page: measure QuickJS against each engine, including the cost of a native call; until then the
+      site says "JIT engines", not "faster"
+- [ ] `README.md` still says the wrappers do not compile; update it
+- [ ] run the wrapper tests (`qjs-api-wrap/*.mk test`) and re-count the Node and Deno module imports
+- [ ] publish: commit and push these docs before syncing the site, the pages link to them on GitHub
