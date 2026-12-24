@@ -38,17 +38,6 @@ make-defconfig-overwrites-dotconfig: `make <name>_defconfig` replaces `.config`
   a Termux run leaves the next `make stack` on the Termux plan unless the old
   `.config` is put back by hand.
 
-tinycc-cross-build-runs-target-tools: `ENABLE_TCC=ON` cannot be cross built
-  (qjs-ffi `cmake/BuildLibTCC.cmake`): `--cc=${CMAKE_C_COMPILER}` is a bare
-  clang, so libtcc.a is built for the host; with --target/--sysroot and
-  --cpu=arm64 the configure works, but `make` then runs the arm64 helper
-  c2str to generate tccdefs_.h ("aarch64-binfmt-P: Could not open
-  /lib/ld-linux-aarch64.so.1", Error 255). Needs a host compiler for c2str
-  (tinycc has none to give: build c2str with the host cc by hand) or TinyCC
-  built natively on the Pi. The aarch64 config has ENABLE_TCC off for now.
-  Repro: `make aarch64_defconfig`, set `PROJ_ffi__ENABLE_TCC=y`,
-  `make stack STACKFLAGS="--build --only ffi"`.
-
 sound-rubberband-needs-rubberband-3:
   qjs-sound `quickjs-rubberband.c` calls rubberband_get_formant_scale,
   _get_engine_version, _get_preferred_start_pad, _get_start_delay and
