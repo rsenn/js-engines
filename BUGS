@@ -1,14 +1,3 @@
-qjs-lws-in-source-configure-debris: an in-source configure of the vendored
-  libwebsockets (2026-11-25 16:35) left an untracked lws_config.h (with
-  LWS_WITH_ROUTING), lws_config_private.h, lws_build_hash.h, CPack*.cmake,
-  compile_commands.json, src/, tmp/ and an ignored CMakeCache.txt,
-  CMakeFiles/ and Makefile in `qjs-lws/libwebsockets`. The headers shadow the
-  build directory's lws_config.h and broke the Termux cross build (undefined
-  `_lws_route_*` at link). Four headers were removed 2026-11-26, the rest is
-  still there. Origin unknown; the same time stamp as the in-source
-  CMakeCache.txt stubs that stopped `make stack` in qjs-lws and qjs-modules.
-  Check: `git -C ~/Sources/quickjs/qjs-lws/libwebsockets status --short`.
-
 termux-exif-find-disabled: `tools/exif-find` in qjs-opencv is off for the
   Termux target (`PROJ_opencv__USE_EXIV2` unset) since the pkg-config
   wrapper of `cfg-termux` used to hand cmake "-idirafter" as an include dir.
