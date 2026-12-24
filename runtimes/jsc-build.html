@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JavaScriptCore: build and deploy — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="../how/overview.html">Why the C API</a></li><li><a href="../how/values.html">Values and lifetimes</a></li><li><a href="../how/modules.html">Classes, modules, jobs</a></li><li><a href="../how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="quickjs-build.html">Build and deploy</a></li><li><a href="quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="quickjs-ng-build.html">Build and deploy</a></li><li><a href="quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="bun-node-deno-build.html">Build and deploy</a></li><li><a href="bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="spidermonkey-build.html">Build and deploy</a></li><li><a href="spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="v8-build.html">Build and deploy</a></li><li><a href="v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub" open><summary>JavaScriptCore</summary><ul><li><a href="jsc-build.html" class="here">Build and deploy</a></li><li><a href="jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="javascriptcore-build-and-deploy"><a class="anchor" href="#javascriptcore-build-and-deploy" aria-hidden="true">#</a>JavaScriptCore: build and deploy</h1>
+<h2 id="requirements"><a class="anchor" href="#requirements" aria-hidden="true">#</a>Requirements</h2>
+<p>clang, CMake, Ninja, Perl, Python 3, Ruby, gperf, git, <code>patchelf</code> (used by the install step) and the ICU development files. The wrapper also needs a
+QuickJS checkout: <code>QJS=&lt;dir&gt;</code>, default <code>~/Sources/quickjs</code>.</p>
+<h2 id="get-the-source"><a class="anchor" href="#get-the-source" aria-hidden="true">#</a>Get the source</h2>
+<p>JavaScriptCore only builds inside the WebKit tree, the <code>WebKit</code> submodule (about 9.5 GB with its tests). The
+build script initialises it when it is missing.</p>
+<h2 id="build-the-engine"><a class="anchor" href="#build-the-engine" aria-hidden="true">#</a>Build the engine</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh">./<span class="t-id">build-jsc.sh</span>            <span class="t-cm"># JOBS=n limits the cores</span></code></pre></div>
+<p>It builds the JSCOnly port with CMake, Ninja and clang.</p>
+<div class="tablewrap"><table><thead><tr><th>Variable</th><th>Meaning</th></tr></thead><tbody><tr><td><code>JOBS</code></td><td>parallel jobs</td></tr><tr><td><code>BUILD</code></td><td>build directory, default <code>build/jsc</code></td></tr><tr><td><code>STATIC=1</code></td><td><code>libJavaScriptCore.a</code>; the wrapper cannot use it</td></tr><tr><td><code>CC</code>, <code>CXX</code></td><td>compilers</td></tr></tbody></table></div>
+<p>Results: <code>build/jsc/bin/jsc</code> and <code>build/jsc/lib/libJavaScriptCore.so</code>. Expect tens of minutes. A CMake build
+directory is bound to its source path, so do not reuse a moved one.</p>
+<h2 id="build-the-wrapper-and-the-runner"><a class="anchor" href="#build-the-wrapper-and-the-runner" aria-hidden="true">#</a>Build the wrapper and the runner</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">make</span> <span class="t-op">-f</span> <span class="t-id">qjs-api-wrap</span>/<span class="t-id">jsc.mk</span> <span class="t-id">check</span>    <span class="t-cm"># syntax only</span>
+<span class="t-id">make</span> <span class="t-op">-f</span> <span class="t-id">qjs-api-wrap</span>/<span class="t-id">jsc.mk</span>          <span class="t-cm"># libqjs-jsc.so and qjs-jsc</span>
+<span class="t-id">make</span> <span class="t-op">-f</span> <span class="t-id">qjs-api-wrap</span>/<span class="t-id">jsc.mk</span> <span class="t-id">test</span>     <span class="t-cm"># the wrapper test</span></code></pre></div>
+<p><code>jsc-qjs-glue.cpp</code> uses WebKit internals. <code>jsc.mk</code> takes its compiler flags from the <code>jsc.cpp</code> entry of
+<code>build/jsc/compile_commands.json</code>, so both the <code>WebKit</code> tree and the build directory must still be there.</p>
+<p>If the engine was built elsewhere with <code>BUILD=&lt;dir&gt;</code>, pass <code>JSC=&lt;dir&gt;</code> to <code>jsc.mk</code>. The menu does this mapping
+by itself.</p>
+<h2 id="install-and-deploy"><a class="anchor" href="#install-and-deploy" aria-hidden="true">#</a>Install and deploy</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">make</span> <span class="t-id">menuconfig</span>       <span class="t-cm"># enable the wrapper (WRAP_jsc) and the runner (INST_jsc)</span>
+<span class="t-id">make</span> <span class="t-id">install</span>          <span class="t-cm"># everything .config selects, the qjs-* projects included</span>
+<span class="t-id">make</span> <span class="t-id">install</span> <span class="t-id">ONLY</span>=<span class="t-id">jsc</span>  <span class="t-cm"># only this wrapper and runner</span></code></pre></div>
+<p><code>ENGINES=1</code> also builds the engine.</p>
+<div class="tablewrap"><table><thead><tr><th>File in <code>&lt;prefix&gt;/lib/js-engines/jsc/</code></th><th>What</th></tr></thead><tbody><tr><td><code>libJavaScriptCore.so.1</code></td><td>the engine, 34 MB stripped</td></tr><tr><td><code>libquickjs.so.1.4</code></td><td>the wrapper</td></tr><tr><td><code>libqjs-jsc.so</code>, <code>libquickjs.so</code></td><td>links to the wrapper</td></tr><tr><td><code>qjs-jsc</code></td><td>the runner, linked from <code>&lt;prefix&gt;/bin/qjs-jsc</code></td></tr></tbody></table></div>
+<p>ICU and libatomic come from the system, in the major version the engine was built with. The target needs a glibc
+at least as new as the build machine's.</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">qjs-jsc</span> <span class="t-id">script.js</span>
+<span class="t-id">qjs-jsc</span>              <span class="t-cm"># without a script: the engine shell's prompt</span></code></pre></div>
+<h2 id="other-targets"><a class="anchor" href="#other-targets" aria-hidden="true">#</a>Other targets</h2>
+<p>On Termux the script raises the target API to 28 and applies <code>patches/PatchWebKitAndroid.cmake</code>, without which
+<code>libJavaScriptCore.so</code> does not link.</p>
+<h2 id="troubleshooting"><a class="anchor" href="#troubleshooting" aria-hidden="true">#</a>Troubleshooting</h2>
+<div class="tablewrap"><table><thead><tr><th>Symptom</th><th>Cause</th></tr></thead><tbody><tr><td>"source directory does not exist"</td><td>a CMake build directory configured elsewhere; delete it</td></tr><tr><td>the glue does not compile</td><td><code>build/jsc</code> is missing or from another WebKit revision</td></tr></tbody></table></div>
+<p>See <a href="../linux-stack.html">Linux stack</a>.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/runtimes/jsc-build.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#requirements">Requirements</a></li><li class="lvl2"><a href="#get-the-source">Get the source</a></li><li class="lvl2"><a href="#build-the-engine">Build the engine</a></li><li class="lvl2"><a href="#build-the-wrapper-and-the-runner">Build the wrapper and the runner</a></li><li class="lvl2"><a href="#install-and-deploy">Install and deploy</a></li><li class="lvl2"><a href="#other-targets">Other targets</a></li><li class="lvl2"><a href="#troubleshooting">Troubleshooting</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

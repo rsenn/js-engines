@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V8: the wrapper — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="../how/overview.html">Why the C API</a></li><li><a href="../how/values.html">Values and lifetimes</a></li><li><a href="../how/modules.html">Classes, modules, jobs</a></li><li><a href="../how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="quickjs-build.html">Build and deploy</a></li><li><a href="quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="quickjs-ng-build.html">Build and deploy</a></li><li><a href="quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="bun-node-deno-build.html">Build and deploy</a></li><li><a href="bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="spidermonkey-build.html">Build and deploy</a></li><li><a href="spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub" open><summary>V8</summary><ul><li><a href="v8-build.html">Build and deploy</a></li><li><a href="v8-wrapper.html" class="here">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="jsc-build.html">Build and deploy</a></li><li><a href="jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="v8-the-wrapper"><a class="anchor" href="#v8-the-wrapper" aria-hidden="true">#</a>V8: the wrapper</h1>
+<p><code>qjs-api-wrap/v8-qjs-wrap.cpp</code> implements the QuickJS C API on V8, with the design of the
+<a href="spidermonkey-wrapper.html">SpiderMonkey wrapper</a>. Snippets are from that file, with cuts marked <code>...</code>.</p>
+<h2 id="scopes"><a class="anchor" href="#scopes" aria-hidden="true">#</a>Scopes</h2>
+<p>One isolate exists per process and a QuickJS <code>JSContext</code> is a <code>v8::Context</code>. V8 needs three scopes before any
+value can be touched, so every entry point starts with one object that opens them all:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">struct</span> <span class="t-id">Scope</span> {
+    <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Isolate</span><span class="t-op">::</span><span class="t-id">Scope</span> <span class="t-id">is</span>;
+    <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">HandleScope</span> <span class="t-id">hs</span>;
+    <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Context</span><span class="t-op">::</span><span class="t-id">Scope</span> <span class="t-id">cs</span>;
+    <span class="t-id">explicit</span> <span class="t-fn">Scope</span>(<span class="t-id">JSContext</span> <span class="t-op">*</span><span class="t-id">c</span>) <span class="t-op">:</span> <span class="t-fn">is</span>(<span class="t-id">c</span><span class="t-op">-&gt;</span><span class="t-id">rt</span><span class="t-op">-&gt;</span><span class="t-id">iso</span>), <span class="t-fn">hs</span>(<span class="t-id">c</span><span class="t-op">-&gt;</span><span class="t-id">rt</span><span class="t-op">-&gt;</span><span class="t-id">iso</span>), <span class="t-fn">cs</span>(<span class="t-id">c</span><span class="t-op">-&gt;</span><span class="t-id">ctx</span><span class="t-op">-&gt;</span><span class="t-fn">Get</span>(<span class="t-id">c</span><span class="t-op">-&gt;</span><span class="t-id">rt</span><span class="t-op">-&gt;</span><span class="t-id">iso</span>)) { <span class="t-id">g_cur</span> <span class="t-op">=</span> <span class="t-id">c</span>; }
+};
+#<span class="t-id">define</span> <span class="t-fn">ENTER</span>(<span class="t-id">ctx</span>) <span class="t-id">Scope</span> <span class="t-fn">scope_</span>(<span class="t-id">ctx</span>)</code></pre></div>
+<h2 id="the-box"><a class="anchor" href="#the-box" aria-hidden="true">#</a>The box</h2>
+<p>A <code>v8::Local</code> dies with its handle scope, but a <code>JSValue</code> may be kept by C code for as long as it likes. The box
+therefore owns a <code>v8::Global</code>:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">static</span> <span class="t-id">JSValue</span> <span class="t-fn">box_new</span>(<span class="t-id">JSContext</span> <span class="t-op">*</span><span class="t-id">ctx</span>, <span class="t-type">int</span> <span class="t-id">tag</span>, <span class="t-id">LV</span> <span class="t-id">v</span>) {
+    <span class="t-id">Box</span> <span class="t-op">*</span><span class="t-id">b</span> <span class="t-op">=</span> <span class="t-id">new</span> <span class="t-id">Box</span>;
+    <span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">pad</span> <span class="t-op">=</span> <span class="t-num">0</span>;
+    <span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">rc</span> <span class="t-op">=</span> <span class="t-num">1</span>;
+    <span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>.<span class="t-id">kind</span> <span class="t-op">=</span> <span class="t-id">LIVE</span>;
+    <span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>.<span class="t-id">val</span> <span class="t-op">=</span> <span class="t-id">new</span> <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Global</span><span class="t-op">&lt;</span><span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Value</span><span class="t-op">&gt;</span>(<span class="t-fn">iso_of</span>(<span class="t-id">ctx</span>), <span class="t-id">v</span>);
+    ...
+    <span class="t-kw">return</span> <span class="t-fn">JS_MKPTR</span>(<span class="t-id">tag</span>, <span class="t-op">&amp;</span><span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>);
+}</code></pre></div>
+<p><code>LV</code> is <code>v8::Local&lt;v8::Value&gt;</code>. <code>from_v8</code> and <code>to_v8</code> convert in both directions; numbers, booleans, <code>null</code> and
+<code>undefined</code> never allocate a box.</p>
+<h2 id="native-functions"><a class="anchor" href="#native-functions" aria-hidden="true">#</a>Native functions</h2>
+<p>One callback, <code>dispatch</code>, serves every C function. Its record travels in a <code>v8::External</code>:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">FnRec</span> <span class="t-op">*</span><span class="t-id">r</span> <span class="t-op">=</span> <span class="t-id">new</span> <span class="t-id">FnRec</span>{<span class="t-id">fp</span>, <span class="t-id">cproto</span>, <span class="t-id">length</span>, <span class="t-id">magic</span>, <span class="t-id">ctx</span>, {}};
+    <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Local</span><span class="t-op">&lt;</span><span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Function</span><span class="t-op">&gt;</span> <span class="t-id">fn</span>;
+    <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Local</span><span class="t-op">&lt;</span><span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">External</span><span class="t-op">&gt;</span> <span class="t-id">data</span> <span class="t-op">=</span> <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">External</span><span class="t-op">::</span><span class="t-fn">New</span>(<span class="t-fn">iso_of</span>(<span class="t-id">ctx</span>), <span class="t-id">r</span>, <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">kExternalPointerTypeTagDefault</span>);
+    <span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Function</span><span class="t-op">::</span><span class="t-fn">New</span>(<span class="t-fn">lc_of</span>(<span class="t-id">ctx</span>), <span class="t-id">dispatch</span>, <span class="t-id">data</span>, <span class="t-id">length</span>,
+                           <span class="t-id">ctor</span> <span class="t-op">?</span> <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">ConstructorBehavior</span><span class="t-op">::</span><span class="t-id">kAllow</span> <span class="t-op">:</span> <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">ConstructorBehavior</span><span class="t-op">::</span><span class="t-id">kThrow</span>).<span class="t-fn">ToLocal</span>(<span class="t-op">&amp;</span><span class="t-id">fn</span>)) {
+        ...</code></pre></div>
+<p>Only the constructor conventions may be used with <code>new</code>. In a construct call the C function receives
+<code>NewTarget</code> where it would receive <code>this</code>:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-type">bool</span> <span class="t-id">constructing</span> <span class="t-op">=</span> <span class="t-id">info</span>.<span class="t-fn">IsConstructCall</span>();
+    <span class="t-id">LV</span> <span class="t-id">thisv</span> <span class="t-op">=</span> <span class="t-id">constructing</span> <span class="t-op">?</span> <span class="t-fn">LV</span>(<span class="t-id">info</span>.<span class="t-fn">NewTarget</span>()) <span class="t-op">:</span> <span class="t-fn">LV</span>(<span class="t-id">info</span>.<span class="t-fn">This</span>());</code></pre></div>
+<p>As in the other wrappers, missing arguments are padded with <code>undefined</code> up to the declared length, at most 32
+are passed on, and they are released after the call.</p>
+<h2 id="classes-and-finalizers"><a class="anchor" href="#classes-and-finalizers" aria-hidden="true">#</a>Classes and finalizers</h2>
+<p><code>JS_NewClass</code> only records the definition. The <code>ObjectTemplate</code> is made on first use, with one internal field for
+the class id and the opaque pointer:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">        <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Local</span><span class="t-op">&lt;</span><span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">ObjectTemplate</span><span class="t-op">&gt;</span> <span class="t-id">t</span> <span class="t-op">=</span> <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">ObjectTemplate</span><span class="t-op">::</span><span class="t-fn">New</span>(<span class="t-id">iso</span>);
+        <span class="t-id">t</span><span class="t-op">-&gt;</span><span class="t-fn">SetInternalFieldCount</span>(<span class="t-num">1</span>);
+        <span class="t-kw">if</span> (<span class="t-id">ci</span>.<span class="t-id">call</span>) <span class="t-id">t</span><span class="t-op">-&gt;</span><span class="t-fn">SetCallAsFunctionHandler</span>(<span class="t-id">class_call_cb</span>);
+        <span class="t-kw">if</span> (<span class="t-id">ci</span>.<span class="t-id">exotic</span>) <span class="t-fn">install_exotic</span>(<span class="t-id">t</span>, <span class="t-id">id</span>);</code></pre></div>
+<p>A finalizer is a weak callback on a <code>v8::Global</code> in two passes. The first pass may only reset the handle, the
+second runs the module's finalizer:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">static</span> <span class="t-type">void</span> <span class="t-fn">weak_first</span>(<span class="t-kw">const</span> <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">WeakCallbackInfo</span><span class="t-op">&lt;</span><span class="t-id">ObjData</span><span class="t-op">&gt;</span> <span class="t-op">&amp;</span><span class="t-id">info</span>) {
+    <span class="t-id">info</span>.<span class="t-fn">GetParameter</span>()<span class="t-op">-&gt;</span><span class="t-id">weak</span>.<span class="t-fn">Reset</span>();
+    <span class="t-id">info</span>.<span class="t-fn">SetSecondPassCallback</span>(<span class="t-id">weak_second</span>);
+}</code></pre></div>
+<p>No finalizer runs at <code>JS_FreeRuntime</code>, so a module must not depend on it to flush or close anything.</p>
+<h2 id="exotic-classes"><a class="anchor" href="#exotic-classes" aria-hidden="true">#</a>Exotic classes</h2>
+<p><code>JSClassExoticMethods</code> become named and indexed property interceptors. <code>kNonMasking</code> makes V8 ask the hooks only
+for what the object and its prototypes do not have:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">t</span><span class="t-op">-&gt;</span><span class="t-fn">SetHandler</span>(<span class="t-id">v8</span><span class="t-op">::</span><span class="t-fn">NamedPropertyHandlerConfiguration</span>(<span class="t-id">n_get</span>, <span class="t-id">n_set</span>, <span class="t-id">n_query</span>, <span class="t-id">n_delete</span>, <span class="t-id">n_enum</span>, <span class="t-id">n_define</span>, <span class="t-id">n_descr</span>, <span class="t-id">data</span>,
+                                                        <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">PropertyHandlerFlags</span><span class="t-op">::</span><span class="t-id">kNonMasking</span>));</code></pre></div>
+<h2 id="exceptions"><a class="anchor" href="#exceptions" aria-hidden="true">#</a>Exceptions</h2>
+<p>The wrapper keeps the pending exception itself. An engine call runs under a <code>v8::TryCatch</code>, and <code>fail</code> moves
+what was caught into the runtime:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">static</span> <span class="t-id">JSValue</span> <span class="t-fn">fail</span>(<span class="t-id">JSContext</span> <span class="t-op">*</span><span class="t-id">ctx</span>, <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">TryCatch</span> <span class="t-op">&amp;</span><span class="t-id">tc</span>, <span class="t-kw">const</span> <span class="t-type">char</span> <span class="t-op">*</span><span class="t-id">msg</span>) {
+    <span class="t-kw">if</span> (<span class="t-id">tc</span>.<span class="t-fn">HasCaught</span>() <span class="t-op">&amp;&amp;</span> <span class="t-op">!</span><span class="t-id">tc</span>.<span class="t-fn">Exception</span>().<span class="t-fn">IsEmpty</span>()) <span class="t-fn">set_pending</span>(<span class="t-id">ctx</span>, <span class="t-id">tc</span>.<span class="t-fn">Exception</span>());
+    ...
+    <span class="t-kw">return</span> <span class="t-id">JS_EXCEPTION</span>;
+}</code></pre></div>
+<p>When a native function returns <code>JS_EXCEPTION</code>, <code>rethrow</code> hands the stored value back with
+<code>iso-&gt;ThrowException</code>. Between the two, <code>JS_GetException</code> can take it, as in QuickJS.</p>
+<h2 id="modules"><a class="anchor" href="#modules" aria-hidden="true">#</a>Modules</h2>
+<p>Source modules are compiled as V8 modules. A C module becomes a synthetic module: its export names are declared
+when it is created, the values are set when V8 evaluates it.</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Local</span><span class="t-op">&lt;</span><span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Module</span><span class="t-op">&gt;</span> <span class="t-id">mod</span> <span class="t-op">=</span> <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Module</span><span class="t-op">::</span><span class="t-fn">CreateSyntheticModule</span>(<span class="t-id">iso</span>, <span class="t-fn">new_str</span>(<span class="t-id">ctx</span>, <span class="t-id">m</span><span class="t-op">-&gt;</span><span class="t-id">name</span>.<span class="t-fn">data</span>(), <span class="t-id">m</span><span class="t-op">-&gt;</span><span class="t-id">name</span>.<span class="t-fn">size</span>()),
+                                                                  <span class="t-id">std</span><span class="t-op">::</span><span class="t-id">span</span><span class="t-op">&lt;</span><span class="t-kw">const</span> <span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">Local</span><span class="t-op">&lt;</span><span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">String</span><span class="t-op">&gt;&gt;</span>(<span class="t-id">names</span>), <span class="t-id">cmod_steps</span>);</code></pre></div>
+<p><code>JS_Eval</code> with <code>JS_EVAL_TYPE_MODULE</code> compiles with <code>v8::ScriptCompiler::CompileModule</code>; <code>JS_EvalFunction</code>
+links, evaluates and returns V8's evaluation promise.</p>
+<h2 id="jobs"><a class="anchor" href="#jobs" aria-hidden="true">#</a>Jobs</h2>
+<p>V8 would run microtasks by itself. The wrapper switches that off so the QuickJS job loop stays in charge:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">iso</span><span class="t-op">-&gt;</span><span class="t-fn">SetMicrotasksPolicy</span>(<span class="t-id">v8</span><span class="t-op">::</span><span class="t-id">MicrotasksPolicy</span><span class="t-op">::</span><span class="t-id">kExplicit</span>);</code></pre></div>
+<p><code>JS_ExecutePendingJob</code> then performs a microtask checkpoint, which runs all pending jobs and not just one. Jobs
+cannot be run from inside a job. The runners do not pump V8's task queue, so <code>WebAssembly.compile</code> and
+<code>instantiate</code> are replaced by versions over the synchronous constructors.</p>
+<h2 id="limits"><a class="anchor" href="#limits" aria-hidden="true">#</a>Limits</h2>
+<ul>
+<li>No bytecode, <code>os.Worker</code> or interrupt handler; memory statistics are zero.</li>
+<li>No finalizers at <code>JS_FreeRuntime</code>.</li>
+<li>One runtime per process.</li>
+<li>Atoms are never freed.</li>
+</ul></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/runtimes/v8-wrapper.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#scopes">Scopes</a></li><li class="lvl2"><a href="#the-box">The box</a></li><li class="lvl2"><a href="#native-functions">Native functions</a></li><li class="lvl2"><a href="#classes-and-finalizers">Classes and finalizers</a></li><li class="lvl2"><a href="#exotic-classes">Exotic classes</a></li><li class="lvl2"><a href="#exceptions">Exceptions</a></li><li class="lvl2"><a href="#modules">Modules</a></li><li class="lvl2"><a href="#jobs">Jobs</a></li><li class="lvl2"><a href="#limits">Limits</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

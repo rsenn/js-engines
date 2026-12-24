@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Values and lifetimes — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="overview.html">Why the C API</a></li><li><a href="values.html" class="here">Values and lifetimes</a></li><li><a href="modules.html">Classes, modules, jobs</a></li><li><a href="gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="../runtimes/index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="../runtimes/quickjs-build.html">Build and deploy</a></li><li><a href="../runtimes/quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="../runtimes/quickjs-ng-build.html">Build and deploy</a></li><li><a href="../runtimes/quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="../runtimes/bun-node-deno-build.html">Build and deploy</a></li><li><a href="../runtimes/bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="../runtimes/spidermonkey-build.html">Build and deploy</a></li><li><a href="../runtimes/spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="../runtimes/v8-build.html">Build and deploy</a></li><li><a href="../runtimes/v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="../runtimes/jsc-build.html">Build and deploy</a></li><li><a href="../runtimes/jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="values-and-lifetimes"><a class="anchor" href="#values-and-lifetimes" aria-hidden="true">#</a>Values and lifetimes</h1>
+<h2 id="one-jsvalue-layout"><a class="anchor" href="#one-jsvalue-layout" aria-hidden="true">#</a>One JSValue layout</h2>
+<p>The engine wrappers and the N-API adapter keep QuickJS's 16-byte <code>JSValue</code> struct.</p>
+<ul>
+<li>Numbers, booleans, <code>null</code> and <code>undefined</code> are stored in the value itself.</li>
+<li>Objects, strings, bigints and symbols point to a reference-counted box.</li>
+<li>The count sits at <code>ptr - 4</code>, where the inline <code>JS_DupValue</code> and <code>JS_FreeValue</code> of <code>quickjs.h</code> expect it.</li>
+</ul>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">struct</span> <span class="t-id">Box</span> { <span class="t-type">int32_t</span> <span class="t-id">pad</span>; <span class="t-type">int32_t</span> <span class="t-id">rc</span>; <span class="t-id">Body</span> <span class="t-id">b</span>; };    <span class="t-cm">/* b at offset 8 */</span></code></pre></div>
+<p>The <code>JSValue</code> points at <code>b</code>. Only <code>Body</code> differs between the wrappers.</p>
+<h2 id="what-keeps-the-engines-object-alive"><a class="anchor" href="#what-keeps-the-engines-object-alive" aria-hidden="true">#</a>What keeps the engine's object alive</h2>
+<p>QuickJS counts references. The other engines trace a heap and may move or collect objects. The box bridges the
+two: while C holds a reference, the box holds a handle that the engine's collector respects.</p>
+<div class="tablewrap"><table><thead><tr><th>Runtime</th><th>The box owns</th></tr></thead><tbody><tr><td>SpiderMonkey</td><td>a <code>JS::PersistentRooted&lt;JS::Value&gt;</code></td></tr><tr><td>V8</td><td>a <code>v8::Global</code></td></tr><tr><td>JavaScriptCore</td><td>a <code>JSValueRef</code> protected with <code>JSValueProtect</code></td></tr><tr><td>N-API</td><td>the <code>napi_value</code> during a call, a <code>napi_ref</code> if it is still held afterwards</td></tr></tbody></table></div>
+<p>The N-API adapter differs for two types: a string box holds a UTF-8 copy and a bigint box an <code>int64_t</code>.</p>
+<p>A <code>napi_value</code> is valid only inside one native call. The adapter therefore promotes a box to a <code>napi_ref</code> at the
+end of the call and only if somebody still holds it, so plain arguments cost no reference.</p>
+<h2 id="finalizers"><a class="anchor" href="#finalizers" aria-hidden="true">#</a>Finalizers</h2>
+<p>A class finalizer runs when the engine collects the object. Collection happens when the engine decides, not when
+the last reference in C is dropped, so a module must not rely on the moment or the order of its finalizers. On
+V8 and JavaScriptCore none run at <code>JS_FreeRuntime</code>.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/how/values.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#one-jsvalue-layout">One JSValue layout</a></li><li class="lvl2"><a href="#what-keeps-the-engines-object-alive">What keeps the engine's object alive</a></li><li class="lvl2"><a href="#finalizers">Finalizers</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

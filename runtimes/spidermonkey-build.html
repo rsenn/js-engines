@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpiderMonkey: build and deploy — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="../how/overview.html">Why the C API</a></li><li><a href="../how/values.html">Values and lifetimes</a></li><li><a href="../how/modules.html">Classes, modules, jobs</a></li><li><a href="../how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="quickjs-build.html">Build and deploy</a></li><li><a href="quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="quickjs-ng-build.html">Build and deploy</a></li><li><a href="quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="bun-node-deno-build.html">Build and deploy</a></li><li><a href="bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub" open><summary>SpiderMonkey</summary><ul><li><a href="spidermonkey-build.html" class="here">Build and deploy</a></li><li><a href="spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="v8-build.html">Build and deploy</a></li><li><a href="v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="jsc-build.html">Build and deploy</a></li><li><a href="jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="spidermonkey-build-and-deploy"><a class="anchor" href="#spidermonkey-build-and-deploy" aria-hidden="true">#</a>SpiderMonkey: build and deploy</h1>
+<h2 id="requirements"><a class="anchor" href="#requirements" aria-hidden="true">#</a>Requirements</h2>
+<p>clang, Python 3, Rust with cargo, git, <code>patchelf</code> (used by the install step), and <code>cbindgen</code> (the script installs it under <code>build/tools</code> if it is not
+on <code>PATH</code>). The wrapper also needs a QuickJS checkout for a few helper sources: <code>QJS=&lt;dir&gt;</code>, default
+<code>~/Sources/quickjs</code>.</p>
+<h2 id="get-the-source"><a class="anchor" href="#get-the-source" aria-hidden="true">#</a>Get the source</h2>
+<p>The engine is the <code>spidermonkey</code> submodule, Firefox ESR 153 as a shallow clone. The checkout is large (about
+470000 files). The build script initialises it when it is missing.</p>
+<h2 id="build-the-engine"><a class="anchor" href="#build-the-engine" aria-hidden="true">#</a>Build the engine</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh">./<span class="t-id">build-spidermonkey.sh</span>            <span class="t-cm"># JOBS=n limits the cores</span></code></pre></div>
+<p>It writes a mozconfig and runs <code>mach build</code>. No <code>mach bootstrap</code> is needed, and mach's state stays under
+<code>build/</code>. A clean rebuild took about 7 minutes on 8 cores.</p>
+<div class="tablewrap"><table><thead><tr><th>Variable</th><th>Meaning</th></tr></thead><tbody><tr><td><code>JOBS</code></td><td>parallel jobs</td></tr><tr><td><code>OBJ</code></td><td>object directory, default <code>build/spidermonkey-esr153-obj</code></td></tr><tr><td><code>CBINDGEN</code></td><td>cbindgen binary</td></tr><tr><td><code>CONFIGURE_ONLY=1</code></td><td>stop after <code>mach configure</code></td></tr></tbody></table></div>
+<p>Results in the object directory: <code>dist/bin/js</code>, <code>js/src/build/libjs_static.a</code> and the headers in
+<code>dist/include</code>.</p>
+<h2 id="build-the-wrapper-and-the-runner"><a class="anchor" href="#build-the-wrapper-and-the-runner" aria-hidden="true">#</a>Build the wrapper and the runner</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">make</span> <span class="t-op">-f</span> <span class="t-id">qjs-api-wrap</span>/<span class="t-id">spidermonkey.mk</span> <span class="t-id">check</span>    <span class="t-cm"># syntax only</span>
+<span class="t-id">make</span> <span class="t-op">-f</span> <span class="t-id">qjs-api-wrap</span>/<span class="t-id">spidermonkey.mk</span>          <span class="t-cm"># libqjs-sm.so and qjs-sm</span>
+<span class="t-id">make</span> <span class="t-op">-f</span> <span class="t-id">qjs-api-wrap</span>/<span class="t-id">spidermonkey.mk</span> <span class="t-id">test</span>     <span class="t-cm"># the wrapper test</span></code></pre></div>
+<p>The output goes to <code>build/qjs-api-wrap/</code>. The engine is linked statically into <code>libqjs-sm.so</code>.</p>
+<p>If the engine was built elsewhere with <code>OBJ=&lt;dir&gt;</code>, pass <code>SMOBJ=&lt;dir&gt;</code> to <code>spidermonkey.mk</code>. The menu does this mapping
+by itself.</p>
+<h2 id="install-and-deploy"><a class="anchor" href="#install-and-deploy" aria-hidden="true">#</a>Install and deploy</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">make</span> <span class="t-id">menuconfig</span>       <span class="t-cm"># enable the wrapper (WRAP_spidermonkey) and the runner (INST_spidermonkey)</span>
+<span class="t-id">make</span> <span class="t-id">install</span>          <span class="t-cm"># everything .config selects, the qjs-* projects included</span>
+<span class="t-id">make</span> <span class="t-id">install</span> <span class="t-id">ONLY</span>=<span class="t-id">spidermonkey</span>  <span class="t-cm"># only this wrapper and runner</span></code></pre></div>
+<p><code>ENGINES=1</code> also builds the engine.</p>
+<div class="tablewrap"><table><thead><tr><th>File in <code>&lt;prefix&gt;/lib/js-engines/spidermonkey/</code></th><th>What</th></tr></thead><tbody><tr><td><code>libquickjs.so.1.4</code></td><td>the wrapper with the engine inside, 38 MB stripped</td></tr><tr><td><code>libqjs-sm.so</code>, <code>libquickjs.so</code></td><td>links to it</td></tr><tr><td><code>qjs-sm</code></td><td>the runner, linked from <code>&lt;prefix&gt;/bin/qjs-sm</code></td></tr></tbody></table></div>
+<p>It needs zlib, libstdc++ and glibc at run time. The library is a host build, so the target needs a glibc at
+least as new as the build machine's.</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">qjs-sm</span> <span class="t-id">script.js</span>
+<span class="t-id">qjs-sm</span>              <span class="t-cm"># without a script: the engine shell's prompt</span></code></pre></div>
+<h2 id="other-targets"><a class="anchor" href="#other-targets" aria-hidden="true">#</a>Other targets</h2>
+<ul>
+<li>Raspberry Pi, cross built: <code>SYSROOT=&lt;dir&gt; TARGET=aarch64-linux-gnu ./build-spidermonkey.sh</code>, with
+<code>rustup target add aarch64-unknown-linux-gnu</code>. The wrapper takes <code>SMOBJ=</code>, <code>OUT=</code>, <code>CC=</code> and <code>CXX=</code>.</li>
+<li>Termux: the script detects it and builds for Android. It needs the sysroot of an Android NDK r29 copied from a
+workstation, see the header of the script. The engine build took about 22 minutes with 4 jobs on a phone.</li>
+</ul>
+<p>See <a href="../linux-stack.html">Linux stack</a>, <a href="../pi-stack.html">Pi</a> and <a href="../termux-stack.html">Termux</a>.</p>
+<h2 id="troubleshooting"><a class="anchor" href="#troubleshooting" aria-hidden="true">#</a>Troubleshooting</h2>
+<div class="tablewrap"><table><thead><tr><th>Symptom</th><th>Cause</th></tr></thead><tbody><tr><td>configure only says "Fix above errors"</td><td>mach hides details; run <code>./mach --no-interactive configure</code> with <code>MOZCONFIG</code> set</td></tr><tr><td><code>Unsupported OS?</code> while compiling against the headers</td><td>the embedder must define <code>-DXP_UNIX -DXP_LINUX</code></td></tr><tr><td>stale libraries in the object directory</td><td>use one object directory per engine version</td></tr></tbody></table></div></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/runtimes/spidermonkey-build.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#requirements">Requirements</a></li><li class="lvl2"><a href="#get-the-source">Get the source</a></li><li class="lvl2"><a href="#build-the-engine">Build the engine</a></li><li class="lvl2"><a href="#build-the-wrapper-and-the-runner">Build the wrapper and the runner</a></li><li class="lvl2"><a href="#install-and-deploy">Install and deploy</a></li><li class="lvl2"><a href="#other-targets">Other targets</a></li><li class="lvl2"><a href="#troubleshooting">Troubleshooting</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

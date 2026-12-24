@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V8: build and deploy — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="../how/overview.html">Why the C API</a></li><li><a href="../how/values.html">Values and lifetimes</a></li><li><a href="../how/modules.html">Classes, modules, jobs</a></li><li><a href="../how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="quickjs-build.html">Build and deploy</a></li><li><a href="quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="quickjs-ng-build.html">Build and deploy</a></li><li><a href="quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="bun-node-deno-build.html">Build and deploy</a></li><li><a href="bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="spidermonkey-build.html">Build and deploy</a></li><li><a href="spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub" open><summary>V8</summary><ul><li><a href="v8-build.html" class="here">Build and deploy</a></li><li><a href="v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="jsc-build.html">Build and deploy</a></li><li><a href="jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="v8-build-and-deploy"><a class="anchor" href="#v8-build-and-deploy" aria-hidden="true">#</a>V8: build and deploy</h1>
+<h2 id="requirements"><a class="anchor" href="#requirements" aria-hidden="true">#</a>Requirements</h2>
+<p>GCC, Python 3, git, <code>patchelf</code> (used by the install step) and <a href="https://chromium.googlesource.com/chromium/tools/depot_tools.git" target="_blank" rel="noopener">depot_tools</a> in
+<code>/opt/depot_tools</code> (for <code>gclient</code>, GN and Ninja). The wrapper also needs a QuickJS checkout: <code>QJS=&lt;dir&gt;</code>,
+default <code>~/Sources/quickjs</code>.</p>
+<h2 id="get-the-source"><a class="anchor" href="#get-the-source" aria-hidden="true">#</a>Get the source</h2>
+<p>The engine is the <code>v8</code> submodule. A bare clone does not build: the script runs <code>gclient sync</code> without hooks,
+which fetches several gigabytes of dependencies (abseil, zlib, ICU, ...).</p>
+<h2 id="build-the-engine"><a class="anchor" href="#build-the-engine" aria-hidden="true">#</a>Build the engine</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh">./<span class="t-id">build-v8.sh</span>            <span class="t-cm"># JOBS=n limits the cores, OUT=&lt;dir&gt; moves the output</span></code></pre></div>
+<p>V8 15.9 is built as one static library with GN and Ninja, using GCC instead of Chromium's clang. The sandbox,
+Temporal, ICU4X and partition_alloc are off, because they need Chromium's toolchain or Rust crates.</p>
+<p>Results: <code>v8/out/x64.release/d8</code> and <code>obj/libv8_monolith.a</code>.</p>
+<p>V8 is built with pointer compression, so everything that includes its headers needs the same <code>-D</code> defines as the
+build. <code>v8.mk</code> reads them from <code>obj/d8.ninja</code>.</p>
+<h2 id="build-the-wrapper-and-the-runner"><a class="anchor" href="#build-the-wrapper-and-the-runner" aria-hidden="true">#</a>Build the wrapper and the runner</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">make</span> <span class="t-op">-f</span> <span class="t-id">qjs-api-wrap</span>/<span class="t-id">v8.mk</span> <span class="t-id">check</span>    <span class="t-cm"># syntax only</span>
+<span class="t-id">make</span> <span class="t-op">-f</span> <span class="t-id">qjs-api-wrap</span>/<span class="t-id">v8.mk</span>          <span class="t-cm"># libqjs-v8.so and qjs-v8</span>
+<span class="t-id">make</span> <span class="t-op">-f</span> <span class="t-id">qjs-api-wrap</span>/<span class="t-id">v8.mk</span> <span class="t-id">test</span>     <span class="t-cm"># the wrapper test</span></code></pre></div>
+<p>If the engine was built elsewhere with <code>OUT=&lt;dir&gt;</code>, pass <code>V8OUT=&lt;dir&gt;</code> to <code>v8.mk</code>. The menu does this mapping
+by itself.</p>
+<h2 id="install-and-deploy"><a class="anchor" href="#install-and-deploy" aria-hidden="true">#</a>Install and deploy</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">make</span> <span class="t-id">menuconfig</span>       <span class="t-cm"># enable the wrapper (WRAP_v8) and the runner (INST_v8)</span>
+<span class="t-id">make</span> <span class="t-id">install</span>          <span class="t-cm"># everything .config selects, the qjs-* projects included</span>
+<span class="t-id">make</span> <span class="t-id">install</span> <span class="t-id">ONLY</span>=<span class="t-id">v8</span>  <span class="t-cm"># only this wrapper and runner</span></code></pre></div>
+<p><code>ENGINES=1</code> also builds the engine.</p>
+<div class="tablewrap"><table><thead><tr><th>File in <code>&lt;prefix&gt;/lib/js-engines/v8/</code></th><th>What</th></tr></thead><tbody><tr><td><code>libquickjs.so.1.4</code></td><td>the wrapper with the engine inside, 69 MB stripped</td></tr><tr><td><code>icudtl.dat</code></td><td>ICU data, 11 MB, must sit next to the library</td></tr><tr><td><code>libqjs-v8.so</code>, <code>libquickjs.so</code></td><td>links to the library</td></tr><tr><td><code>qjs-v8</code></td><td>the runner, linked from <code>&lt;prefix&gt;/bin/qjs-v8</code></td></tr></tbody></table></div>
+<p>It needs libstdc++ and a glibc at least as new as the build machine's.</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">qjs-v8</span> <span class="t-id">script.js</span>
+<span class="t-id">qjs-v8</span>              <span class="t-cm"># without a script: the engine shell's prompt</span></code></pre></div>
+<h2 id="other-targets"><a class="anchor" href="#other-targets" aria-hidden="true">#</a>Other targets</h2>
+<p><code>build-v8.sh</code> builds for the x86_64 host only.</p>
+<h2 id="troubleshooting"><a class="anchor" href="#troubleshooting" aria-hidden="true">#</a>Troubleshooting</h2>
+<div class="tablewrap"><table><thead><tr><th>Symptom</th><th>Cause</th></tr></thead><tbody><tr><td><code>gclient</code> refuses a path "that goes through a symlink"</td><td>replace the hand-made symlink with the real checkout</td></tr><tr><td><code>gclient</code> refuses to rebase a dependency</td><td>a local edit in it; the script stashes the known ones</td></tr><tr><td>crashes or link errors in code using V8 headers</td><td>the defines differ from the engine build</td></tr></tbody></table></div>
+<p>See <a href="../linux-stack.html">Linux stack</a>.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/runtimes/v8-build.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#requirements">Requirements</a></li><li class="lvl2"><a href="#get-the-source">Get the source</a></li><li class="lvl2"><a href="#build-the-engine">Build the engine</a></li><li class="lvl2"><a href="#build-the-wrapper-and-the-runner">Build the wrapper and the runner</a></li><li class="lvl2"><a href="#install-and-deploy">Install and deploy</a></li><li class="lvl2"><a href="#other-targets">Other targets</a></li><li class="lvl2"><a href="#troubleshooting">Troubleshooting</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

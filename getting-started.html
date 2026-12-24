@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>js-engines — js-engines</title>
+<title>Getting started — js-engines</title>
 <meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/theme.css">
@@ -26,184 +26,49 @@
       <li><a href="../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
     </ul>
   </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
   <nav class="topnav">
     <a href="getting-started.html">Get started</a>
-    <a href="script-runners.html">Runners</a>
-    <a href="landscape.html">Landscape</a>
+    <a href="how/overview.html">How it works</a>
+    <a href="runtimes/index.html">Runtimes</a>
     <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
   </nav>
   <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html" class="here">Getting started</a></li></ul></div><div class="navgroup"><h3>Documentation</h3><ul><li><a href="linux-stack.html">Linux stack</a></li><li><a href="script-runners.html">Script runners</a></li><li><a href="emscripten.html">Emscripten</a></li><li><a href="pi-stack.html">Raspberry Pi stack</a></li><li><a href="termux-stack.html">Termux stack</a></li><li><a href="landscape.html">Landscape</a></li></ul></div></aside>
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html" class="here">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="how/overview.html">Why the C API</a></li><li><a href="how/values.html">Values and lifetimes</a></li><li><a href="how/modules.html">Classes, modules, jobs</a></li><li><a href="how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="runtimes/index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="runtimes/quickjs-build.html">Build and deploy</a></li><li><a href="runtimes/quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="runtimes/quickjs-ng-build.html">Build and deploy</a></li><li><a href="runtimes/quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="runtimes/bun-node-deno-build.html">Build and deploy</a></li><li><a href="runtimes/bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="runtimes/spidermonkey-build.html">Build and deploy</a></li><li><a href="runtimes/spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="runtimes/v8-build.html">Build and deploy</a></li><li><a href="runtimes/v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="runtimes/jsc-build.html">Build and deploy</a></li><li><a href="runtimes/jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="linux-stack.html">Linux stack</a></li><li><a href="script-runners.html">Script runners</a></li><li><a href="pi-stack.html">Raspberry Pi stack</a></li><li><a href="termux-stack.html">Termux stack</a></li><li><a href="emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="landscape.html">Landscape</a></li></ul></div></aside>
 <main class="doc">
-<article><h1 id="js-engines"><a class="anchor" href="#js-engines" aria-hidden="true">#</a>js-engines</h1>
-<h2 id="project-overview"><a class="anchor" href="#project-overview" aria-hidden="true">#</a>Project Overview</h2>
-<p><strong>js-engines</strong> is a project that enables running native modules written against the QuickJS C API on other JavaScript engines: SpiderMonkey, V8, and JavaScriptCore through a compatibility layer (<code>qjs-api-wrap/</code>), and on Bun, Node, and Deno through an N-API adapter (<code>tests/adapter/</code>).</p>
-<p>The project also holds engine build scripts (<code>build-*.sh</code>), a runtime/module matrix (<code>matrix/</code>, <code>docs/</code>), and <code>make menuconfig</code> stack configuration (<code>Config.in</code>, <code>tools/kconfig/</code>). <code>docs/emscripten.md</code> describes the Emscripten flavour of the QuickJS C API (<code>qjs-api-wrap/emscripten.mk</code>): unmodified QuickJS C modules in the browser, an AudioWorklet or node.</p>
-<h3 id="key-files-and-their-purposes"><a class="anchor" href="#key-files-and-their-purposes" aria-hidden="true">#</a>Key Files and Their Purposes</h3>
-<div class="tablewrap"><table><thead><tr><th>File</th><th>Holds</th></tr></thead><tbody><tr><td><code>NOTES.md</code></td><td>Knowledge base: verified build recipes, traps, and machine-specific facts</td></tr><tr><td><code>TODO.md</code></td><td>Open work in numbered sections with checkboxes; idea log of user requests</td></tr><tr><td><code>ChangeLog</code></td><td>What changed, newest last</td></tr><tr><td><code>PROMPTS.md</code></td><td>User's prompts, verbatim (see below)</td></tr><tr><td><code>BUGS</code></td><td>Bugs found and left unfixed</td></tr></tbody></table></div>
-<h2 id="where-documentation-lives"><a class="anchor" href="#where-documentation-lives" aria-hidden="true">#</a>Where Documentation Lives</h2>
-<h3 id="notesmd--knowledge-base"><a class="anchor" href="#notesmd--knowledge-base" aria-hidden="true">#</a><code>NOTES.md</code> — Knowledge Base</h3>
-<ul>
-<li><strong>Goal</strong>: Run native modules written against the QuickJS C API on SpiderMonkey, V8, and JavaScriptCore</li>
-<li><strong>Toolchain</strong>: clang 22.1.8, gcc 16.0.1, cmake 3.28.3, ninja 1.11.1, python 3.14.8</li>
-<li><strong>Build Scripts</strong> (all verified, resumable):
-<ul>
-<li><code>build-spidermonkey.sh</code>: SpiderMonkey ESR 153 via <code>mach</code> + mozconfig</li>
-<li><code>build-v8.sh</code>: V8 15.9 via GN + Ninja with GCC (stock clang rejected)</li>
-<li><code>build-jsc.sh</code>: JavaScriptCore (JSCOnly) via WebKit tree + CMake + Ninja</li>
-</ul></li>
-<li><strong>Wrappers in <code>qjs-api-wrap/</code></strong>: Makefiles (<code>jsc.mk</code>, <code>v8.mk</code>, <code>spidermonkey.mk</code>) — state 2026-11-18: none compile yet</li>
-<li><strong>Test modules</strong>: <code>~/Sources/quickjs/examples/</code> (<code>fib.c</code>, <code>point.c</code>, <code>test_fib.js</code>, <code>test_point.js</code>)</li>
-<li><strong>QuickJS API surface needed</strong>: Values, functions, modules, classes, memory management</li>
-</ul>
-<h3 id="docslandscapemd--landscape-analysis"><a class="anchor" href="#docslandscapemd--landscape-analysis" aria-hidden="true">#</a><code>docs/landscape.md</code> — Landscape Analysis</h3>
-<p>Purpose: know what exists before building the js-engines explorer, find unique features worth copying, and find the gap we fill.</p>
-<p><strong>Key findings:</strong></p>
-<ol>
-<li><strong>Nobody does JS engines</strong> — The only JS-engine explorer found is a stale 2021 V8 bytecode toy; Godbolt has no JS</li>
-<li><strong>Nobody offers native modules in a fiddle</strong> — StackBlitz explicitly limits to no native binaries; our adapter/wasm cells give native-module isomorphism at fiddle cost</li>
-<li><strong>Profiling is a separate product</strong> everywhere — Reuse speedscope/Firefox Profiler formats instead of writing a viewer</li>
-<li><strong>Abuse policy precedents</strong> — Python Tutor caps runtime; Rust Playground fixes crate set; LLVM Explorer avoids servers</li>
-<li><strong>Features worth copying</strong> — Shareable short links with whole state in URL, multiple pane types per session, HTTP API, diff view, examples tied to docs</li>
-</ol>
-<p><strong>Layout decided for web UI (2026-11-18):</strong></p>
-<div class="codeblock"><pre><code>+----------------+---------------------------------+-----------------------------+
-| project /      |  editor (code, tabs)            |  output                     |
-| examples tree  |                                 |  (console, result, canvas)  |
-| (left)         |                                 |  + analysis tabs: profile,  |
-|                |                                 |  call trace, metrics, diff  |
-+----------------+---------------------------------+-----------------------------+</code></pre></div>
-<h3 id="promptsmd--prompt-log"><a class="anchor" href="#promptsmd--prompt-log" aria-hidden="true">#</a><code>PROMPTS.md</code> — Prompt Log</h3>
-<p>Append-only log of developer prompts, newest last. Entry header: <code>## YYYY-MM-DD HH:MM - &lt;dev&gt;</code>. Prompts carry requirements or decisions (not "continue" or one-word answers).</p>
-<p>Notable prompts include:</p>
-<ul>
-<li>Resolving TODO.md work and building <code>build-*.sh</code> scripts</li>
-<li>Verifying wrappers in <code>~/Desktop/qjs-api-wrap/</code> compile and work against 3 engines</li>
-<li>Initializing git repo with submodules (v8, WebKit, spidermonkey)</li>
-<li>Making build-v8.sh compile a PIC build</li>
-<li>Planning QJS-API compatibility library for <code>~/Sources/qjs-*</code> bindings</li>
-<li>Designing "js-engines" as a godbolt-like playground for JS runtimes</li>
-<li>N-API wrapper example and tutorial in qjs-api-wrap</li>
-<li>Menuconfig configuration for engine selection</li>
-<li>Raspberry Pi DHCP lease loss investigation</li>
-<li>SpiderMonkey + adapter on the Pi</li>
-<li>WebContainers for QuickJS in the browser</li>
-</ul>
-<h3 id="todomd--open-work-and-roadmap"><a class="anchor" href="#todomd--open-work-and-roadmap" aria-hidden="true">#</a><code>TODO.md</code> — Open Work and Roadmap</h3>
-<p>Structured into 16 sections plus a build matrix:</p>
-<p><strong>Section 1-2</strong>: Engine build scripts (all checked ✅), module loader for <code>.so</code> files (in progress)
-<strong>Section 3</strong>: Compatibility API wrappers for SpiderMonkey, V8, JSC (partial)
-<strong>Section 4</strong>: Testing &amp; integration with QuickJS examples
-<strong>Section 5</strong>: Repository setup (git init, submodules, .gitignore — all checked ✅)
-<strong>Section 6</strong>: QuickJS-API compat library for <code>~/Sources/qjs-*</code> bindings (PoC done, more work needed)
-<strong>Section 7</strong>: Engine choice as build option for qjs-opencv/qjs-sound/qjs-lws (idea stage)
-<strong>Section 8</strong>: Product idea — "js-engines" as explorer + SaaS (design decided 2026-11-18)
-<strong>Section 9</strong>: Build matrix — 31 of 34 prebuilt modules import on bun/node/deno
-<strong>Section 10</strong>: Requirements and research (lazy vendoring, emscripten adapter, cmake decision, browser delivery)
-<strong>Section 11</strong>: HTTP API, <code>js-engines</code> CLI, hosted deployment service (nothing started)
-<strong>Section 12</strong>: Direction from user — tests per matrix cell, module selection, SpiderMonkey as REPL PoC
-<strong>Section 13</strong>: Detour — Raspberry Pi DHCP lease loss (fixed), SpiderMonkey + adapter on Pi (in progress)
-<strong>Section 14</strong>: Idea — interactive touchscreen solution from qjs-sound + qjs-opencv + qjs-glfw + qjs-nanovg
-<strong>Section 15</strong>: Question — can an engine's JIT serve as a JS → amd64/arm64 compiler? (short answer: not directly)
-<strong>Section 16</strong>: Configuration menu <code>make menuconfig</code> — vendor Buildroot kconfig, engine/wrapper menu entries</p>
-<h2 id="build-scripts-verified"><a class="anchor" href="#build-scripts-verified" aria-hidden="true">#</a>Build Scripts Verified</h2>
-<h3 id="build-spidermonkeysh"><a class="anchor" href="#build-spidermonkeysh" aria-hidden="true">#</a><code>build-spidermonkey.sh</code> ✅</h3>
-<ul>
-<li>SpiderMonkey ESR 153 (submodule <code>spidermonkey</code>, mach + mozconfig)</li>
-<li>Clean objdir: <code>build/spidermonkey-esr153-obj/dist/bin/js</code> runs</li>
-<li><code>libjs_static.a</code> + <code>libmozjs-153.so</code> built</li>
-</ul>
-<h3 id="build-v8sh"><a class="anchor" href="#build-v8sh" aria-hidden="true">#</a><code>build-v8.sh</code> ✅</h3>
-<ul>
-<li>V8 15.9, GN + Ninja, <strong>GCC</strong> (stock clang rejects Chromium's patched-clang flags)</li>
-<li>Verified: <code>v8/out/x64.release/d8</code> runs, <code>obj/libv8_monolith.a</code> built</li>
-<li>Needs <code>gclient sync --nohooks</code>; removes hand-made symlinks and stashes local edits</li>
-</ul>
-<h3 id="build-jscsh"><a class="anchor" href="#build-jscsh" aria-hidden="true">#</a><code>build-jsc.sh</code> ✅</h3>
-<ul>
-<li>JavaScriptCore (JSCOnly) via WebKit tree, build dir <code>build/jsc</code></li>
-<li>Verified: <code>bin/jsc</code> runs, <code>lib/libJavaScriptCore.so</code> built (clang)</li>
-<li>Fresh configure ~85s, full build tens of minutes on 8 cores</li>
-</ul>
-<h3 id="wrappers-status-2026-11-18"><a class="anchor" href="#wrappers-status-2026-11-18" aria-hidden="true">#</a>Wrappers Status (2026-11-18)</h3>
-<div class="tablewrap"><table><thead><tr><th>Wrapper</th><th>Errors</th></tr></thead><tbody><tr><td><code>jsc-qjs-wrap.cpp</code></td><td>typo <code>JSEvaluatedScript</code> -&gt; <code>JSEvaluateScript</code> (line 288)</td></tr><tr><td><code>v8-qjs-wrap.cpp</code></td><td><code>FunctionCallbackInfo::Data()</code> is now <code>DataV2()</code>; <code>External::New/Value</code> need <code>ExternalPointerTypeTag</code>; <code>Isolate</code> without <code>v8::</code></td></tr><tr><td><code>sm-qjs-wrap.cpp</code></td><td>against ESR 153: 9 errors including <code>JSAtom</code> typedef redefinition, context API mismatch</td></tr></tbody></table></div>
-<h2 id="repository-setup"><a class="anchor" href="#repository-setup" aria-hidden="true">#</a>Repository Setup</h2>
-<ul>
-<li><code>git init -b main</code> in project root</li>
-<li><code>.gitignore</code> covers <code>build/</code>, <code>.gclient*</code>, <code>.gcs_entries</code>, <code>.cipd/</code>, tarball, stale <code>JavaScriptCore/</code></li>
-<li>Submodules (adopted existing clones, <code>ignore = dirty</code>):
-<ul>
-<li><code>v8</code> @ <code>87b0595e60b</code> (ancestor of origin/main)</li>
-<li><code>WebKit</code> @ <code>c275395462b</code> (current ref)</li>
-<li><code>spidermonkey</code> (mozilla-firefox/firefox, esr153, shallow) @ <code>7a005ddca7c</code></li>
-</ul></li>
-<li>No source patches needed (flags only), hence no <code>.diff</code> files</li>
-<li>Upstream: bare repo <code>/var/lib/git/js-engines.git</code>, <code>origin</code>, push <code>main</code></li>
-</ul>
-<h2 id="quickjs-api-compatibility-library-section-6"><a class="anchor" href="#quickjs-api-compatibility-library-section-6" aria-hidden="true">#</a>QuickJS-API Compatibility Library (Section 6)</h2>
-<ul>
-<li>Goal: run unmodified <code>qjs-*</code> C bindings (qjs-modules, qjs-sound, qjs-ffi, qjs-opencv, qjs-lws, ...) on SpiderMonkey, V8, and JSC</li>
-<li>~278 distinct <code>JS_*</code> symbols dominated by CFUNC/CGETSET tables, class/opaque APIs, module export lists</li>
-<li><strong>PoC</strong> (<code>poc/</code>): real <code>quickjs.h</code>, <code>point.c</code> unmodified on SpiderMonkey, <code>make -C poc</code> passes</li>
-<li><strong><code>JSValue</code> design</strong>: 16-byte struct; scalars unboxed, objects/strings via refcounted box with refcount at <code>ptr-4</code></li>
-<li><strong>Hard parts</strong> (risk order): object lifetime/finalizers, exceptions, ArrayBuffer/TypedArray, Promises/job queue, module loading, proper <code>TypeError</code>s, multiple contexts</li>
-<li><strong>V8 PIC rebuild</strong> done (<code>libqjs-v8.so</code> links)</li>
-<li><strong>N-API loader addon</strong> done: <code>qjs-napi.node</code> — <code>load(path)</code> dlopen()s an UNMODIFIED prebuilt module</li>
-</ul>
-<h2 id="build-matrix-section-9"><a class="anchor" href="#build-matrix-section-9" aria-hidden="true">#</a>Build Matrix (Section 9)</h2>
-<ul>
-<li>Goal: <code>import 'stk'</code> / <code>'opencv'</code> / <code>'nanovg'</code> by bare name on Bun, Node, Deno (SpiderMonkey later) through N-API adapter</li>
-<li>State: adapter + generated ESM shims work; 31 of 34 prebuilt modules import on bun, node and deno</li>
-<li>Order agreed: skip imgui (broken/unmaintained) and ffi (Bun/Deno have their own); labsound fixed 2026-11-19</li>
-<li>Step 4: glfw + nanovg conformance DONE; Step 5: std/os shims DONE; Open: most opencv tests fail even on qjsm</li>
-</ul>
-<h2 id="product-vision-section-8"><a class="anchor" href="#product-vision-section-8" aria-hidden="true">#</a>Product Vision (Section 8)</h2>
-<p><strong>"js-engines" as an explorer + SaaS</strong> — Compiler-Explorer-like tool for JS runtimes, a bit like jsfiddle but server-oriented.</p>
-<p><strong>Key features:</strong></p>
-<ul>
-<li>Runtimes selectable per pane: QuickJS, N-API based (Bun, Deno), SpiderMonkey, more would be cool</li>
-<li>Demos: isomorphic web apps on multimedia stack (WebAudio + OpenCV) whose processing can be moved between browser and server</li>
-<li>Analysis panes: profiling, call trace, performance metrics (reuse speedscope/Firefox Profiler formats)</li>
-<li>Abuse policy: Tier 0 (anonymous): no server code; Tier 1 (identified/reviewed): sandboxed with throwaway per-run sandbox</li>
-<li>Web UI layout: lean editor (CodeMirror), engine picker, side-by-side panes, flame graph + metrics table, permalinks</li>
-</ul>
-<p><strong>Layout (user, 2026-11-18):</strong></p>
-<div class="codeblock"><pre><code>+----------------+---------------------------------+-----------------------------+
-| project /      |  editor (code, tabs)            |  output                     |
-| examples tree  |                                 |  (console, result, canvas)  |
-| (left)         |                                 |  + analysis tabs: profile,  |
-|                |                                 |  call trace, metrics, diff  |
-+----------------+---------------------------------+-----------------------------+</code></pre></div>
-<h2 id="configuration-menu-section-16"><a class="anchor" href="#configuration-menu-section-16" aria-hidden="true">#</a>Configuration Menu (Section 16)</h2>
-<p><code>make menuconfig</code> and friends in the repository root, using Buildroot's kconfig vendored in <code>tools/kconfig</code>.</p>
-<ul>
-<li><strong>Verified</strong>: menuconfig draws, defconfig + cmake-args + savedefconfig give expected results</li>
-<li><strong>Engines and wrappers in menu</strong>: <code>Config.engines.in</code> with <code>ENG_spidermonkey|v8|jsc</code> (+ their script variables)</li>
-<li><strong>Menu knobs</strong>: <code>OPENCV_PREFIX</code>, <code>USE_LCCV</code>, <code>USE_LIBCAMERA</code>, <code>BUILD_LIBCAMERA</code>, <code>qjs-sound MODULE_* choices</code></li>
-<li><strong>Blacklisted</strong>: qjs-imgui and qjs-rgfw (<code>depends on MENU_BLACKLISTED</code>)</li>
-<li><strong>Per-project YAML description</strong> as source of generated <code>Config.qjs-projects.in</code> (not started)</li>
-<li><strong>Preset defconfigs</strong>: musl, termux, mingw, wasi (not started)</li>
-</ul>
-<h2 id="license"><a class="anchor" href="#license" aria-hidden="true">#</a>License</h2>
-<p>The vendored kconfig headers are under GPL-2.0 (COPYING.GPL-2.0 in <code>tools/kconfig</code>).</p>
-<h2 id="get-started"><a class="anchor" href="#get-started" aria-hidden="true">#</a>Get Started</h2>
-<ol>
-<li>Read <code>NOTES.md</code> before touching a build</li>
-<li>Check <code>TODO.md</code> for open work items</li>
-<li>Run <code>./build-spidermonkey.sh</code>, <code>./build-v8.sh</code>, or <code>./build-jsc.sh</code> to build an engine</li>
-<li>Explore the wrappers in <code>qjs-api-wrap/</code> or the N-API adapter in <code>tests/adapter/</code></li>
-<li>Consult <code>docs/landscape.md</code> for landscape analysis and design decisions</li>
-</ol></article>
-<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/README.md">Edit this page on GitHub →</a></p>
+<article><h1 id="getting-started"><a class="anchor" href="#getting-started" aria-hidden="true">#</a>Getting started</h1>
+<p>js-engines runs native modules written against the QuickJS C API on other JavaScript engines, which have a JIT.
+The module is compiled once. A wrapper library implements the QuickJS C API on top of the engine, and the same
+<code>.so</code> loads there.</p>
+<h2 id="pick-a-runtime"><a class="anchor" href="#pick-a-runtime" aria-hidden="true">#</a>Pick a runtime</h2>
+<div class="tablewrap"><table><thead><tr><th>Runtime</th><th>Command</th><th>How the module gets in</th></tr></thead><tbody><tr><td>SpiderMonkey</td><td><code>qjs-sm</code></td><td>wrapper library <code>libqjs-sm.so</code></td></tr><tr><td>V8</td><td><code>qjs-v8</code></td><td>wrapper library <code>libqjs-v8.so</code></td></tr><tr><td>JavaScriptCore</td><td><code>qjs-jsc</code></td><td>wrapper library <code>libqjs-jsc.so</code></td></tr><tr><td>Bun, Node, Deno</td><td><code>qjs-bun</code>, <code>matrix/bin/qjs-run node</code>, <code>matrix/bin/qjs-run deno</code></td><td>N-API adapter</td></tr></tbody></table></div>
+<p>The <a href="runtimes/index.html">runtime overview</a> links the build and wrapper page of each one.</p>
+<h2 id="build-and-run"><a class="anchor" href="#build-and-run" aria-hidden="true">#</a>Build and run</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">git</span> <span class="t-id">clone</span> <span class="t-op">--recurse-submodules</span> <span class="t-id">https</span>://<span class="t-id">github.com</span>/<span class="t-id">rsenn</span>/<span class="t-id">js-engines.git</span>
+<span class="t-id">cd</span> <span class="t-id">js-engines</span>
+<span class="t-id">make</span> <span class="t-id">menuconfig</span>     <span class="t-cm"># engines, qjs-* projects, install prefix</span>
+<span class="t-id">make</span> <span class="t-id">plan</span>           <span class="t-cm"># show every step, run nothing</span>
+<span class="t-id">make</span> <span class="t-id">install</span> <span class="t-id">ENGINES</span>=<span class="t-num">1</span>   <span class="t-cm"># first time: engines, wrappers, modules and runners</span></code></pre></div>
+<p>An engine build takes minutes to hours and several gigabytes. It only runs when asked for with <code>ENGINES=1</code>;
+later, plain <code>make install</code> keeps the built engines. The <a href="linux-stack.html">Linux stack</a> page has the whole flow and its troubleshooting.</p>
+<p>Runners are installed to <code>~/.local/bin</code> unless the menu sets another prefix.</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-kw">export</span> <span class="t-id">PATH</span>=<span class="t-str">"$HOME/.local/bin:$PATH"</span>
+<span class="t-kw">export</span> <span class="t-id">QUICKJS_MODULE_PATH</span>=/<span class="t-id">usr</span>/<span class="t-kw">local</span>/<span class="t-id">lib</span>/<span class="t-id">quickjs</span>:/<span class="t-id">usr</span>/<span class="t-kw">local</span>/<span class="t-id">lib</span>/<span class="t-id">x86_64-linux-gnu</span>/<span class="t-id">quickjs</span>
+<span class="t-id">qjs-v8</span> <span class="t-id">script.js</span>    <span class="t-cm"># or qjs-sm, qjs-jsc</span></code></pre></div></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/getting-started.md">Edit this page on GitHub →</a></p>
 </main>
-<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#project-overview">Project Overview</a></li><li class="lvl3"><a href="#key-files-and-their-purposes">Key Files and Their Purposes</a></li><li class="lvl2"><a href="#where-documentation-lives">Where Documentation Lives</a></li><li class="lvl3"><a href="#notesmd--knowledge-base">NOTES.md — Knowledge Base</a></li><li class="lvl3"><a href="#docslandscapemd--landscape-analysis">docs/landscape.md — Landscape Analysis</a></li><li class="lvl3"><a href="#promptsmd--prompt-log">PROMPTS.md — Prompt Log</a></li><li class="lvl3"><a href="#todomd--open-work-and-roadmap">TODO.md — Open Work and Roadmap</a></li><li class="lvl2"><a href="#build-scripts-verified">Build Scripts Verified</a></li><li class="lvl3"><a href="#build-spidermonkeysh">build-spidermonkey.sh ✅</a></li><li class="lvl3"><a href="#build-v8sh">build-v8.sh ✅</a></li><li class="lvl3"><a href="#build-jscsh">build-jsc.sh ✅</a></li><li class="lvl3"><a href="#wrappers-status-2026-11-18">Wrappers Status (2026-11-18)</a></li><li class="lvl2"><a href="#repository-setup">Repository Setup</a></li><li class="lvl2"><a href="#quickjs-api-compatibility-library-section-6">QuickJS-API Compatibility Library (Section 6)</a></li><li class="lvl2"><a href="#build-matrix-section-9">Build Matrix (Section 9)</a></li><li class="lvl2"><a href="#product-vision-section-8">Product Vision (Section 8)</a></li><li class="lvl2"><a href="#configuration-menu-section-16">Configuration Menu (Section 16)</a></li><li class="lvl2"><a href="#license">License</a></li><li class="lvl2"><a href="#get-started">Get Started</a></li></ul></nav>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#pick-a-runtime">Pick a runtime</a></li><li class="lvl2"><a href="#build-and-run">Build and run</a></li></ul></nav>
 </div>
 <footer class="sitefoot">
   <p>js-engines — MIT. Built from the repo's own markdown by
      <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
 </footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/search.js"></script>
 <script>
 document.addEventListener('click', function (e) {
   document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });

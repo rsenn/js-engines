@@ -260,6 +260,10 @@ body:has(.wallpaper) { background: transparent; }
   color: var(--fg-faint);
 }
 .navgroup ul, .toc ul { list-style: none; margin: 0; padding: 0; }
+/* nested nav groups */
+.navsub summary { cursor: pointer; margin-left: -0.6rem; padding: 0.22rem 0.6rem; font-size: 0.85rem; color: var(--fg-muted); }
+.navsub summary:hover { color: var(--accent); }
+.navsub ul { margin-left: 1.5rem; border-left: 1px solid var(--line); }
 .navgroup li a {
   display: block;
   padding: 0.22rem 0.6rem;

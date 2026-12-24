@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bun, Node, Deno: the N-API adapter — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="../how/overview.html">Why the C API</a></li><li><a href="../how/values.html">Values and lifetimes</a></li><li><a href="../how/modules.html">Classes, modules, jobs</a></li><li><a href="../how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="quickjs-build.html">Build and deploy</a></li><li><a href="quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="quickjs-ng-build.html">Build and deploy</a></li><li><a href="quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub" open><summary>Bun · Node · Deno</summary><ul><li><a href="bun-node-deno-build.html">Build and deploy</a></li><li><a href="bun-node-deno-wrapper.html" class="here">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="spidermonkey-build.html">Build and deploy</a></li><li><a href="spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="v8-build.html">Build and deploy</a></li><li><a href="v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="jsc-build.html">Build and deploy</a></li><li><a href="jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="bun-node-deno-the-n-api-adapter"><a class="anchor" href="#bun-node-deno-the-n-api-adapter" aria-hidden="true">#</a>Bun, Node, Deno: the N-API adapter</h1>
+<p><code>qjs-api-wrap/napi-qjs-wrap.cpp</code> implements the QuickJS C API on Node-API. It is built as <code>qjs-napi.node</code> with
+the soname <code>libquickjs.so.1.4</code>, so prebuilt modules bind to it.</p>
+<div class="codeblock"><pre><code>import 'stk'  -&gt;  generated ESM shim  -&gt;  qjs-napi.node  -&gt;  stk.so</code></pre></div>
+<p>Unlike the engine wrappers there is no engine inside: the host runtime owns it, and Node-API is the only door.
+Snippets are from the adapter unless noted, with cuts marked <code>...</code>.</p>
+<h2 id="the-box-with-a-lifetime-problem"><a class="anchor" href="#the-box-with-a-lifetime-problem" aria-hidden="true">#</a>The box, with a lifetime problem</h2>
+<p>A <code>napi_value</code> is valid only inside one native call. Creating a <code>napi_ref</code> for every argument would be costly,
+so a box starts out holding the <code>napi_value</code> and is promoted only if it is still alive when the call ends:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">static</span> <span class="t-type">void</span> <span class="t-fn">scope_end</span>(<span class="t-id">napi_env</span> <span class="t-id">env</span>, <span class="t-type">size_t</span> <span class="t-id">mark</span>) {
+    <span class="t-kw">for</span> (<span class="t-type">size_t</span> <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-id">mark</span>; <span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">g_scoped</span>.<span class="t-fn">size</span>(); <span class="t-id">i</span><span class="t-op">++</span>) {
+        <span class="t-id">Box</span> <span class="t-op">*</span><span class="t-id">b</span> <span class="t-op">=</span> <span class="t-id">g_scoped</span>[<span class="t-id">i</span>];
+        <span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">b</span>) <span class="t-kw">continue</span>;
+        <span class="t-fn">napi_create_reference</span>(<span class="t-id">env</span>, <span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>.<span class="t-id">cur</span>, <span class="t-num">1</span>, <span class="t-op">&amp;</span><span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>.<span class="t-id">ref</span>);
+        <span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>.<span class="t-id">kind</span> <span class="t-op">=</span> <span class="t-id">PERSIST</span>;
+        <span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>.<span class="t-id">cur</span> <span class="t-op">=</span> <span class="t-id">nullptr</span>;
+    }
+    <span class="t-id">g_scoped</span>.<span class="t-fn">resize</span>(<span class="t-id">mark</span>);
+}</code></pre></div>
+<p><code>JS_FreeValue</code> on a scoped box just clears its slot in <code>g_scoped</code>, so a plain argument costs no reference.</p>
+<p>Strings and bigints are not references at all: a string is copied into a <code>std::string</code> as UTF-8, and a bigint
+into an <code>int64_t</code>, which limits bigints to 64 bits.</p>
+<h2 id="native-functions"><a class="anchor" href="#native-functions" aria-hidden="true">#</a>Native functions</h2>
+<p>The dispatcher has the same <code>cproto</code> switch as the engine wrappers, framed by the scope bookkeeping:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-type">size_t</span> <span class="t-id">mark</span> <span class="t-op">=</span> <span class="t-id">g_scoped</span>.<span class="t-fn">size</span>();
+    ...
+    <span class="t-id">JSValue</span> <span class="t-id">jthis</span> <span class="t-op">=</span> <span class="t-fn">from_napi</span>(<span class="t-id">env</span>, <span class="t-id">constructing</span> <span class="t-op">?</span> <span class="t-id">nt</span> <span class="t-op">:</span> <span class="t-id">thisv</span>);   <span class="t-cm">/* constructor: this = new_target */</span>
+    ...
+    <span class="t-fn">scope_end</span>(<span class="t-id">env</span>, <span class="t-id">mark</span>);</code></pre></div>
+<h2 id="constructors"><a class="anchor" href="#constructors" aria-hidden="true">#</a>Constructors</h2>
+<p>Runtimes do not agree on whether the object returned by a native constructor is used: Bun ignores it. A
+constructor is therefore a JavaScript function that calls the native one with <code>new.target</code> and returns the
+result:</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">return</span> <span class="t-kw">function</span>(...<span class="t-prop">a</span>){<span class="t-kw">return</span> <span class="t-id">n</span>.<span class="t-fn">call</span>(<span class="t-kw">this</span>,<span class="t-kw">new</span>.<span class="t-prop">target</span>,...<span class="t-prop">a</span>)}</code></pre></div>
+<h2 id="classes-and-finalizers"><a class="anchor" href="#classes-and-finalizers" aria-hidden="true">#</a>Classes and finalizers</h2>
+<p>The class id and opaque pointer are attached to the object with <code>napi_wrap</code>, whose finalize callback calls the
+class finalizer with a stack box:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">Wrap</span> <span class="t-op">*</span><span class="t-id">w</span> <span class="t-op">=</span> <span class="t-id">new</span> <span class="t-id">Wrap</span>{<span class="t-id">id</span>, <span class="t-id">nullptr</span>};
+    <span class="t-fn">napi_wrap</span>(<span class="t-id">env</span>, <span class="t-id">res</span>, <span class="t-id">w</span>, <span class="t-id">wrap_finalize</span>, <span class="t-id">nullptr</span>, <span class="t-id">nullptr</span>);</code></pre></div>
+<p>A class with a <code>call</code> hook needs callable instances, so its object is made as a JavaScript function whose
+prototype is then set to the class prototype.</p>
+<h2 id="modules"><a class="anchor" href="#modules" aria-hidden="true">#</a>Modules</h2>
+<p>The host runtime owns ES modules, so the adapter does not load them. A generated shim loads one <code>.so</code> and
+re-exports it. This is its form, written by <code>matrix/Makefile</code>:</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> { <span class="t-id">createRequire</span> } <span class="t-kw">from</span> <span class="t-str">'node:module'</span>;
+<span class="t-kw">const</span> <span class="t-id">m</span> <span class="t-op">=</span> <span class="t-fn">createRequire</span>(<span class="t-kw">import</span>.<span class="t-prop">meta</span>.<span class="t-prop">url</span>)(<span class="t-str">'&lt;path&gt;/qjs-napi.node'</span>).<span class="t-fn">load</span>(<span class="t-str">'&lt;moddir&gt;/stk.so'</span>);
+<span class="t-kw">export</span> <span class="t-kw">default</span> <span class="t-id">m</span>;
+<span class="t-kw">export</span> <span class="t-kw">const</span> { <span class="t-type">SineWave</span> } <span class="t-op">=</span> <span class="t-id">m</span>;</code></pre></div>
+<p>The export names are found by loading each module once with <code>matrix/probe.mjs</code>.</p>
+<div class="tablewrap"><table><thead><tr><th>Runtime</th><th>How bare names resolve</th></tr></thead><tbody><tr><td>Node</td><td>a resolve hook (<code>--import matrix/hooks/node-register.mjs</code>)</td></tr><tr><td>Deno</td><td>an import map (<code>build/matrix/esm/importmap.json</code>)</td></tr><tr><td>Bun</td><td>a plugin that rewrites imports (<code>matrix/hooks/bun-plugin.js</code>)</td></tr></tbody></table></div>
+<p>Of the module API, <code>JS_LoadModule</code> works through a JavaScript helper that uses <code>require()</code> and falls back to
+<code>import()</code>. <code>JS_EvalFunction</code> throws.</p>
+<h2 id="limits"><a class="anchor" href="#limits" aria-hidden="true">#</a>Limits</h2>
+<ul>
+<li><code>JS_Eval</code> runs a script (<code>napi_run_script</code>); it cannot evaluate a module.</li>
+<li>No bytecode and no object serialization.</li>
+<li>No exotic classes (<code>JSClassExoticMethods</code> are not implemented).</li>
+<li>No interrupt handler and no memory statistics: these symbols are missing, so a module that uses them does not
+load.</li>
+<li>Bigints are limited to 64 bits.</li>
+<li>A call passes on at most 32 arguments.</li>
+</ul>
+<p>When a module starts using a new <code>JS_*</code> function, the adapter has to follow. <code>nm -D</code> on the module and on the
+adapter shows what is missing.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/runtimes/bun-node-deno-wrapper.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#the-box-with-a-lifetime-problem">The box, with a lifetime problem</a></li><li class="lvl2"><a href="#native-functions">Native functions</a></li><li class="lvl2"><a href="#constructors">Constructors</a></li><li class="lvl2"><a href="#classes-and-finalizers">Classes and finalizers</a></li><li class="lvl2"><a href="#modules">Modules</a></li><li class="lvl2"><a href="#limits">Limits</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

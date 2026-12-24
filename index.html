@@ -26,21 +26,24 @@
       <li><a href="../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
     </ul>
   </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
   <nav class="topnav">
     <a href="getting-started.html">Get started</a>
-    <a href="script-runners.html">Runners</a>
-    <a href="landscape.html">Landscape</a>
+    <a href="how/overview.html">How it works</a>
+    <a href="runtimes/index.html">Runtimes</a>
     <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
   </nav>
   <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
 </header>
 <section class="hero hero-center">
   <span class="eyebrow">QuickJS C API · everywhere</span>
-  <h1>One native module.<br>Every JavaScript engine.</h1>
-  <p class="tagline">Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</p>
+  <h1>QuickJS modules,<br>on JIT engines.</h1>
+  <p class="tagline">QuickJS is small and easy to extend with native code, but it has no JIT. js-engines puts its C API on top of SpiderMonkey, V8 and JavaScriptCore, so the same compiled module runs there unchanged.</p>
   <div class="cta">
     <a class="btn primary" href="getting-started.html">Get started</a>
-    <a class="btn" href="script-runners.html">The runners</a>
+    <a class="btn" href="how/overview.html">How it works</a>
     <a class="btn" href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
   </div>
   <div class="badges">
@@ -69,16 +72,15 @@
   <section class="section" id="runtimes">
     <h2>Where it runs</h2>
     <div class="engines">
-      <div class="engine"><b>SpiderMonkey</b><code>qjs-sm</code><small>ESR 153, mach + mozconfig</small></div>
-      <div class="engine"><b>V8</b><code>qjs-v8</code><small>15.9, GN + Ninja with GCC</small></div>
-      <div class="engine"><b>JavaScriptCore</b><code>qjs-jsc</code><small>JSCOnly via the WebKit tree, ES modules through WebKit internals</small></div>
-      <div class="engine"><b>Bun · Node · Deno</b><code>N-API adapter</code><small>generated ESM shims, <code>qjs-bun</code> runner</small></div>
+      <div class="engine"><b><a href="runtimes/spidermonkey-wrapper.html">SpiderMonkey</a></b><code>qjs-sm</code><small>ESR 153, mach + mozconfig</small></div>
+      <div class="engine"><b><a href="runtimes/v8-wrapper.html">V8</a></b><code>qjs-v8</code><small>15.9, GN + Ninja with GCC</small></div>
+      <div class="engine"><b><a href="runtimes/jsc-wrapper.html">JavaScriptCore</a></b><code>qjs-jsc</code><small>JSCOnly via the WebKit tree, ES modules through WebKit internals</small></div>
+      <div class="engine"><b><a href="runtimes/bun-node-deno-wrapper.html">Bun · Node · Deno</a></b><code>N-API adapter</code><small>generated ESM shims, <code>qjs-bun</code> runner</small></div>
       <div class="engine"><b>Browser · AudioWorklet</b><code>Emscripten</code><small>unmodified C modules, values in a handle table</small></div>
     </div>
     <div class="numbers">
       <div><b>3</b><span>engines built from source</span></div>
-      <div><b>31/34</b><span>prebuilt modules import on bun, node, deno</span></div>
-      <div><b>93</b><span>checks per wrapper (<code>make test</code>)</span></div>
+      <div><b>51/51</b><span>prebuilt modules import on Bun</span></div>
       <div><b>1</b><span>binary per module</span></div>
     </div>
   </section>
@@ -173,6 +175,8 @@
   <p>js-engines — MIT. Built from the repo's own markdown by
      <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
 </footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/search.js"></script>
 <script>
 document.addEventListener('click', function (e) {
   document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });

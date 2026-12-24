@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>quickjs-ng: the compat header — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="../how/overview.html">Why the C API</a></li><li><a href="../how/values.html">Values and lifetimes</a></li><li><a href="../how/modules.html">Classes, modules, jobs</a></li><li><a href="../how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="quickjs-build.html">Build and deploy</a></li><li><a href="quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub" open><summary>quickjs-ng</summary><ul><li><a href="quickjs-ng-build.html">Build and deploy</a></li><li><a href="quickjs-ng-wrapper.html" class="here">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="bun-node-deno-build.html">Build and deploy</a></li><li><a href="bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="spidermonkey-build.html">Build and deploy</a></li><li><a href="spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="v8-build.html">Build and deploy</a></li><li><a href="v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="jsc-build.html">Build and deploy</a></li><li><a href="jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="quickjs-ng-the-compat-header"><a class="anchor" href="#quickjs-ng-the-compat-header" aria-hidden="true">#</a>quickjs-ng: the compat header</h1>
+<p>quickjs-ng cannot load a module binary built for QuickJS: several signatures changed and the reference count is
+no longer part of the public header. The adapter is therefore a header, and modules are recompiled.</p>
+<h2 id="using-it"><a class="anchor" href="#using-it" aria-hidden="true">#</a>Using it</h2>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-pre">#include</span> <span class="t-op">&lt;</span><span class="t-id">quickjs</span><span class="t-op">-</span><span class="t-id">compat</span>.<span class="t-id">h</span><span class="t-op">&gt;</span>   <span class="t-cm">/* instead of &lt;quickjs.h&gt; */</span></code></pre></div>
+<p>The header includes <code>quickjs.h</code> and detects the engine by a macro that only quickjs-ng defines:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-pre">#ifdef</span> <span class="t-id">QJS_VERSION_MAJOR</span>
+#<span class="t-id">define</span> <span class="t-id">QUICKJS_NG</span> <span class="t-num">1</span>
+#<span class="t-id">endif</span></code></pre></div>
+<p>It is kept with the qjs-* cmake files and copied into each ported project.</p>
+<h2 id="call-sites"><a class="anchor" href="#call-sites" aria-hidden="true">#</a>Call sites</h2>
+<p>Write the form that carries the most information; a macro drops what the other engine does not want.</p>
+<div class="tablewrap"><table><thead><tr><th>Written</th><th>On QuickJS</th><th>On quickjs-ng</th></tr></thead><tbody><tr><td><code>JS_NewClassID(rt, &amp;id)</code></td><td><code>rt</code> is dropped</td><td>the counter lives in the runtime</td></tr><tr><td><code>JS_IsArray(ctx, v)</code>, <code>JS_IsError(ctx, v)</code></td><td>as is</td><td><code>ctx</code> is dropped</td></tr><tr><td><code>JS_NewArrayBuffer(..., free_func, ...)</code></td><td>as is</td><td>the free function is boxed</td></tr><tr><td><code>JS_WriteObject2(c, &amp;n, v, f, &amp;tab, &amp;len)</code></td><td>as is</td><td>a <code>JSSABTab</code> is built and split</td></tr><tr><td><code>JS_LoadModule(ctx, base, file)</code></td><td>as is</td><td><code>attributes</code> is passed as <code>undefined</code></td></tr><tr><td><code>JS_SetInterruptHandler(rt, cb, opaque)</code></td><td>as is</td><td>the runtime is taken from the context</td></tr></tbody></table></div>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-pre">#define</span> <span class="t-fn">JS_IsArray</span>(<span class="t-id">ctx</span>, <span class="t-id">val</span>) <span class="t-fn">JS_IsArray</span>(<span class="t-id">val</span>)</code></pre></div>
+<p>A function-like macro with the name of the function it wraps does not expand recursively, so this calls the real
+<code>JS_IsArray</code>.</p>
+<h2 id="the-boxed-free-function"><a class="anchor" href="#the-boxed-free-function" aria-hidden="true">#</a>The boxed free function</h2>
+<p>quickjs-ng manages external <code>ArrayBuffer</code> memory with one realloc function, where size 0 means free. The header
+keeps the QuickJS free function and its opaque pointer in a small box:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">  <span class="t-kw">if</span>(<span class="t-id">size</span> <span class="t-op">==</span> <span class="t-num">0</span>) {
+    <span class="t-kw">if</span>(<span class="t-id">box</span><span class="t-op">-&gt;</span><span class="t-id">free_func</span>)
+      <span class="t-id">box</span><span class="t-op">-&gt;</span><span class="t-fn">free_func</span>(<span class="t-id">rt</span>, <span class="t-id">box</span><span class="t-op">-&gt;</span><span class="t-id">opaque</span>, <span class="t-id">ptr</span>);
+    <span class="t-fn">js_free_rt</span>(<span class="t-id">rt</span>, <span class="t-id">box</span>);
+    <span class="t-kw">return</span> <span class="t-id">NULL</span>;
+  }
+
+  <span class="t-kw">if</span>(<span class="t-id">size</span> <span class="t-op">&gt;</span> <span class="t-id">box</span><span class="t-op">-&gt;</span><span class="t-id">len</span>)
+    <span class="t-kw">return</span> <span class="t-id">NULL</span>;</code></pre></div>
+<p>The second test is the limit of the shim: such a buffer cannot grow.</p>
+<h2 id="what-a-macro-cannot-fix"><a class="anchor" href="#what-a-macro-cannot-fix" aria-hidden="true">#</a>What a macro cannot fix</h2>
+<ul>
+<li>Callback types with boolean parameters: declare them with <code>JS_CB_BOOL</code>, which is <code>bool</code> on quickjs-ng and
+<code>int</code> on QuickJS.</li>
+<li><code>JS_SetOpaque</code> returns <code>int</code> on quickjs-ng; ignore the result.</li>
+<li>Not available at all: the debugger, <code>JS_SetStripInfo</code>, <code>JS_PrintValue*</code>, <code>js_realloc2</code>, <code>JS_GetModuleStatus</code>
+and <code>JS_IsModuleAsync</code>. Guard such code:</li>
+</ul>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-pre">#ifndef</span> <span class="t-id">QUICKJS_NG</span>
+  <span class="t-cm">/* fork only */</span>
+#<span class="t-id">endif</span></code></pre></div></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/runtimes/quickjs-ng-wrapper.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#using-it">Using it</a></li><li class="lvl2"><a href="#call-sites">Call sites</a></li><li class="lvl2"><a href="#the-boxed-free-function">The boxed free function</a></li><li class="lvl2"><a href="#what-a-macro-cannot-fix">What a macro cannot fix</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpiderMonkey: the wrapper — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="../how/overview.html">Why the C API</a></li><li><a href="../how/values.html">Values and lifetimes</a></li><li><a href="../how/modules.html">Classes, modules, jobs</a></li><li><a href="../how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="quickjs-build.html">Build and deploy</a></li><li><a href="quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="quickjs-ng-build.html">Build and deploy</a></li><li><a href="quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="bun-node-deno-build.html">Build and deploy</a></li><li><a href="bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub" open><summary>SpiderMonkey</summary><ul><li><a href="spidermonkey-build.html">Build and deploy</a></li><li><a href="spidermonkey-wrapper.html" class="here">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="v8-build.html">Build and deploy</a></li><li><a href="v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="jsc-build.html">Build and deploy</a></li><li><a href="jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="spidermonkey-the-wrapper"><a class="anchor" href="#spidermonkey-the-wrapper" aria-hidden="true">#</a>SpiderMonkey: the wrapper</h1>
+<p><code>qjs-api-wrap/sm-qjs-wrap.cpp</code> implements the QuickJS C API on SpiderMonkey. Modules see the unmodified
+<code>quickjs.h</code>. All snippets on this page are from that file, with cuts marked <code>...</code>.</p>
+<h2 id="two-apis-with-the-same-names"><a class="anchor" href="#two-apis-with-the-same-names" aria-hidden="true">#</a>Two APIs with the same names</h2>
+<p>SpiderMonkey has its own <code>JSContext</code>, <code>JSRuntime</code> and <code>JSAtom</code>. The wrapper keeps the engine's context under
+another name and renames the three QuickJS types before it includes the header:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-id">using</span> <span class="t-id">SMContext</span> <span class="t-op">=</span> <span class="t-op">::</span><span class="t-id">JSContext</span>;
+#<span class="t-id">define</span> <span class="t-id">JSContext</span> <span class="t-id">QJSContext</span>
+#<span class="t-id">define</span> <span class="t-id">JSRuntime</span> <span class="t-id">QJSRuntime</span>
+#<span class="t-id">define</span> <span class="t-id">JSAtom</span> <span class="t-id">QJSAtom</span>
+#<span class="t-id">include</span> <span class="t-str">"quickjs.h"</span></code></pre></div>
+<p>The exported functions keep their C names (<code>extern "C"</code>), so the renaming is invisible to a module.</p>
+<p>One engine context exists per process. A QuickJS <code>JSContext</code> is a global object with its realm, so every entry
+point switches into that realm first:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">struct</span> <span class="t-id">Scope</span> {
+    <span class="t-id">JSAutoRealm</span> <span class="t-id">ar</span>;
+    <span class="t-id">explicit</span> <span class="t-fn">Scope</span>(<span class="t-id">JSContext</span> <span class="t-op">*</span><span class="t-id">c</span>) <span class="t-op">:</span> <span class="t-fn">ar</span>(<span class="t-id">c</span><span class="t-op">-&gt;</span><span class="t-id">rt</span><span class="t-op">-&gt;</span><span class="t-id">cx</span>, <span class="t-id">c</span><span class="t-op">-&gt;</span><span class="t-id">global</span><span class="t-op">-&gt;</span><span class="t-fn">get</span>()) { <span class="t-id">g_cur</span> <span class="t-op">=</span> <span class="t-id">c</span>; }
+};
+#<span class="t-id">define</span> <span class="t-fn">ENTER</span>(<span class="t-id">ctx</span>) <span class="t-id">Scope</span> <span class="t-fn">scope_</span>(<span class="t-id">ctx</span>)</code></pre></div>
+<h2 id="the-box"><a class="anchor" href="#the-box" aria-hidden="true">#</a>The box</h2>
+<p>Scalars stay inside the <code>JSValue</code>. Everything the collector manages lives in a reference-counted box:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">struct</span> <span class="t-id">Body</span> {
+    <span class="t-type">int</span> <span class="t-id">kind</span>;
+    <span class="t-id">JS</span><span class="t-op">::</span><span class="t-id">PersistentRooted</span><span class="t-op">&lt;</span><span class="t-id">JS</span><span class="t-op">::</span><span class="t-id">Value</span><span class="t-op">&gt;</span> <span class="t-op">*</span><span class="t-id">val</span>;   <span class="t-cm">/* LIVE */</span>
+    <span class="t-id">JSClassID</span> <span class="t-id">fin_id</span>;                       <span class="t-cm">/* FINAL: what a finalizer may look at */</span>
+    <span class="t-type">void</span> <span class="t-op">*</span><span class="t-id">fin_opaque</span>;
+};
+<span class="t-kw">struct</span> <span class="t-id">Box</span> { <span class="t-type">int32_t</span> <span class="t-id">pad</span>; <span class="t-type">int32_t</span> <span class="t-id">rc</span>; <span class="t-id">Body</span> <span class="t-id">b</span>; };    <span class="t-cm">/* b at offset 8 */</span></code></pre></div>
+<p>The <code>JSValue</code> points at <code>b</code>, so the count is at <code>ptr - 4</code>, where the inline <code>JS_DupValue</code> of <code>quickjs.h</code> expects
+it. The <code>PersistentRooted</code> keeps the object alive and follows it when the collector moves it.</p>
+<h2 id="conversion-both-ways"><a class="anchor" href="#conversion-both-ways" aria-hidden="true">#</a>Conversion, both ways</h2>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">static</span> <span class="t-id">JSValue</span> <span class="t-fn">from_sm</span>(<span class="t-id">JSContext</span> <span class="t-op">*</span><span class="t-id">ctx</span>, <span class="t-id">JS</span><span class="t-op">::</span><span class="t-id">HandleValue</span> <span class="t-id">v</span>) {
+    ...
+    <span class="t-kw">if</span> (<span class="t-id">v</span>.<span class="t-fn">isInt32</span>()) <span class="t-kw">return</span> <span class="t-fn">JS_NewInt32</span>(<span class="t-id">ctx</span>, <span class="t-id">v</span>.<span class="t-fn">toInt32</span>());
+    <span class="t-kw">if</span> (<span class="t-id">v</span>.<span class="t-fn">isDouble</span>()) {
+        <span class="t-type">double</span> <span class="t-id">d</span> <span class="t-op">=</span> <span class="t-id">v</span>.<span class="t-fn">toDouble</span>();
+        <span class="t-kw">if</span> (<span class="t-id">d</span> <span class="t-op">&gt;=</span> <span class="t-id">INT32_MIN</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">d</span> <span class="t-op">&lt;=</span> <span class="t-id">INT32_MAX</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">d</span> <span class="t-op">==</span> (<span class="t-type">double</span>)(<span class="t-type">int32_t</span>)<span class="t-id">d</span> <span class="t-op">&amp;&amp;</span> <span class="t-op">!</span>(<span class="t-id">d</span> <span class="t-op">==</span> <span class="t-num">0</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">std</span><span class="t-op">::</span><span class="t-fn">signbit</span>(<span class="t-id">d</span>)))
+            <span class="t-kw">return</span> <span class="t-fn">JS_NewInt32</span>(<span class="t-id">ctx</span>, (<span class="t-type">int32_t</span>)<span class="t-id">d</span>);
+        <span class="t-kw">return</span> <span class="t-fn">JS_NewFloat64</span>(<span class="t-id">ctx</span>, <span class="t-id">d</span>);
+    }
+    <span class="t-kw">if</span> (<span class="t-id">v</span>.<span class="t-fn">isString</span>()) <span class="t-kw">return</span> <span class="t-fn">box_new</span>(<span class="t-id">ctx</span>, <span class="t-id">JS_TAG_STRING</span>, <span class="t-id">v</span>);
+    ...</code></pre></div>
+<p>A double with an integer value becomes a QuickJS int, except <code>-0</code>. <code>to_sm</code> goes the other way and reads the
+value out of the box. When the last <code>JS_FreeValue</code> runs, the root goes with it:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">extern</span> <span class="t-str">"C"</span> <span class="t-type">void</span> <span class="t-fn">__JS_FreeValue</span>(<span class="t-id">JSContext</span> <span class="t-op">*</span>, <span class="t-id">JSValue</span> <span class="t-id">v</span>) {
+    <span class="t-kw">if</span> (<span class="t-fn">JS_VALUE_GET_TAG</span>(<span class="t-id">v</span>) <span class="t-op">==</span> <span class="t-id">JS_TAG_MODULE</span>) <span class="t-kw">return</span>;       <span class="t-cm">/* owned by the runtime */</span>
+    <span class="t-id">Box</span> <span class="t-op">*</span><span class="t-id">b</span> <span class="t-op">=</span> <span class="t-fn">box_of</span>(<span class="t-fn">JS_VALUE_GET_PTR</span>(<span class="t-id">v</span>));
+    <span class="t-kw">if</span> (<span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>.<span class="t-id">kind</span> <span class="t-op">==</span> <span class="t-id">FINAL</span>) <span class="t-kw">return</span>;
+    <span class="t-id">delete</span> <span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>.<span class="t-id">val</span>;
+    <span class="t-id">delete</span> <span class="t-id">b</span>;
+}</code></pre></div>
+<h2 id="native-functions"><a class="anchor" href="#native-functions" aria-hidden="true">#</a>Native functions</h2>
+<p><code>JS_NewCFunction2</code> creates a SpiderMonkey function with a reserved slot. The slot holds a record with the C
+pointer, the calling convention (<code>cproto</code>), the declared length and the magic number. All functions share one
+native, <code>sm_dispatch</code>:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">FnRec</span> <span class="t-op">*</span><span class="t-id">r</span> <span class="t-op">=</span> (<span class="t-id">FnRec</span> <span class="t-op">*</span>)<span class="t-id">js</span><span class="t-op">::</span><span class="t-fn">GetFunctionNativeReserved</span>(<span class="t-id">callee</span>, <span class="t-num">0</span>).<span class="t-fn">toPrivate</span>();
+    ...
+    <span class="t-id">JS</span><span class="t-op">::</span><span class="t-id">RootedValue</span> <span class="t-fn">thisv</span>(<span class="t-id">cx</span>, <span class="t-id">constructing</span> <span class="t-op">?</span> <span class="t-id">JS</span><span class="t-op">::</span><span class="t-fn">Value</span>(<span class="t-id">args</span>.<span class="t-fn">newTarget</span>()) <span class="t-op">:</span> <span class="t-id">JS</span><span class="t-op">::</span><span class="t-fn">Value</span>(<span class="t-id">args</span>.<span class="t-fn">thisv</span>()));
+    ...
+    <span class="t-type">int</span> <span class="t-id">n</span> <span class="t-op">=</span> (<span class="t-type">int</span>)<span class="t-id">args</span>.<span class="t-fn">length</span>() <span class="t-op">&gt;</span> <span class="t-id">r</span><span class="t-op">-&gt;</span><span class="t-id">length</span> <span class="t-op">?</span> (<span class="t-type">int</span>)<span class="t-id">args</span>.<span class="t-fn">length</span>() <span class="t-op">:</span> <span class="t-id">r</span><span class="t-op">-&gt;</span><span class="t-id">length</span>;
+    <span class="t-kw">if</span> (<span class="t-id">n</span> <span class="t-op">&gt;</span> <span class="t-id">MAXARGS</span>) <span class="t-id">n</span> <span class="t-op">=</span> <span class="t-id">MAXARGS</span>;
+    ...
+    <span class="t-kw">switch</span> (<span class="t-id">r</span><span class="t-op">-&gt;</span><span class="t-id">cproto</span>) {
+    <span class="t-kw">case</span> <span class="t-id">JS_CFUNC_generic</span><span class="t-op">:</span>       <span class="t-id">res</span> <span class="t-op">=</span> <span class="t-id">f</span>.<span class="t-fn">generic</span>(<span class="t-id">ctx</span>, <span class="t-id">jthis</span>, <span class="t-id">ac</span>, <span class="t-id">jargv</span>); <span class="t-kw">break</span>;
+    <span class="t-kw">case</span> <span class="t-id">JS_CFUNC_generic_magic</span><span class="t-op">:</span> <span class="t-id">res</span> <span class="t-op">=</span> <span class="t-id">f</span>.<span class="t-fn">generic_magic</span>(<span class="t-id">ctx</span>, <span class="t-id">jthis</span>, <span class="t-id">ac</span>, <span class="t-id">jargv</span>, <span class="t-id">r</span><span class="t-op">-&gt;</span><span class="t-id">magic</span>); <span class="t-kw">break</span>;
+    ...</code></pre></div>
+<p>Three QuickJS habits are reproduced here:</p>
+<ul>
+<li>A constructor receives <code>new_target</code> in the place of <code>this</code>.</li>
+<li>Missing arguments up to the declared length are <code>undefined</code>, because C code reads them without looking at
+<code>argc</code>.</li>
+<li>All argument references are released after the call, so the C function must duplicate what it keeps.</li>
+</ul>
+<p>A call passes on at most 32 arguments.</p>
+<h2 id="classes-and-finalizers"><a class="anchor" href="#classes-and-finalizers" aria-hidden="true">#</a>Classes and finalizers</h2>
+<p><code>JS_NewClass</code> builds a <code>JSClass</code> with two reserved slots: the class id and the opaque pointer.</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">ci</span>.<span class="t-id">clasp</span> <span class="t-op">=</span> <span class="t-id">new</span> <span class="t-id">JSClass</span>{<span class="t-fn">strdup</span>(<span class="t-id">def</span><span class="t-op">-&gt;</span><span class="t-id">class_name</span>), <span class="t-fn">JSCLASS_HAS_RESERVED_SLOTS</span>(<span class="t-num">2</span>) <span class="t-op">|</span> <span class="t-id">JSCLASS_FOREGROUND_FINALIZE</span>, <span class="t-id">ops</span>};</code></pre></div>
+<p>A finalizer runs during collection, when the engine must not be called. The wrapper hands it a box on the stack
+that knows nothing but the class id and the opaque pointer:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">Box</span> <span class="t-id">b</span>;
+    <span class="t-id">b</span>.<span class="t-id">pad</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">b</span>.<span class="t-id">rc</span> <span class="t-op">=</span> <span class="t-num">1</span>;
+    <span class="t-id">b</span>.<span class="t-id">b</span>.<span class="t-id">kind</span> <span class="t-op">=</span> <span class="t-id">FINAL</span>; <span class="t-id">b</span>.<span class="t-id">b</span>.<span class="t-id">val</span> <span class="t-op">=</span> <span class="t-id">nullptr</span>;
+    <span class="t-id">b</span>.<span class="t-id">b</span>.<span class="t-id">fin_id</span> <span class="t-op">=</span> <span class="t-id">id</span>;
+    <span class="t-id">b</span>.<span class="t-id">b</span>.<span class="t-id">fin_opaque</span> <span class="t-op">=</span> <span class="t-id">JS</span><span class="t-op">::</span><span class="t-fn">GetReservedSlot</span>(<span class="t-id">obj</span>, <span class="t-num">1</span>).<span class="t-fn">toPrivate</span>();
+    <span class="t-id">ci</span>.<span class="t-fn">fin</span>(<span class="t-id">g_rt</span>, <span class="t-fn">JS_MKPTR</span>(<span class="t-id">JS_TAG_OBJECT</span>, <span class="t-op">&amp;</span><span class="t-id">b</span>.<span class="t-id">b</span>));</code></pre></div>
+<p><code>JS_GetOpaque</code> recognises such a box, so an unchanged finalizer works. While <code>JS_FreeRuntime</code> destroys the
+engine, <code>JS_GetOpaque</code> answers <code>NULL</code> for other objects, because their roots are already gone.</p>
+<h2 id="exotic-classes"><a class="anchor" href="#exotic-classes" aria-hidden="true">#</a>Exotic classes</h2>
+<p>A class with <code>JSClassExoticMethods</code> gets a proxy around its object. The handler looks at the object first and
+asks the hooks only for what it does not have, which is the order QuickJS uses:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">        <span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">js</span><span class="t-op">::</span><span class="t-id">ForwardingProxyHandler</span><span class="t-op">::</span><span class="t-fn">getOwnPropertyDescriptor</span>(<span class="t-id">cx</span>, <span class="t-id">proxy</span>, <span class="t-id">id</span>, <span class="t-id">desc</span>)) <span class="t-kw">return</span> <span class="t-id">false</span>;
+        <span class="t-kw">if</span> (<span class="t-id">desc</span>.<span class="t-fn">isSome</span>() <span class="t-op">||</span> <span class="t-op">!</span><span class="t-id">em</span><span class="t-op">-&gt;</span><span class="t-id">get_own_property</span>) <span class="t-kw">return</span> <span class="t-id">true</span>;
+        <span class="t-id">Call</span> <span class="t-fn">c</span>(<span class="t-id">cx</span>, <span class="t-id">proxy</span>, <span class="t-id">id</span>);
+        <span class="t-id">JSPropertyDescriptor</span> <span class="t-id">d</span> <span class="t-op">=</span> { <span class="t-num">0</span>, <span class="t-id">JS_UNDEFINED</span>, <span class="t-id">JS_UNDEFINED</span>, <span class="t-id">JS_UNDEFINED</span> };
+        <span class="t-type">int</span> <span class="t-id">r</span> <span class="t-op">=</span> <span class="t-id">em</span><span class="t-op">-&gt;</span><span class="t-fn">get_own_property</span>(<span class="t-id">c</span>.<span class="t-id">ctx</span>, <span class="t-op">&amp;</span><span class="t-id">d</span>, <span class="t-id">c</span>.<span class="t-id">self</span>, <span class="t-id">c</span>.<span class="t-id">atom</span>);</code></pre></div>
+<h2 id="exceptions"><a class="anchor" href="#exceptions" aria-hidden="true">#</a>Exceptions</h2>
+<p>A QuickJS function reports failure by returning <code>JS_EXCEPTION</code> with the error stored in the context.
+SpiderMonkey reports it by returning <code>false</code> with a pending exception. So the throw functions construct the error
+in the current realm and make it pending:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-kw">if</span> (<span class="t-id">s</span> <span class="t-op">&amp;&amp;</span> <span class="t-fn">JS_GetProperty</span>(<span class="t-id">cx</span>, <span class="t-id">global</span>, <span class="t-id">name</span>, <span class="t-op">&amp;</span><span class="t-id">ctor</span>) <span class="t-op">&amp;&amp;</span> <span class="t-id">ctor</span>.<span class="t-fn">isObject</span>() <span class="t-op">&amp;&amp;</span>
+        <span class="t-id">JS</span><span class="t-op">::</span><span class="t-fn">Construct</span>(<span class="t-id">cx</span>, <span class="t-id">ctor</span>, <span class="t-id">JS</span><span class="t-op">::</span><span class="t-fn">HandleValueArray</span>(<span class="t-id">msg</span>), <span class="t-op">&amp;</span><span class="t-id">err</span>)) {
+        <span class="t-id">JS</span><span class="t-op">::</span><span class="t-id">RootedValue</span> <span class="t-fn">ev</span>(<span class="t-id">cx</span>, <span class="t-id">JS</span><span class="t-op">::</span><span class="t-fn">ObjectValue</span>(<span class="t-op">*</span><span class="t-id">err</span>));
+        <span class="t-fn">JS_SetPendingException</span>(<span class="t-id">cx</span>, <span class="t-id">ev</span>);
+    } ...</code></pre></div>
+<p><code>sm_dispatch</code> then returns <code>false</code>, and the exception continues into the script. Set the environment variable
+<code>QJS_ADAPTER_DEBUG</code> to print every error a module throws.</p>
+<h2 id="modules"><a class="anchor" href="#modules" aria-hidden="true">#</a>Modules</h2>
+<p>A C module is not a module for SpiderMonkey. When it is imported, the wrapper runs the init function, collects
+the exports in an object and generates a source module that re-exports them. The generated code gets the object
+through a global native:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">static</span> <span class="t-type">bool</span> <span class="t-fn">sm_cmod</span>(<span class="t-id">SMContext</span> <span class="t-op">*</span><span class="t-id">cx</span>, <span class="t-type">unsigned</span> <span class="t-id">argc</span>, <span class="t-id">JS</span><span class="t-op">::</span><span class="t-id">Value</span> <span class="t-op">*</span><span class="t-id">vp</span>) {
+    <span class="t-id">JS</span><span class="t-op">::</span><span class="t-id">CallArgs</span> <span class="t-id">args</span> <span class="t-op">=</span> <span class="t-id">JS</span><span class="t-op">::</span><span class="t-fn">CallArgsFromVp</span>(<span class="t-id">argc</span>, <span class="t-id">vp</span>);
+    <span class="t-type">size_t</span> <span class="t-id">id</span> <span class="t-op">=</span> (<span class="t-type">size_t</span>)<span class="t-id">args</span>.<span class="t-fn">get</span>(<span class="t-num">0</span>).<span class="t-fn">toInt32</span>();
+    ...
+    <span class="t-id">args</span>.<span class="t-fn">rval</span>().<span class="t-fn">setObject</span>(<span class="t-op">*</span><span class="t-id">g_modules</span>[<span class="t-id">id</span>]<span class="t-op">-&gt;</span><span class="t-id">exports_obj</span><span class="t-op">-&gt;</span><span class="t-fn">get</span>());
+    <span class="t-kw">return</span> <span class="t-id">true</span>;
+}</code></pre></div>
+<p>Import specifiers go through the same normalize and loader callbacks a module host registers with
+<code>JS_SetModuleLoaderFunc</code>. Two hooks connect them to the engine:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">JS</span><span class="t-op">::</span><span class="t-fn">SetModuleLoadHook</span>(<span class="t-id">srt</span>, <span class="t-id">sm_module_load</span>);
+    <span class="t-id">JS</span><span class="t-op">::</span><span class="t-fn">SetModuleMetadataHook</span>(<span class="t-id">srt</span>, <span class="t-id">sm_module_meta</span>);</code></pre></div>
+<h2 id="promises-and-jobs"><a class="anchor" href="#promises-and-jobs" aria-hidden="true">#</a>Promises and jobs</h2>
+<p><code>JS_NewPromiseCapability</code> creates a promise and two native functions that carry it in a reserved slot and call
+<code>JS::ResolvePromise</code> or <code>JS::RejectPromise</code>. The job queue is SpiderMonkey's own
+(<code>js::UseInternalJobQueues</code>), and <code>js_std_loop</code> calls <code>js::RunJobs</code>. Jobs cannot be run from inside a job, see
+<a href="../how/modules.html">Classes, modules and jobs</a>.</p>
+<h2 id="limits"><a class="anchor" href="#limits" aria-hidden="true">#</a>Limits</h2>
+<ul>
+<li>No bytecode (<code>JS_ReadObject</code> and <code>JS_WriteObject</code> fail) and no cycle collector hooks.</li>
+<li>An interrupt handler is registered with the engine, but nothing requests interrupts, so it is called only when
+SpiderMonkey interrupts itself. It cannot be relied on to stop a running script.</li>
+<li>Memory, GC and stack limits are accepted and ignored; memory statistics are zero.</li>
+<li>One runtime per process: a second <code>JS_NewRuntime</code> returns <code>NULL</code>.</li>
+<li>Atoms are interned for the life of the process; <code>JS_FreeAtom</code> does nothing.</li>
+<li>SpiderMonkey aborts in its static destructors on <code>std.exit()</code>, so <code>qjs-sm</code> leaves through <code>_exit</code> on glibc.</li>
+</ul></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/runtimes/spidermonkey-wrapper.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#two-apis-with-the-same-names">Two APIs with the same names</a></li><li class="lvl2"><a href="#the-box">The box</a></li><li class="lvl2"><a href="#conversion-both-ways">Conversion, both ways</a></li><li class="lvl2"><a href="#native-functions">Native functions</a></li><li class="lvl2"><a href="#classes-and-finalizers">Classes and finalizers</a></li><li class="lvl2"><a href="#exotic-classes">Exotic classes</a></li><li class="lvl2"><a href="#exceptions">Exceptions</a></li><li class="lvl2"><a href="#modules">Modules</a></li><li class="lvl2"><a href="#promises-and-jobs">Promises and jobs</a></li><li class="lvl2"><a href="#limits">Limits</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

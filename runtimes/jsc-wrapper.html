@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JavaScriptCore: the wrapper — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="../how/overview.html">Why the C API</a></li><li><a href="../how/values.html">Values and lifetimes</a></li><li><a href="../how/modules.html">Classes, modules, jobs</a></li><li><a href="../how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="quickjs-build.html">Build and deploy</a></li><li><a href="quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="quickjs-ng-build.html">Build and deploy</a></li><li><a href="quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="bun-node-deno-build.html">Build and deploy</a></li><li><a href="bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="spidermonkey-build.html">Build and deploy</a></li><li><a href="spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="v8-build.html">Build and deploy</a></li><li><a href="v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub" open><summary>JavaScriptCore</summary><ul><li><a href="jsc-build.html">Build and deploy</a></li><li><a href="jsc-wrapper.html" class="here">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="javascriptcore-the-wrapper"><a class="anchor" href="#javascriptcore-the-wrapper" aria-hidden="true">#</a>JavaScriptCore: the wrapper</h1>
+<p><code>qjs-api-wrap/jsc-qjs-wrap.cpp</code> implements the QuickJS C API on the public JavaScriptCore C API. That API is
+small, so two more pieces fill its holes:</p>
+<div class="tablewrap"><table><thead><tr><th>Piece</th><th>Holds</th></tr></thead><tbody><tr><td><code>jsc-qjs-wrap.cpp</code></td><td>the <code>JS_*</code> functions, on <code>JavaScriptCore.h</code> only</td></tr><tr><td><code>jsc-qjs-glue.cpp</code></td><td>WebKit internals: ES module hooks and loader, promise state, job drain, full GC</td></tr><tr><td><code>PRELUDE</code> in the wrapper</td><td>what is easier in JavaScript than through the C API</td></tr></tbody></table></div>
+<p>Snippets are from these files, with cuts marked <code>...</code>.</p>
+<h2 id="the-box"><a class="anchor" href="#the-box" aria-hidden="true">#</a>The box</h2>
+<p>A box protects one <code>JSValueRef</code>. Protection is counted by the engine against a root context that lives as long
+as the runtime:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">static</span> <span class="t-id">JSValue</span> <span class="t-fn">box_new</span>(<span class="t-id">JSContext</span> <span class="t-op">*</span><span class="t-id">ctx</span>, <span class="t-type">int</span> <span class="t-id">tag</span>, <span class="t-id">JSValueRef</span> <span class="t-id">v</span>) {
+    <span class="t-id">Box</span> <span class="t-op">*</span><span class="t-id">b</span> <span class="t-op">=</span> <span class="t-id">new</span> <span class="t-id">Box</span>;
+    ...
+    <span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>.<span class="t-id">val</span> <span class="t-op">=</span> <span class="t-id">v</span>;
+    <span class="t-fn">JSValueProtect</span>(<span class="t-id">ctx</span><span class="t-op">-&gt;</span><span class="t-id">rt</span><span class="t-op">-&gt;</span><span class="t-id">root</span>, <span class="t-id">v</span>);
+    ...
+    <span class="t-kw">return</span> <span class="t-fn">JS_MKPTR</span>(<span class="t-id">tag</span>, <span class="t-op">&amp;</span><span class="t-id">b</span><span class="t-op">-&gt;</span><span class="t-id">b</span>);
+}</code></pre></div>
+<h2 id="the-javascript-prelude"><a class="anchor" href="#the-javascript-prelude" aria-hidden="true">#</a>The JavaScript prelude</h2>
+<p>The C API cannot define a property with all its flags, cannot read <code>new.target</code>, and has no <code>Reflect</code>. Every new
+context evaluates a script that returns an object of small functions, and the wrapper calls into it:</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js">...
+<span class="t-fn">def</span>(<span class="t-id">o</span>, <span class="t-id">k</span>, <span class="t-id">v</span>, <span class="t-id">f</span>) { <span class="t-kw">return</span> <span class="t-type">R</span>.<span class="t-fn">defineProperty</span>(<span class="t-id">o</span>, <span class="t-id">k</span>, { <span class="t-id">value</span><span class="t-op">:</span> <span class="t-id">v</span>, <span class="t-id">writable</span><span class="t-op">:</span> <span class="t-op">!!</span>(<span class="t-id">f</span> <span class="t-op">&amp;</span> <span class="t-num">1</span>), <span class="t-id">enumerable</span><span class="t-op">:</span> <span class="t-op">!!</span>(<span class="t-id">f</span> <span class="t-op">&amp;</span> <span class="t-num">2</span>), <span class="t-id">configurable</span><span class="t-op">:</span> <span class="t-op">!!</span>(<span class="t-id">f</span> <span class="t-op">&amp;</span> <span class="t-num">4</span>) }); },
+...
+<span class="t-id">construct</span><span class="t-op">:</span> (<span class="t-id">f</span>, <span class="t-id">a</span>, <span class="t-id">nt</span>) <span class="t-op">=&gt;</span> <span class="t-type">R</span>.<span class="t-fn">construct</span>(<span class="t-id">f</span>, <span class="t-id">a</span>, <span class="t-id">nt</span>),
+...
+<span class="t-id">job</span><span class="t-op">:</span> <span class="t-id">f</span> <span class="t-op">=&gt;</span> { <span class="t-type">Promise</span>.<span class="t-fn">resolve</span>().<span class="t-fn">then</span>(<span class="t-id">f</span>); },
+...</code></pre></div>
+<p><code>R</code> is <code>Reflect</code>.</p>
+<h2 id="functions-and-constructors"><a class="anchor" href="#functions-and-constructors" aria-hidden="true">#</a>Functions and constructors</h2>
+<p>A C function is a callback object of one <code>JSClassRef</code>, with the record as private data and
+<code>Function.prototype</code> as prototype. That object cannot see <code>new.target</code>, so a constructor is wrapped in a real
+JavaScript function that passes it in:</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">const</span> <span class="t-type">F</span> <span class="t-op">=</span> <span class="t-kw">function</span> (...<span class="t-prop">a</span>) {
+  <span class="t-kw">const</span> <span class="t-id">nt</span> <span class="t-op">=</span> <span class="t-kw">new</span>.<span class="t-prop">target</span>;
+  <span class="t-kw">if</span> (<span class="t-id">nt</span> <span class="t-op">===</span> <span class="t-atom">undefined</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">mode</span> <span class="t-op">===</span> <span class="t-num">0</span>) <span class="t-kw">throw</span> <span class="t-kw">new</span> <span class="t-fn">TypeError</span>(<span class="t-str">'must be called with new'</span>);
+  <span class="t-kw">return</span> <span class="t-fn">nat</span>(<span class="t-id">nt</span>, <span class="t-kw">this</span>, <span class="t-id">a</span>);
+};</code></pre></div>
+<p><code>fn_call</code> unpacks this form: the first argument is <code>new_target</code>, the second <code>this</code>, the third the argument array.
+From there on the C function cannot tell the difference, and <code>class ColorPoint extends Point</code> works.</p>
+<h2 id="classes-and-finalizers"><a class="anchor" href="#classes-and-finalizers" aria-hidden="true">#</a>Classes and finalizers</h2>
+<p>Each QuickJS class becomes a <code>JSClassRef</code> with a finalize callback:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">d</span>.<span class="t-id">className</span> <span class="t-op">=</span> <span class="t-id">ci</span>.<span class="t-id">name</span>.<span class="t-fn">c_str</span>();
+    <span class="t-id">d</span>.<span class="t-id">attributes</span> <span class="t-op">=</span> <span class="t-id">kJSClassAttributeNoAutomaticPrototype</span>;
+    <span class="t-id">d</span>.<span class="t-id">finalize</span> <span class="t-op">=</span> <span class="t-id">class_finalize</span>;
+    <span class="t-kw">if</span> (<span class="t-id">ci</span>.<span class="t-id">call</span>) <span class="t-id">d</span>.<span class="t-id">callAsFunction</span> <span class="t-op">=</span> <span class="t-id">class_call</span>;
+    <span class="t-kw">if</span> (<span class="t-id">ci</span>.<span class="t-id">exotic</span>) <span class="t-fn">install_exotic</span>(<span class="t-op">&amp;</span><span class="t-id">d</span>, <span class="t-id">ci</span>.<span class="t-id">exotic</span>);
+    <span class="t-id">ci</span>.<span class="t-id">cls</span> <span class="t-op">=</span> <span class="t-fn">JSClassCreate</span>(<span class="t-op">&amp;</span><span class="t-id">d</span>);</code></pre></div>
+<p>As in the other wrappers, the finalizer receives a stack box that only knows the class id and the opaque pointer.
+JavaScriptCore aborts when its heap is shut down, so <code>JS_FreeRuntime</code> does not tear the VM down, and finalizers
+do not run at exit:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-id">g_alive</span> <span class="t-op">=</span> <span class="t-id">false</span>;                          <span class="t-cm">/* the VM is not torn down: JavaScriptCore aborts in Heap::shutDown */</span></code></pre></div>
+<h2 id="exceptions"><a class="anchor" href="#exceptions" aria-hidden="true">#</a>Exceptions</h2>
+<p>The C API reports an exception through an out parameter. <code>fail</code> stores it as the pending exception, and
+<code>rethrow</code> writes it back when a native function returns <code>JS_EXCEPTION</code>:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">static</span> <span class="t-id">JSValueRef</span> <span class="t-fn">rethrow</span>(<span class="t-id">JSContext</span> <span class="t-op">*</span><span class="t-id">ctx</span>, <span class="t-id">JSValueRef</span> <span class="t-op">*</span><span class="t-id">exception</span>, <span class="t-kw">const</span> <span class="t-type">char</span> <span class="t-op">*</span><span class="t-id">dflt</span>) {
+    <span class="t-kw">if</span> (<span class="t-id">ctx</span><span class="t-op">-&gt;</span><span class="t-id">rt</span><span class="t-op">-&gt;</span><span class="t-id">exc</span>) {
+        <span class="t-op">*</span><span class="t-id">exception</span> <span class="t-op">=</span> <span class="t-id">ctx</span><span class="t-op">-&gt;</span><span class="t-id">rt</span><span class="t-op">-&gt;</span><span class="t-id">exc</span>;
+        <span class="t-fn">JSValueProtect</span>(<span class="t-id">ctx</span><span class="t-op">-&gt;</span><span class="t-id">rt</span><span class="t-op">-&gt;</span><span class="t-id">root</span>, <span class="t-op">*</span><span class="t-id">exception</span>);    <span class="t-cm">/* survives until the engine took it */</span>
+        <span class="t-fn">set_pending</span>(<span class="t-id">ctx</span>, <span class="t-id">nullptr</span>);
+    } <span class="t-kw">else</span> {
+        ...</code></pre></div>
+<h2 id="es-modules-through-the-glue"><a class="anchor" href="#es-modules-through-the-glue" aria-hidden="true">#</a>ES modules through the glue</h2>
+<p>The public API has no modules at all. The glue subclasses <code>JSGlobalObject</code> as <code>QGlobal</code> and fills in the loader
+entries of its method table. It talks to the wrapper through four plain callbacks, so the wrapper never includes
+a WebKit header:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">struct</span> <span class="t-id">QGHooks</span> {
+    <span class="t-cm">/* import specifier in the module referrer -&gt; canonical module name */</span>
+    <span class="t-type">bool</span> (<span class="t-op">*</span><span class="t-id">resolve</span>)(<span class="t-id">JSContextRef</span> <span class="t-id">ctx</span>, <span class="t-kw">const</span> <span class="t-id">std</span><span class="t-op">::</span><span class="t-id">string</span> <span class="t-op">&amp;</span><span class="t-id">spec</span>, <span class="t-kw">const</span> <span class="t-id">std</span><span class="t-op">::</span><span class="t-id">string</span> <span class="t-op">&amp;</span><span class="t-id">referrer</span>, <span class="t-id">std</span><span class="t-op">::</span><span class="t-id">string</span> <span class="t-op">&amp;</span><span class="t-id">out</span>, <span class="t-id">std</span><span class="t-op">::</span><span class="t-id">string</span> <span class="t-op">&amp;</span><span class="t-id">err</span>);
+    <span class="t-cm">/* canonical module name -&gt; source text */</span>
+    <span class="t-type">bool</span> (<span class="t-op">*</span><span class="t-id">fetch</span>)(<span class="t-id">JSContextRef</span> <span class="t-id">ctx</span>, <span class="t-kw">const</span> <span class="t-id">std</span><span class="t-op">::</span><span class="t-id">string</span> <span class="t-op">&amp;</span><span class="t-id">name</span>, <span class="t-id">std</span><span class="t-op">::</span><span class="t-id">string</span> <span class="t-op">&amp;</span><span class="t-id">src</span>, <span class="t-id">std</span><span class="t-op">::</span><span class="t-id">string</span> <span class="t-op">&amp;</span><span class="t-id">err</span>);
+    ...
+};</code></pre></div>
+<p>The engine's fetch hook asks for the source and resolves the promise with it:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">        <span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">g_hooks</span><span class="t-op">-&gt;</span><span class="t-fn">fetch</span>(<span class="t-fn">toRef</span>(<span class="t-id">g</span>), <span class="t-fn">to_std</span>(<span class="t-id">k</span>), <span class="t-id">src</span>, <span class="t-id">err</span>)) {
+            <span class="t-id">p</span><span class="t-op">-&gt;</span><span class="t-fn">reject</span>(<span class="t-id">vm</span>, <span class="t-fn">createError</span>(<span class="t-id">g</span>, <span class="t-fn">from_std</span>(<span class="t-id">err</span>.<span class="t-fn">empty</span>() <span class="t-op">?</span> <span class="t-str">"could not load module"</span> <span class="t-op">:</span> <span class="t-id">err</span>)));
+            <span class="t-kw">return</span> <span class="t-id">p</span>;
+        }</code></pre></div>
+<p>A C module is turned into a generated source module that re-exports what its init function made.</p>
+<p>This is the fragile part: it compiles against private headers, so it follows the WebKit revision the engine was
+built from.</p>
+<h2 id="jobs"><a class="anchor" href="#jobs" aria-hidden="true">#</a>Jobs</h2>
+<p>JavaScriptCore runs its microtask queue when the outermost API call returns. <code>JS_EnqueueJob</code> therefore wraps the
+C job in a native function and lets the prelude queue it as a promise reaction. <code>JS_ExecutePendingJob</code> drains
+the queue through the glue:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c">    <span class="t-kw">if</span> (<span class="t-id">rt</span><span class="t-op">-&gt;</span><span class="t-id">cur</span>) <span class="t-fn">qg_drain</span>(<span class="t-fn">CX</span>(<span class="t-id">rt</span><span class="t-op">-&gt;</span><span class="t-id">cur</span>));</code></pre></div>
+<p>The runners do not pump the engine's task queue, so <code>WebAssembly.compile</code> and <code>instantiate</code> are replaced by
+versions over the synchronous constructors. A module loaded from inside a graph with top-level await can hang
+the main module.</p>
+<h2 id="limits"><a class="anchor" href="#limits" aria-hidden="true">#</a>Limits</h2>
+<ul>
+<li>No bytecode, <code>os.Worker</code> or interrupt handler; memory statistics are zero.</li>
+<li><code>JS_DetachArrayBuffer</code> throws.</li>
+<li>Exotic classes have no <code>define_own_property</code> hook and no symbol property names.</li>
+<li>One runtime per process; atoms are never freed.</li>
+<li>A call passes on at most 32 arguments, as in the other wrappers.</li>
+</ul></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/runtimes/jsc-wrapper.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#the-box">The box</a></li><li class="lvl2"><a href="#the-javascript-prelude">The JavaScript prelude</a></li><li class="lvl2"><a href="#functions-and-constructors">Functions and constructors</a></li><li class="lvl2"><a href="#classes-and-finalizers">Classes and finalizers</a></li><li class="lvl2"><a href="#exceptions">Exceptions</a></li><li class="lvl2"><a href="#es-modules-through-the-glue">ES modules through the glue</a></li><li class="lvl2"><a href="#jobs">Jobs</a></li><li class="lvl2"><a href="#limits">Limits</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

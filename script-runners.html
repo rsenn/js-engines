@@ -26,16 +26,19 @@
       <li><a href="../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
     </ul>
   </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
   <nav class="topnav">
     <a href="getting-started.html">Get started</a>
-    <a href="script-runners.html">Runners</a>
-    <a href="landscape.html">Landscape</a>
+    <a href="how/overview.html">How it works</a>
+    <a href="runtimes/index.html">Runtimes</a>
     <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
   </nav>
   <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>Documentation</h3><ul><li><a href="linux-stack.html">Linux stack</a></li><li><a href="script-runners.html" class="here">Script runners</a></li><li><a href="emscripten.html">Emscripten</a></li><li><a href="pi-stack.html">Raspberry Pi stack</a></li><li><a href="termux-stack.html">Termux stack</a></li><li><a href="landscape.html">Landscape</a></li></ul></div></aside>
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="how/overview.html">Why the C API</a></li><li><a href="how/values.html">Values and lifetimes</a></li><li><a href="how/modules.html">Classes, modules, jobs</a></li><li><a href="how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="runtimes/index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="runtimes/quickjs-build.html">Build and deploy</a></li><li><a href="runtimes/quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="runtimes/quickjs-ng-build.html">Build and deploy</a></li><li><a href="runtimes/quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="runtimes/bun-node-deno-build.html">Build and deploy</a></li><li><a href="runtimes/bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="runtimes/spidermonkey-build.html">Build and deploy</a></li><li><a href="runtimes/spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="runtimes/v8-build.html">Build and deploy</a></li><li><a href="runtimes/v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="runtimes/jsc-build.html">Build and deploy</a></li><li><a href="runtimes/jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="linux-stack.html">Linux stack</a></li><li><a href="script-runners.html" class="here">Script runners</a></li><li><a href="pi-stack.html">Raspberry Pi stack</a></li><li><a href="termux-stack.html">Termux stack</a></li><li><a href="emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="landscape.html">Landscape</a></li></ul></div></aside>
 <main class="doc">
 <article><h1 id="script-runners-qjs-sm-qjs-v8-qjs-jsc"><a class="anchor" href="#script-runners-qjs-sm-qjs-v8-qjs-jsc" aria-hidden="true">#</a>Script runners: qjs-sm, qjs-v8, qjs-jsc</h1>
 <p>Each foreign engine runs QuickJS native modules through a wrapper library that implements the QuickJS C API
@@ -47,6 +50,15 @@
 <p><code>make menuconfig</code>, section "Install the engines as script runners": the install prefix (empty: <code>~/.local</code>) and per engine
 <code>INST_&lt;engine&gt;</code> with a command name and strip. Then <code>make all CONFIG=&lt;config&gt;</code> builds, <code>make install CONFIG=&lt;config&gt;</code> installs
 into <code>&lt;prefix&gt;/lib/js-engines/&lt;engine&gt;/</code> and links <code>&lt;prefix&gt;/bin/&lt;name&gt;</code>; <code>DESTDIR=</code> stages instead. <code>make help</code> lists the verbs.</p>
+<h2 id="interactive-prompt"><a class="anchor" href="#interactive-prompt" aria-hidden="true">#</a>Interactive prompt</h2>
+<p>Without a FILE and <code>-e</code>, or with <code>-i</code>, each runner opens the prompt of its engine's own shell. The shells keep these in their
+programs, so <code>qjs-api-wrap/qjs-repl.h</code> redoes their behaviour on <code>JS_Eval</code>.</p>
+<div class="tablewrap"><table><thead><tr><th>Runner</th><th>As</th><th>Prompt</th><th>Result printed as</th><th>Input over several lines</th><th>Line editing</th></tr></thead><tbody><tr><td><code>qjs-v8</code></td><td><code>d8</code></td><td><code>d8&gt; </code></td><td>d8's <code>Stringify</code></td><td>end a line with <code>\</code></td><td>readline (<code>d8</code> has none)</td></tr><tr><td><code>qjs-sm</code></td><td><code>js</code></td><td><code>js&gt; </code></td><td>source form, <code>({a:1})</code></td><td>until the statement is complete</td><td>readline</td></tr><tr><td><code>qjs-jsc</code></td><td><code>jsc</code></td><td><code>&gt;&gt;&gt; </code></td><td><code>String(value)</code></td><td>until complete, an empty line gives up</td><td>readline</td></tr></tbody></table></div>
+<p><code>quit([status])</code> or Ctrl-D leaves at once. At a terminal, timers, servers and other handlers keep running while the prompt
+waits. With a piped stdin only promise jobs run between lines, timers run after the last one. As in <code>js</code>, <code>qjs-sm</code> runs a
+piped stdin as one script without prompts (<code>-i</code> prompts anyway). These are reimplementations: the result formats and error
+reports are close to the originals, not identical, and the shells' own extras (redeclaring <code>let</code> in <code>jsc</code>, resetting a
+failed <code>let</code> in <code>js</code>) are missing.</p>
 <h2 id="what-differs-per-engine"><a class="anchor" href="#what-differs-per-engine" aria-hidden="true">#</a>What differs per engine</h2>
 <ul>
 <li><strong>SpiderMonkey, V8:</strong> modules are the engine's own. The V8 build reads <code>icudtl.dat</code> from the directory of the library.</li>
@@ -65,12 +77,14 @@ directories on <code>QUICKJS_MODULE_PATH</code>. Modules built against an old De
 on JSC also <code>JS_DetachArrayBuffer</code>, symbol property names and <code>define_own_property</code> in exotic classes. Details and traps: <code>NOTES.md</code>.</p></article>
 <p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/script-runners.md">Edit this page on GitHub →</a></p>
 </main>
-<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#from-the-menu">From the menu</a></li><li class="lvl2"><a href="#what-differs-per-engine">What differs per engine</a></li><li class="lvl2"><a href="#prebuilt-modules">Prebuilt modules</a></li><li class="lvl2"><a href="#not-supported">Not supported</a></li></ul></nav>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#from-the-menu">From the menu</a></li><li class="lvl2"><a href="#interactive-prompt">Interactive prompt</a></li><li class="lvl2"><a href="#what-differs-per-engine">What differs per engine</a></li><li class="lvl2"><a href="#prebuilt-modules">Prebuilt modules</a></li><li class="lvl2"><a href="#not-supported">Not supported</a></li></ul></nav>
 </div>
 <footer class="sitefoot">
   <p>js-engines — MIT. Built from the repo's own markdown by
      <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
 </footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/search.js"></script>
 <script>
 document.addEventListener('click', function (e) {
   document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });

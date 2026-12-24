@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bun, Node, Deno: build and deploy — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="../how/overview.html">Why the C API</a></li><li><a href="../how/values.html">Values and lifetimes</a></li><li><a href="../how/modules.html">Classes, modules, jobs</a></li><li><a href="../how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="quickjs-build.html">Build and deploy</a></li><li><a href="quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="quickjs-ng-build.html">Build and deploy</a></li><li><a href="quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub" open><summary>Bun · Node · Deno</summary><ul><li><a href="bun-node-deno-build.html" class="here">Build and deploy</a></li><li><a href="bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="spidermonkey-build.html">Build and deploy</a></li><li><a href="spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="v8-build.html">Build and deploy</a></li><li><a href="v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="jsc-build.html">Build and deploy</a></li><li><a href="jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="bun-node-deno-build-and-deploy"><a class="anchor" href="#bun-node-deno-build-and-deploy" aria-hidden="true">#</a>Bun, Node, Deno: build and deploy</h1>
+<p>No engine is built: the runtimes are the installed ones. What is built is the adapter and one ESM shim per
+module.</p>
+<h2 id="requirements"><a class="anchor" href="#requirements" aria-hidden="true">#</a>Requirements</h2>
+<ul>
+<li>At least one of <code>bun</code>, <code>node</code>, <code>deno</code>.</li>
+<li>clang and clang++, <code>node_api.h</code> (Node's headers, <code>NAPI_INC=&lt;dir&gt;</code> to point elsewhere).</li>
+<li>A QuickJS checkout: <code>QJS=&lt;dir&gt;</code>, default <code>~/Sources/quickjs</code>.</li>
+<li>The native modules already built and installed for QuickJS.</li>
+</ul>
+<h2 id="build"><a class="anchor" href="#build" aria-hidden="true">#</a>Build</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">make</span> <span class="t-op">-C</span> <span class="t-id">matrix</span>                    <span class="t-cm"># build the adapter, probe every module, write the shims</span>
+<span class="t-id">make</span> <span class="t-op">-C</span> <span class="t-id">matrix</span> <span class="t-id">check</span>              <span class="t-cm"># import every module on every runtime found</span>
+<span class="t-id">matrix</span>/<span class="t-id">bin</span>/<span class="t-id">qjs-run</span> <span class="t-id">node</span>           <span class="t-cm"># REPL with the modules importable (also bun, deno)</span></code></pre></div>
+<div class="tablewrap"><table><thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>RUNTIMES</code></td><td>all of <code>bun node deno</code> found</td><td>runtimes to probe and check</td></tr><tr><td><code>MODULES</code></td><td>every module in <code>MODDIR</code></td><td>modules to wrap</td></tr><tr><td><code>SKIP</code></td><td><code>imgui ffi</code></td><td>modules never wrapped</td></tr><tr><td><code>MODDIR</code></td><td><code>/usr/local/lib/x86_64-linux-gnu/quickjs</code></td><td>where the built modules are</td></tr><tr><td><code>OUT</code></td><td><code>build/matrix</code></td><td>generated files</td></tr></tbody></table></div>
+<p>Results: <code>build/qjs-api-wrap/qjs-napi.node</code> and <code>build/matrix/esm/</code>.</p>
+<h2 id="install-and-deploy-qjs-bun"><a class="anchor" href="#install-and-deploy-qjs-bun" aria-hidden="true">#</a>Install and deploy: qjs-bun</h2>
+<p><code>qjs-bun</code> runs <code>qjsm</code> scripts on Bun without environment variables.</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">make</span> <span class="t-id">menuconfig</span>             <span class="t-cm"># enable WRAP_bun and INST_bun</span>
+<span class="t-id">make</span> <span class="t-id">install</span> <span class="t-id">ONLY</span>=<span class="t-id">bun</span>
+<span class="t-id">qjs-bun</span> <span class="t-id">script.js</span></code></pre></div>
+<div class="tablewrap"><table><thead><tr><th>File in <code>&lt;prefix&gt;/lib/js-engines/bun/</code></th><th>What</th></tr></thead><tbody><tr><td><code>qjs-napi.node</code></td><td>the adapter, about 200 KB stripped</td></tr><tr><td><code>esm/</code></td><td>one shim per module</td></tr><tr><td><code>hooks/bun-plugin.js</code>, <code>run-script.mjs</code></td><td>import rewriting and script entry</td></tr><tr><td><code>bin/qjs-bun</code></td><td>the entry point, linked from <code>&lt;prefix&gt;/bin/qjs-bun</code></td></tr></tbody></table></div>
+<p>It needs <code>bun</code> on <code>PATH</code> and the modules in the directory the shims were written for. A bare <code>std</code> is the
+QuickJS one. A bare <code>os</code> is Node's, so the QuickJS module is imported as <code>quickjs:os</code>.</p>
+<p>Node and Deno have no installed runner; use <code>matrix/bin/qjs-run</code> from the checkout.</p>
+<h2 id="state"><a class="anchor" href="#state" aria-hidden="true">#</a>State</h2>
+<p>All 51 prebuilt modules imported on Bun (2026-12-17). Node and Deno were last counted at 31 of 34.</p>
+<h2 id="troubleshooting"><a class="anchor" href="#troubleshooting" aria-hidden="true">#</a>Troubleshooting</h2>
+<p>A skipped module and its reason are listed in <code>build/matrix/esm/skipped.txt</code>. <code>undefined symbol</code> there means the
+module uses a <code>JS_*</code> function the adapter lacks.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/runtimes/bun-node-deno-build.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#requirements">Requirements</a></li><li class="lvl2"><a href="#build">Build</a></li><li class="lvl2"><a href="#install-and-deploy-qjs-bun">Install and deploy: qjs-bun</a></li><li class="lvl2"><a href="#state">State</a></li><li class="lvl2"><a href="#troubleshooting">Troubleshooting</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

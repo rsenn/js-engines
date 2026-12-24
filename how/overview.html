@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why the C API is the boundary — js-engines</title>
+<meta name="description" content="js-engines — Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.. A wrapper layer that implements the QuickJS C API on top of other JavaScript engines, so one native module binary loads on SpiderMonkey, V8 and JavaScriptCore, on Bun/Node/Deno through N-API, and in the browser through Emscripten.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="js-engines" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">⛭</span> <span class="brand-name">js-engines</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
+    </ul>
+  </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="topnav">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../how/overview.html">How it works</a>
+    <a href="../runtimes/index.html">Runtimes</a>
+    <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="overview.html" class="here">Why the C API</a></li><li><a href="values.html">Values and lifetimes</a></li><li><a href="modules.html">Classes, modules, jobs</a></li><li><a href="gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="../runtimes/index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="../runtimes/quickjs-build.html">Build and deploy</a></li><li><a href="../runtimes/quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="../runtimes/quickjs-ng-build.html">Build and deploy</a></li><li><a href="../runtimes/quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="../runtimes/bun-node-deno-build.html">Build and deploy</a></li><li><a href="../runtimes/bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="../runtimes/spidermonkey-build.html">Build and deploy</a></li><li><a href="../runtimes/spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="../runtimes/v8-build.html">Build and deploy</a></li><li><a href="../runtimes/v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="../runtimes/jsc-build.html">Build and deploy</a></li><li><a href="../runtimes/jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="../linux-stack.html">Linux stack</a></li><li><a href="../script-runners.html">Script runners</a></li><li><a href="../pi-stack.html">Raspberry Pi stack</a></li><li><a href="../termux-stack.html">Termux stack</a></li><li><a href="../emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="../landscape.html">Landscape</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="why-the-c-api-is-the-boundary"><a class="anchor" href="#why-the-c-api-is-the-boundary" aria-hidden="true">#</a>Why the C API is the boundary</h1>
+<h2 id="where-it-started"><a class="anchor" href="#where-it-started" aria-hidden="true">#</a>Where it started</h2>
+<p>The project began as a question to Google Gemini, asked out of curiosity: could a drop-in adapter make native
+QuickJS modules compile against another engine? The answer was that it would easily be feasible, and it came
+with preliminary wrappers for SpiderMonkey, V8 and JavaScriptCore.</p>
+<p>Those drafts declare their own version of the QuickJS types. The JavaScriptCore one, for instance:</p>
+<div class="codeblock" data-lang="c"><pre><code class="language-c"><span class="t-kw">typedef</span> <span class="t-kw">struct</span> <span class="t-id">JSValue</span> {
+    <span class="t-id">JSValueRef</span> <span class="t-id">ref</span>;
+} <span class="t-id">JSValue</span>;
+...
+<span class="t-kw">static</span> <span class="t-id">JSValue</span> <span class="t-id">JS_NULL</span> <span class="t-op">=</span> { <span class="t-id">NULL</span> };
+<span class="t-kw">static</span> <span class="t-id">JSValue</span> <span class="t-id">JS_UNDEFINED</span> <span class="t-op">=</span> { <span class="t-id">NULL</span> };</code></pre></div>
+<p>A module has to be compiled against these declarations, and <code>null</code> and <code>undefined</code> are the same value. As they
+stood, none of the drafts compiled against the engines built here. They showed the shape of the mapping; the
+question that remained was where to put the boundary.</p>
+<h2 id="two-ways"><a class="anchor" href="#two-ways" aria-hidden="true">#</a>Two ways</h2>
+<p>A native module could be moved to another engine in two ways.</p>
+<div class="tablewrap"><table><thead><tr><th></th><th>header-only adapter</th><th>C API as a binary interface</th></tr></thead><tbody><tr><td>what changes</td><td>the module is recompiled against each engine</td><td>the module is left alone</td></tr><tr><td>what is per engine</td><td>every module binary</td><td>one wrapper library</td></tr><tr><td>engine headers seen by the module</td><td>yes</td><td>no, only <code>quickjs.h</code></td></tr></tbody></table></div>
+<p>js-engines takes the second way. A module is compiled against the unmodified <code>quickjs.h</code> and lists
+<code>libquickjs.so.1.4</code> as NEEDED. The wrapper library is installed under that very name next to the runner, so the
+dynamic loader hands the module the wrapper instead of QuickJS. A function the wrapper does not implement then
+fails at load time with <code>undefined symbol</code>, not at some later call.</p>
+<div class="codeblock"><pre><code>module.so  -&gt;  libquickjs.so.1.4 (the wrapper)  -&gt;  SpiderMonkey, V8, JavaScriptCore, or a host through N-API</code></pre></div>
+<h2 id="what-the-header-fixes"><a class="anchor" href="#what-the-header-fixes" aria-hidden="true">#</a>What the header fixes</h2>
+<p>The boundary is binary, so it includes more than function names. <code>quickjs.h</code> has inline functions, among them
+<code>JS_DupValue</code> and <code>JS_FreeValue</code>, which are compiled into every module. They fix the size of <code>JSValue</code> and the
+place of the reference count. Every wrapper has to match both: see <a href="values.html">Values and lifetimes</a>.</p>
+<h2 id="where-it-does-not-apply"><a class="anchor" href="#where-it-does-not-apply" aria-hidden="true">#</a>Where it does not apply</h2>
+<ul>
+<li><a href="../runtimes/quickjs-ng-wrapper.html">quickjs-ng</a> changes signatures and the reference count, so modules are
+rebuilt from source for it.</li>
+<li>In the browser there is no dynamic loader: modules are linked together with the shim, see
+<a href="../emscripten.html">Emscripten</a>.</li>
+</ul></article>
+<p class="editlink"><a href="https://github.com/rsenn/js-engines/blob/main/docs/how/overview.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#where-it-started">Where it started</a></li><li class="lvl2"><a href="#two-ways">Two ways</a></li><li class="lvl2"><a href="#what-the-header-fixes">What the header fixes</a></li><li class="lvl2"><a href="#where-it-does-not-apply">Where it does not apply</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>js-engines — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

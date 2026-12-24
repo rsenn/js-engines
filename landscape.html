@@ -26,16 +26,19 @@
       <li><a href="../js-engines/index.html" aria-current="true"><span class="sibmark">⛭</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
     </ul>
   </details>
+  <div class="search">
+    <input id="site-search" type="search" placeholder="Search docs… ( / )" autocomplete="off" spellcheck="false">
+  </div>
   <nav class="topnav">
     <a href="getting-started.html">Get started</a>
-    <a href="script-runners.html">Runners</a>
-    <a href="landscape.html">Landscape</a>
+    <a href="how/overview.html">How it works</a>
+    <a href="runtimes/index.html">Runtimes</a>
     <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">GitHub</a>
   </nav>
   <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>Documentation</h3><ul><li><a href="linux-stack.html">Linux stack</a></li><li><a href="script-runners.html">Script runners</a></li><li><a href="emscripten.html">Emscripten</a></li><li><a href="pi-stack.html">Raspberry Pi stack</a></li><li><a href="termux-stack.html">Termux stack</a></li><li><a href="landscape.html" class="here">Landscape</a></li></ul></div></aside>
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li></ul></div><div class="navgroup"><h3>How it works</h3><ul><li><a href="how/overview.html">Why the C API</a></li><li><a href="how/values.html">Values and lifetimes</a></li><li><a href="how/modules.html">Classes, modules, jobs</a></li><li><a href="how/gaps.html">Known gaps</a></li></ul></div><div class="navgroup"><h3>Runtimes</h3><ul><li><a href="runtimes/index.html">Overview</a></li><li><details class="navsub"><summary>QuickJS</summary><ul><li><a href="runtimes/quickjs-build.html">Build and deploy</a></li><li><a href="runtimes/quickjs-wrapper.html">Reference ABI</a></li></ul></details></li><li><details class="navsub"><summary>quickjs-ng</summary><ul><li><a href="runtimes/quickjs-ng-build.html">Build and deploy</a></li><li><a href="runtimes/quickjs-ng-wrapper.html">Compat header</a></li></ul></details></li><li><details class="navsub"><summary>Bun · Node · Deno</summary><ul><li><a href="runtimes/bun-node-deno-build.html">Build and deploy</a></li><li><a href="runtimes/bun-node-deno-wrapper.html">Adapter</a></li></ul></details></li><li><details class="navsub"><summary>SpiderMonkey</summary><ul><li><a href="runtimes/spidermonkey-build.html">Build and deploy</a></li><li><a href="runtimes/spidermonkey-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>V8</summary><ul><li><a href="runtimes/v8-build.html">Build and deploy</a></li><li><a href="runtimes/v8-wrapper.html">Wrapper</a></li></ul></details></li><li><details class="navsub"><summary>JavaScriptCore</summary><ul><li><a href="runtimes/jsc-build.html">Build and deploy</a></li><li><a href="runtimes/jsc-wrapper.html">Wrapper</a></li></ul></details></li></ul></div><div class="navgroup"><h3>Platforms</h3><ul><li><a href="linux-stack.html">Linux stack</a></li><li><a href="script-runners.html">Script runners</a></li><li><a href="pi-stack.html">Raspberry Pi stack</a></li><li><a href="termux-stack.html">Termux stack</a></li><li><a href="emscripten.html">Emscripten</a></li></ul></div><div class="navgroup"><h3>Project</h3><ul><li><a href="landscape.html" class="here">Landscape</a></li></ul></div></aside>
 <main class="doc">
 <article><h1 id="landscape-explorers-fiddles-and-analysis-tools-2026-11-18"><a class="anchor" href="#landscape-explorers-fiddles-and-analysis-tools-2026-11-18" aria-hidden="true">#</a>Landscape: explorers, fiddles and analysis tools (2026-11-18)</h1>
 <p>Purpose: know what exists before building the js-engines explorer (TODO section 8), find unique features worth copying, and
@@ -80,6 +83,8 @@ controls sit in a top bar; analysis panes (8.7) are tabs of the output side, god
   <p>js-engines — MIT. Built from the repo's own markdown by
      <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
 </footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/search.js"></script>
 <script>
 document.addEventListener('click', function (e) {
   document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
