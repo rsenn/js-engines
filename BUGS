@@ -38,24 +38,6 @@ make-defconfig-overwrites-dotconfig: `make <name>_defconfig` replaces `.config`
   a Termux run leaves the next `make stack` on the Termux plan unless the old
   `.config` is put back by hand.
 
-sound-rubberband-needs-rubberband-3:
-  qjs-sound `quickjs-rubberband.c` calls rubberband_get_formant_scale,
-  _get_engine_version, _get_preferred_start_pad, _get_start_delay and
-  _get_process_size_limit, which the Pi sysroot's librubberband (Debian
-  bullseye, 1.9) does not declare. Needs a version guard or the vendored
-  build. The aarch64 config has MODULE_RUBBERBAND off for now.
-  Repro: `make aarch64_defconfig`, enable it, `make stack STACKFLAGS="--build --only sound"`.
-
-labsound-scheduler-epoch-patch-does-not-apply:
-  qjs-sound `patches/labsound-scheduler-epoch-inconsistent-start-stop.patch`
-  fails against the local third_party/LabSound tree (`error: patch failed:
-  src/core/AudioNode.cpp:233`), so `cmake/ApplyPatches.cmake` aborts and
-  the patches sorted after it (labsound-stopped-source-stuck-stopping) are
-  not applied by the build. The submodule carries local edits to
-  AudioNode.cpp/AudioContext.cpp/AudioNode.h that probably overlap.
-  Repro: `cmake -DSOURCE_DIR=<qjs-sound>/third_party/LabSound
-  "-DPATCHES=<patch>" -P cmake/ApplyPatches.cmake`.
-
 quickjs-cmake-copies-drift:
   cmake/QuickJSModule.cmake and UseMultiArch.cmake differ between the qjs-*
   projects (md5) and the skill's canonical copy
