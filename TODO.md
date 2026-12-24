@@ -10,6 +10,9 @@ PRIORITY (user, 2026-11-21): `make menuconfig` + `make stack` for every target f
 - [ ] Remove the leftover `v8/.gclient` (wrong root) and the unused nested `v8/v8/` when convenient (user's files, untouched).
 - [ ] 10.8 below: cross build support in every `build-*.sh`.
 
+- [ ] Not tested on a real Pi: the SpiderMonkey engine/wrapper/install steps.
+- [ ] Termux stack: barcode/QR, fisheye and the sound modules other than aubio, sndfile, samplerate are not tested on the phone.
+
 ## 2. Module Loader for Shared Objects (`.so`)
 - [ ] V8 and JavaScriptCore: a `dlopen`/`dlsym` loader matching the QuickJS module interface (`js_init_module_<name>`). SpiderMonkey has one
   (`qjs-sm`, see 3).
@@ -19,7 +22,6 @@ PRIORITY (user, 2026-11-21): `make menuconfig` + `make stack` for every target f
   `libqjs-sm.so`, loads `.so` through `QUICKJS_MODULE_PATH`, runs unmodified opencv.so/aubio.so); V8 and JSC have only
   `libqjs-v8.so` / `libqjs-jsc.so` (stubs, 147 of the 161 symbols qjsm uses missing) and no host; `d8` and `jsc` themselves
   have no module loader. Order:
-  1. [x] SM: install `qjs-sm` + `libqjs-sm.so` (self-contained, 39 MB stripped) under the prefix chosen in menuconfig (done 2026-11-29: INST_spidermonkey, `install-engine.sh`).
   2. V8 host `qjs-v8` (IN PROGRESS 2026-11-29; JSC after it): `qjs-sm.c` unchanged on `libqjs-v8.so`. Facts: the V8 build has
      `v8_enable_sandbox=false` (an ArrayBuffer can alias foreign memory), `v8_use_external_startup_data=false`, but ICU needs
      `icudtl.dat` next to the runner (`InitializeICUDefaultLocation`). Plan: rewrite `v8-qjs-wrap.cpp` against the real
@@ -52,7 +54,6 @@ PRIORITY (user, 2026-11-21): `make menuconfig` + `make stack` for every target f
   docs: `docs/script-runners.md` describes the runners (done 2026-11-29); add a runner row to `docs/landscape.md` if wanted.
   3. Bring the V8 and JSC wrappers to the SM wrapper's coverage (the symbols the `.so` modules need, via
      `tools/qjs-symbol-audit.sh`), with a test per engine like `sm-qjs-test.c`.
-  4. [x] Install V8 and JSC: both cases are in `tools/kconfig/install-engine.sh`.
   Limits to document: `std`/`os`/modules are QuickJS C code; error text, `Function.prototype.toString`, GC timing and stack
   depth are the engine's.
 
@@ -265,7 +266,6 @@ before the single-module PoC; SaaS, embedded engines and browser delivery in par
   Probed 2026-11-30 for the Pi stack (`.config-bundle-pi`): `make stack`/`make package` always build and stage the engines for the HOST
   (x86_64 runners under `~/.local/lib/js-engines`, outside `ROOT=usr/local`), so the Pi tarball has modules only. The aarch64 SpiderMonkey
   (`build/spidermonkey-esr153-aarch64-obj`, `build/qjs-api-wrap-aarch64/libqjs-sm.so`, 2026-11-25) exists but the stack does not use it.
-  - [x] SpiderMonkey: engine/wrapper/install steps follow a cross toolchain (done 2026-11-30, stack.sh `cross_args`); `make plan` (dry run) does not load the toolchain env, so it still shows host commands. Not tested on a real Pi.
   - [ ] JSC: `cmake -DCMAKE_TOOLCHAIN_FILE=build/toolchains/clang-pi.cmake -DPORT=JSCOnly` fails in configure: ICU 67.1 in the Pi sysroot, WebKit
     needs >= 70.1 (build ICU for aarch64 first); the sysroot's libstdc++ is GCC 10, WebKit may need newer. Not tried beyond configure.
   - [ ] V8: `build-v8.sh` writes `target_cpu = "x64"`, GCC, no sysroot; an arm64 build needs a gn cross toolchain. Not tried.
@@ -284,6 +284,8 @@ installed prefix the user points at (`OPENCV_PREFIX`/`OpenCV_DIR`). Revisit afte
   QuickJS vs SpiderMonkey comparison on the phone were offered and postponed.
 
 ## 11. HTTP API, `js-engines` CLI, hosted deployment service (user idea 2026-11-18, nothing started)
+
+- [ ] build the HTTP API, CLI and hosted service below (nothing started)
 - Public HTTP API (godbolt-style, `docs/landscape.md`): run/compile a snippet on a chosen runtime, list runtimes/modules/capability cells, fetch results
   (output, profile, call trace, metrics), short links; the same API drives the web UI (8.4) and the CLI. Abuse policy 8.3 applies to run endpoints.
 - `js-engines` CLI (qjs-* style, JS), sweeping runtimes like `qjs-ffi-describe.sh`: verbs `describe <module>`, `run --engine=<id> script.js` (8.1),
@@ -345,6 +347,8 @@ The DHCP fix, the WiFi fallback and the SpiderMonkey cross build for the Pi are 
 - [ ] Matrix: a `pi-aarch64` column (qjsm / spidermonkey cells).
 
 ## 14. Idea (user 2026-11-19): an interactive touchscreen solution from qjs-sound + qjs-opencv + qjs-glfw + qjs-nanovg (nothing started)
+
+- [ ] close the gaps below (idea, parked)
 Thesis: these four bindings suffice for camera/CV in, audio in/out, GPU UI. State on the Pi 2026-11-19 (verify first): `glfw.so`, `nanovg.so`,
 `imgui.so`, `opencv.so`, `gpio.so`, `serial.so` present, NO sound module (build qjs-sound for aarch64 first), headless (no X, DRM card1 with HDMI),
 no real camera tested.
@@ -366,20 +370,6 @@ Not directly (speculative JIT code embeds heap pointers, shapes and deopt exits)
   `cv.RaspiCam` is undefined (libcamera off in the config), libcamera cross build; TinyCC and rubberband are off (BUGS);
   `toolchain_cache_args` forwarding still missing for qjs-lws BuildMbedTLS/OpenSSL/LibCap and the FFTW3 stale-cache key; the shared cmake copies
   need a sync (BUGS); portable x86_64 build waits for the user's `DEBIAN_SYSROOT_DIR=/var/lib/sysroots make sysroot-bullseye`.
-- [x] Host stack rerun 2026-11-26 (`make stack STACKFLAGS="--build --only ..."`, `.config` = host): modules, ffi, lws, opencv, sound, nanovg, glfw, debugger all
-  built; the rebuilt `opencv.so` exports aruco (`ArucoDetector`, `generateImageMarker`), `undistort`, `solvePnP`. Two stale in-source cmake stubs
-  (`CMakeCache.txt`, `CMakeFiles`) in qjs-modules and qjs-lws stopped the first runs (removed; their origin is unknown, lws had it twice). Not run: `--install`.
-- [x] **Termux stack builds (2026-11-26)**: `make termux_defconfig && make stack STACKFLAGS="--build"` from clean `build/termux` dirs: qjs-modules (35 `.so`), ffi,
-  lws, opencv, sound (aubio-less set: sndfile, samplerate + 2), debugger (JS only), all ELF aarch64 with RUNPATH `/data/data/com.termux/files/usr/lib`.
-  `make package` (tarball + sha256, `--root` strips the staging prefix) and the phone: qjsm runs, all 23 native modules load, `tests/termux/smoke.js`
-  passes (sndfile, samplerate, ffi, OpenCV Canny + ArUco, lws loopback), examples match (recipe `docs/termux-stack.md`). Not tested on the phone: barcode/QR, fisheye,
-  the other sound modules (only aubio, sndfile, samplerate are in the Termux config). Facts and traps in `NOTES.md`.
-  Uncommitted work this needed (nothing committed): c-utils `cfg.sh` (3 edits: compiler args only without a toolchain, `CROSS_FIND_ROOT` in cfg-termux,
-  sysroot include dir out of the pkg-config wrapper + `-idirafter` in CMAKE_C/CXX_FLAGS); qjs-ffi/lws/opencv/sound `cmake/BuildQuickJS.cmake` (ABI + host
-  qjsc, from qjs-modules 529f4846); qjs-lws `cmake/Functions.cmake` (`toolchain_cache_args()`) + BuildLibwebsockets/LibreSSL/Brotli/Zlib; qjs-opencv
-  `CMakeLists.txt:536` (`PNG_LINK_LIBRARIES`); qjs-sound `cmake/deps/VendoredLibrary.cmake` (`_PC_LINK_LIBRARIES`). Here: `DRIVER_FIND_ROOT`
-  (Config.in, stack.sh), `PROJ_opencv__USE_EXIV2` (menu + config2cmake.sh), `configs/termux_defconfig`.
-  Committed upstream by the qjs-modules session: 529f4846, e92849db, 68bf67b3.
 - [ ] Termux stack follow-ups: toolchain forwarding for lws's BuildOpenSSL/MbedTLS and the other `Build*.cmake` of opencv/sound (only the ones on the Termux
   path were fixed); the skill's canonical `cmake/` copy; exif-find under Termux (`USE_EXIV2` is OFF there
   because of the wrapper); aubio is not in the Termux config (no libaubio in the sysroot: `pkg install aubio` on the phone, or build it); in-source configure
@@ -521,8 +511,6 @@ AudioWorklet, Node/Bun/Deno wasm, QuickJS-in-wasm) and measure, so a DSP kernel 
 
 ## 18. quickjs-ng as an engine of the qjs-* stack (user 2026-11-28, first step done)
 User found a `quickjs-ng` package on Termux and wants qjs-modules and the whole stack on quickjs-ng too.
-- [x] 18.1 Clone `~/Sources/quickjs-ng`, build it with `cfg.sh`, compare the public API with vanilla: done, results in `NOTES.md` (section "quickjs-ng vs
-  the vanilla QuickJS"). Only four vanilla symbols missing for the stack, but ~10 signature changes hit every call site.
 - [ ] 18.2 **HANDED OFF to the `rsenn` session (2026-11-28)**: the compat header and the cmake detection live in the `quickjs-native-bindings` skill (`~/Sources/rsenn/skills/`), not in `qjs-api-wrap/`; that session also records the ng facts in the skill. Here: only check the result. Route (user 2026-11-28: a compat header, preprocessor macros preferred; an ABI adapter only if macros fall short). Design rules found
   by reading ng: tags (`JS_TAG_*`) are identical; CORRECTION (rsenn, 2026-11-28): `JSRefCountHeader` is NOT in ng (its refcount lives in the allocator header), so code that reads it directly (qjs-sound labsound sweep) falls back on ng. Write call sites in the
   API with the SUPERSET of arguments and let the macro drop what the other engine lacks: `JS_NewClassID(rt, &id)` (ng style; vanilla macro drops
@@ -532,26 +520,13 @@ User found a `quickjs-ng` package on Termux and wants qjs-modules and the whole 
   The four missing symbols (18.4) get real replacements, not macros. ABI adapter (ng loading unmodified vanilla `.so`) is deferred: same-named symbols
   with other signatures cannot coexist in one process (ng would need prefixed symbols), `bool` vs `int` returns differ in the ABI, and
   `JS_NewClassID` cannot find its runtime. Location (superseded by the handoff): the skill's cmake layer; FindQuickJS detects ng (`QJS_VERSION_MAJOR`).
-  - [x] 18.2.a (rsenn session 2026-11-28) skill facts: `quickjs-native-bindings` SKILL.md section 25 + cmake.md + ChangeLog. Done.
-  - [x] 18.2.b compat header `quickjs-compat.h` (canonical in `skills/quickjs-native-bindings/cmake/`, synced to every qjs-* `cmake/` by `cmake-sync.sh`; macros for `JS_NewClassID/JS_IsArray/JS_IsError/JS_LoadModule`, static inline for `JS_NewArrayBuffer` (free func boxed in a realloc func; cannot grow), `JS_WriteObject2`, `JS_SetInterruptHandler` (one leaked box per call), BOOL/TRUE/FALSE). Tested: one `.so` compiled against both engines, loaded in vanilla `qjsm` and ng `qjs -m`, finalizer/free path verified on both.
-  - [x] 18.2.c cmake detection: `FindQuickJS` (`quickjs_detect_engine`: `QUICKJS_NG`, `QUICKJS_ENGINE`, `QUICKJS_VERSION`, `QUICKJS_LIBRARY_NAME` qjs/quickjs, `QUICKJS_LIBC_LIBRARY`, `QUICKJS_COMPAT_INCLUDE_DIR`), `BuildQuickJS` (`QUICKJS_ENGINE=vanilla|ng` picks the clone URL; qjs-modules submodule only when `.gitmodules` names it). Tested: ng built tree (`BUILD_QUICKJS=ON -DQUICKJS_SOURCES_ROOT=~/Sources/quickjs-ng`), ng installed prefix, vanilla installed.
   - ng install facts: `cmake --install` puts only `quickjs.h`, `libqjs`, `qjs`, `qjsc`, `lib/cmake/qjs/qjsConfig.cmake` in the prefix: NO `quickjs-libc.h`, `cutils.h`, `libqjs-libc.a`, `.pc`. A binding using `js_std_*`/`DynBuf` needs the source/build tree (BUILD_QUICKJS), not an installed ng.
-  - [x] 18.2.d cmake synced (2026-11-28): header to all 10; FindQuickJS and BuildQuickJS identical to canonical in ffi glfw lws modules nanovg opencv ort sound (adopted into canonical first: LINK_STATIC keep-library fix, HAVE_QUICKJS_CONFIG_H from the include dir, Android/host-qjsc cross build of opencv/sound). STILL OLD: FindQuickJS in imgui, rgfw (no BuildQuickJS there); QuickJSModule drifted in 8 projects (not touched).
-  - [x] 18.2.e per-project port (2026-11-28): DONE on ng + vanilla: qjs-ffi, nanovg, glfw, imgui, ort, sound, lws, qjs-modules (qjsm builds and runs on ng: node layer, URL/Blob/TextEncoder globals, native .so import by path and bare name under QUICKJS_MODULE_PATH with `:` or `;`; vanilla rebuilt clean). Cause of the earlier stall: ng's JS_EvalFunction returns a promise, terminal/internal.js has a top-level await, jsm_builtin_init discarded the promise (fix: settle it with JS_ExecutePendingJob on ng). Debugger: not available on ng (probe off). NOT DONE: qjs-opencv (sources untouched), qjs-rgfw (dropped by Roman).
-- [x] 18.3 (2026-11-28 report 4: ffi, nanovg, glfw, imgui, ort, sound, lws and qjs-modules build on ng and vanilla, qjsm runs on ng; opencv not started; rgfw dropped, unmaintained) Build qjs-modules against ng (`BUILD_QUICKJS` / `FindQuickJS` pointing at the ng tree; ng installs `libqjs`, not `libquickjs`, and has no
-  `quickjs-find-module.c` / debugger): list compile errors per project, order by size (qjs-ffi, qjs-nanovg, qjs-glfw first, qjs-modules last).
-- [x] 18.4 (answered 2026-11-28, NOTES.md report 4: qjsm has its own module search `jsm_search_path`, works on ng; debugger not available on ng) qjs-modules specifics: replace `JS_GetPropertyInternal`/`JS_SetPropertyInternal`/`JS_GetModuleStatus`/`JS_IsModuleAsync` uses; qjsm's module
-  search path (`QUICKJS_MODULE_PATH`) and `lib/*.js` embedding are fork features; ng has `JS_SetModuleLoaderFunc2` + attributes.
 - [ ] 18.5 Termux: the phone has a `quickjs-ng` pkg; check its version/ABI before building the stack against it (`pkg show quickjs-ng`).
-- [x] 18.8 (2026-11-29) menuconfig engine choice `QUICKJS_ENGINE__vanilla|ng` in Config.in (`-DQUICKJS_ENGINE=`); `make check-config` still lists the old STALE `QUICKJS_GIT_URL` (its `foreach` definition is not seen by check-options.sh; pre-existing, left)
 - [ ] 18.9 Termux GLES (2026-11-29): run `nanovg.so` (`CreateGLES3`) and `glfw.so` on the phone (termux-x11, GLFW `CLIENT_API=OPENGL_ES_API`, `CONTEXT_CREATION_API=EGL`); check which `libGLESv3.so`/`libEGL.so.1` resolve; add a GLES example to qjs-nanovg (`example_gl3.c` is GL3 + GLEW only, skipped for GLES).
-- [ ] 18.10 Commit the Termux-stack fixes (not committed yet): qjs-sound (cmake/deps, patches, ApplyPatches), qjs-opencv (FindOpenCV), qjs-glfw (glfw.h, BuildGLFW), qjs-nanovg (CMakeLists, nvgjs-module.c), c-utils (pkgcfg.c, cfg.sh), js-engines (stack.sh, notes); then `cmake-sync.sh status` for the canonical cmake files.
 - [ ] 18.11 qjs-sound `cmake/deps/BuildFFTW3.cmake` forwards only the toolchain file, same ABI gap as STK/LabSound had (untested: the Termux build uses the system fftw3).
 
 ## 19. Android app through NDK (user 2026-11-29, proof of concept built)
 `android-app/`, menu target `MENU_TARGET__ANDROIDAPP`, `configs/androidapp_defconfig`; README in `android-app/`.
-- [x] 19.1 menu target, `driver package=apk`, `stack.sh` packaging step, `build-apk.sh`, NativeActivity shell (`app.c`), demo `main.js`, `push.sh`; APK builds, aligns, signs, verifies, NEEDED entries all resolved
-- [x] 19.1a (2026-11-29) the demo draws through `canvas2d.js` (platform seam `CANVAS2D_PLATFORM` in qjs-nanovg, `android-app/assets/canvas2d-android.js`), host test `android-app/test/run.sh`
 - [ ] 19.1b run the desktop `canvas2d.js` default path once after the seam (a GLFW window, `qjsm lib/canvas2d.js` demo) and commit it in qjs-nanovg
 - [ ] 19.1c canvas2d on Android: text needs a font file (extract the asset to the files dir, then `registerFont`), images from assets, keyboard (JNI/IME), `devicePixelRatio`
 - [ ] 19.2 run it: a device (`adb install -r build/android-app/qjs-app.apk`, `adb logcat -s qjs-app`) or an emulator image; check EGL context, surface loss/resume, `dlopen("libnanovg.so")` by bare name, touch, `push.sh`
@@ -559,7 +534,6 @@ User found a `quickjs-ng` package on Termux and wants qjs-modules and the whole 
 - [ ] 19.4 audio (AAudio/OpenSL: qjs-sound's STK/LabSound/ALSA/Pulse backends do not exist in an app), camera (NDK Camera2), OpenCV from the Android pack
 - [ ] 19.5 a release build: own keystore, `android:debuggable` off, extractNativeLibs=false with aligned libs, more ABIs (x86_64 for emulators), a `make apk` that also installs (`adb install`)
 - [ ] 19.6 hot reload of imported files (modules are cached by name), `onunload` hook, a real `resize`/`pause`/`resume` event API
-- [ ] 19.7 commit (uncommitted: js-engines `android-app/`, `Config.in`, `configs/androidapp_defconfig`, `stack.sh`, `Makefile`; the Termux-stack fixes of 18.10 are also still uncommitted)
 - [ ] 18.6 Add `quickjs-ng` as an engine in the matrix (`matrix/`) and the explorer registry (8.2): `qjs` binary, version `QJS_VERSION_*`.
 - [ ] 18.7 quickjs-ng follow-ups (2026-11-28, after report 4): port qjs-opencv; commit the uncommitted ports (`~/Sources/quickjs/qjs-modules`, `rsenn/skills`, the other qjs-* projects: user's call);
   investigate `TypeError: toPrimitive` on `String(execSync(...))` (both engines, qjs-modules quirk or the rsenn test script); a debugger for ng (port the fork's
@@ -571,12 +545,6 @@ Goal: compile qjs-sound's unmodified `quickjs-sndobj.cpp` / `quickjs-stk.cpp` (`
 against a QuickJS C API implemented on the JS engine of the browser (handle table, as the napi wrapper). Must run in an AudioWorklet
 (no window/document, no fetch: instantiate from bytes). Plan: `~/Sources/quickjs/qjs-sound/doc/plans/wasm-stk-sndobj.md`. Decision: subset first.
 Files: `qjs-api-wrap/emscripten.mk`, `emscripten-qjs-wrap.cpp`, `emscripten-qjs-lib.js` (`--js-library`). emsdk: `/mnt/data/opt/emsdk` (emcc 6.0.10).
-- [x] 20.1 `examples/point.c` + `test_point.js` under node (the napi.mk target); green before anything else
-- [x] 20.2 `quickjs-sndobj.cpp` + `libsndobj.a` (`qjs-sound/build/wasm/`): the missing `JS_*` list from the link is the real subset; one generator into a Float32Array under node
-- [x] 20.3 `quickjs-stk.cpp` + `libstk.a`
-- [x] 20.4 send qjs-sound the paths and exact link flags (SendMessage to the qjs-sound session); qjs-sound wires its cmake, nothing under qjs-sound is edited here
-- [x] 20.5 ArrayBuffer views are copied in/out (WASM memory is not the JS buffer); check no binding keeps a buffer pointer past the call
-- [x] 20.6 NOTES.md recipe, ChangeLog entry, docs
 - [ ] 20.7 shim leaks and costs: atoms are never freed (`JS_FreeAtom` is a no-op, the table only grows) and `JS_NewCFunctionData` data is never freed (`FnRec::data`, g_fns only grows); a mirror costs O(bytes) per call into C (~250 us with a 44100-frame buffer alive, ~30 us with `Module.qjsMirrorIn(false)`): sync only the mirrors a call can have touched, or lazily on first access; fixed 64 MB memory (`ALLOW_MEMORY_GROWTH=0`), measure what growing costs (HEAP views are re-created, typed arrays over the memory detach)
 - [ ] 20.8 real Chrome AudioWorklet run: the worklet scope is only simulated in a node `vm` context (`tests/emscripten/worklet.mjs`); qjs-sound's wasm shims exist now (RtAudio, RtMidi, Rt/InetWv*; Inet* were unresolved) and qjs-sound measured Chrome live once (ratio 1.00, 0 underruns, before the deferred frees): re-run `examples/morph-instrument.js` live with the current adapter and report
 - [ ] 20.9 qjs-ort in the browser (decision 2026-12-03): `onnxruntime-web` behind a pure JS shim of the qjs-ort JS-facing API; not built through emscripten-qjs-wrap.cpp. Owner: the qjs-ort project (asked to put it in its TODO.md; check that it did). Open there: the API surface to adapt (InferenceSession, Tensor), how the shim is selected (import map or package export), the same script on native qjsm and in the browser
@@ -592,31 +560,18 @@ Files: `qjs-api-wrap/emscripten.mk`, `emscripten-qjs-wrap.cpp`, `emscripten-qjs-
 Asked: can `~/Sources/phalanx/repl.js` run on a foreign engine through the qjs module wrappers? Answer: it runs on qjs-sm, qjs-v8 and qjs-jsc
 (REPL, chat, streaming) with the modules of a shared qjs-modules build. Facts and the recipe are in NOTES.md.
 
-- [x] 21.1 qjs-sm exports the quickjs-libc symbols (`--export-dynamic`), so `misc.so` loads (spidermonkey.mk)
-- [x] 21.2 qjs-jsc resolves a relative import against the found file (jsc-qjs-wrap.cpp `hook_resolve`)
-- [x] 21.3 SIGSEGV after `ready!`, and no lws I/O: JS_DupContext refcount, JS_LoadModule namespace promise, JSC job drain, qjs-sm exit (NOTES.md); chat + stream verified on all three
-- [x] 21.4 (2026-12-16) with qjs-modules configured `-DQJSM_INSTALL_BUILTIN_NATIVE=ON` and installed (misc.so, path.so, sockets.so, textcode.so, ... land in `/usr/local/lib/x86_64-linux-gnu/quickjs`), the installed runners need neither `QUICKJS_MODULE_PATH` nor `LD_LIBRARY_PATH`; qjs-modules `qjsm-layout.cmake` now defaults the option to ON (2026-12-16), so a fresh `make install` does it
-- [x] 21.5 qjs-sm.c preloads qjs-modules `globals` and `console` (silent when they are not on the module path; `--no-globals` skips it): phalanx repl.js runs without a wrapper
 - [ ] 21.6 after 21.3: run phalanx `smoke.sh` step 2 (pty session) with the runner in place of qjsm; real network through `lws.so` (a chat request) on each engine
 
 - [ ] 21.8 (2026-12-16) phalanx `tests/test-*.js` (174, `tests/run-test.sh` with `qjsm` shimmed to the runner): qjsm fails 19 (most need a tty). After registerHooks/node/bun in qjs-sm.c and the JSC embedded-NUL fix, still failing where qjsm passes:
-  - [x] qjs-sm, qjs-v8: test-context-recovery, test-fetch-json-cache, test-openai-stream (2026-12-16): a module with top-level await (logger.js) puts the rest of the graph in a job; lws and requireModule then pumped jobs from inside a job, which SM and V8 cannot do; JS_LoadModule now settles its answer at once for a module that evaluated without await
-  - [x] qjs-sm: test-shish-wasi exits 139 (fixed 2026-12-17, NOTES.md)
   - [ ] all three: test-exploration (duplicate `probeBrief` declaration in the test) and qjs-jsc test-lag (lib/lag.js parses `at fn` stack lines): sent to the phalanx session 2026-12-16
   - done: test-bounded-task (file:// import), test-shell-ui, test-shish-portable (fetch, Bun), test-file-refs on JSC (an embedded NUL cut a string)
-- [x] 21.9 (2026-12-17, JS_LoadModule answers at once on all three; the remaining hang is 22.7) (2026-12-16) JS_LoadModule on JavaScriptCore always answers through a job: a module graph with top-level await followed by an lws request (`import tla.mjs; import lws...; fetch`) hangs on qjs-jsc (repro: scratchpad lw7.mjs, an `await Promise.resolve()` module imported before lws/context.js and an http client request); add a regression check for the synchronous answer to sm-qjs-test.c (SM and V8) once JSC has it too
 - [ ] 21.7 tools/tests: `make -f qjs-api-wrap/{jsc,v8,spidermonkey}.mk test` is 95 checks now (JS_LoadModule rejects instead of throwing); add a test for JS_DupContext/JS_FreeContext pairing and for JS_ExecutePendingJob on JSC; run phalanx smoke.sh step 2 with a runner
-- [x] 21.6 phalanx `smoke.sh` with each runner in place of qjsm (2026-12-15): `smoke ok: 139 modules, repl started and ran 8 commands` on qjs-sm, qjs-v8 and qjs-jsc, as qjsm. Fixed on the way: `process` preload and `import.meta.url`/`.main` of the main module (qjs-sm.c), the SockAddr class id (a qjs-modules bug, see NOTES.md), and two phalanx test bugs (phalanx session). Not covered: smoke.sh itself still starts `qjsm`; the scratch copy only substitutes the name (a `RUNNER=` variable in phalanx's smoke.sh would do)
 
 ## 22. shish as WASM inside qjs-sm, qjs-v8 and qjs-jsc (user 2026-12-17, queued behind 21.9)
 
 Asked: run shish's WASM builds (`~/Sources/shish/build/{emscripten,emscripten-all,emscripten-shutil}/shish.wasm`,
 `build/wasi-ttyshish-web.wasm`, `build/wasm32-unknown-wasi/shish.wasm`) in the three foreign-engine runners. Order:
 
-- [x] 22.1 finish 21.9 (JSC) + sm-qjs-test.c regression check + qjs-sm test-shish-wasi exit 139 (21.8)
-- [x] 22.2 survey: what qjs-modules / qjs-wasm / shish provide (shformat.wasm, shish.wasm, shutil.wasm), how the builds are produced
-- [x] 22.3 make each runner load and run the .wasm (WASI / Emscripten / shutil) end to end; a shish command through wasm
-- [x] 22.4 document the invocation (env vars, module path, .wasm paths) in NOTES.md; add a smoke/test check
 - [ ] 22.5 `make install ONLY=spidermonkey,v8,jsc` (+ qjs-modules if touched); phalanx smoke.sh and test-context-recovery, test-fetch-json-cache,
   test-openai-stream, test-exploration, test-lag, test-file-refs, test-subagent-dir, test-shish-wasi, test-bounded-task, test-shell-ui,
   test-shish-portable on qjs-sm/v8/jsc vs qjsm
@@ -629,9 +584,6 @@ Asked: run shish's WASM builds (`~/Sources/shish/build/{emscripten,emscripten-al
   Left: (c) the host's VFS is in memory: a VFS over the real file system (node:fs, QuickJS os) for `ls /`, `cat file`; (d) phalanx's `lib/wasm-bridge.js` (wasm.so's WASI object) has no
   `wasi_tty` namespace (the installed wasm.so is the WAMR backend); (e) resize while the guest computes is seen only when it next reads or sleeps (no SIGWINCH without an event loop);
   the 5 ms poll of stdin keeps a core lightly busy while idle
-- [x] 22.9 (2026-12-17) phalanx tests on Bun: os/std shims extended (mkdir, lstat, close, realpath, pipe, exec, waitpid, setRead/WriteHandler, FILE objects), qjs-modules libraries resolved
-  by `matrix/hooks/bun-plugin.js` with no env vars, `quickjs:<name>` specifier agreed with the qjs-modules and phalanx sessions; smoke.sh and all 11 tests pass on Bun, `tests/runners/phalanx-matrix.sh` gives
-  the five-runner table (NOTES.md). Left: 22.11, 22.12
 - [ ] 22.11 Bun: `os.dup2`, `os.Worker`, `os.waitpid` of a non-child and exit status of a signalled child are not provided or approximate (`matrix/shims/os.mjs`); `import.meta.resolve('quickjs:os')` returns the specifier unchanged on qjsm (qjs-modules)
 - [ ] 22.12 Deno and Node get the same plugin: the `quickjs:<name>` rewrite lives only in `matrix/hooks/bun-plugin.js`; node-hooks.mjs and the Deno import map still map bare `os`/`std` the old way
 - [ ] 22.10 Deno and Node rows of `make -C matrix check` re-run against the extended adapter (only Bun was re-run 2026-12-17)
