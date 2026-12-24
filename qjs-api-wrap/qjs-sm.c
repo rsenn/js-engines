@@ -1,7 +1,9 @@
 /* qjs-sm: a small QuickJS style interpreter for the SpiderMonkey adapter
  *
- *   qjs-sm [-m|--module] [--no-globals] [-e EXPR] [FILE [ARGS...]]
+ *   qjs-sm [-m|--module] [-i] [--no-globals] [-e EXPR] [FILE [ARGS...]]
  *
+ * without FILE and -e, or with -i, it opens the engine shell's own prompt
+ * (qjs-repl.h)
  * It is quickjs-libc on top of libqjs-sm: the modules std and os, the module
  * loader (JS files and .so native modules found through QUICKJS_MODULE_PATH or
  * next to the importer), timers and the promise job loop.  The QuickJS
@@ -10,6 +12,9 @@
  * (as qjsm does: fetch, Bun, node: specifiers, file:// imports); --no-globals skips that.  registerHooks(),
  * requireModule(), locateModule() and builtins are defined here for them.
  */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE /* RTLD_DEFAULT in qjs-repl.h */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -320,16 +325,22 @@ static void preload_globals(JSContext *ctx) {
     }
 }
 
+#if defined(QJS_REPL_D8) || defined(QJS_REPL_SM) || defined(QJS_REPL_JSC)
+#define QJS_REPL
+#include "qjs-repl.h"
+#endif
+
 int main(int argc, char **argv) {
     const char *expr = NULL, *file = NULL;
-    int module = -1, i = 1, globals = 1;
+    int module = -1, i = 1, globals = 1, interactive = 0;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
         if (!strcmp(argv[i], "-m") || !strcmp(argv[i], "--module")) module = 1;
         else if (!strcmp(argv[i], "--script")) module = 0;
+        else if (!strcmp(argv[i], "-i") || !strcmp(argv[i], "--interactive")) interactive = 1;
         else if (!strcmp(argv[i], "--no-globals")) globals = 0;
         else if ((!strcmp(argv[i], "-e") || !strcmp(argv[i], "--eval")) && i + 1 < argc) expr = argv[++i];
         else if (!strcmp(argv[i], "-q")) return 0;
-        else { fprintf(stderr, "usage: qjs-sm [-m|--script] [--no-globals] [-e EXPR] [FILE [ARGS...]]\n"); return 1; }
+        else { fprintf(stderr, "usage: qjs-sm [-m|--script] [-i] [--no-globals] [-e EXPR] [FILE [ARGS...]]\n"); return 1; }
     }
     if (i < argc) file = argv[i++];
 
@@ -365,6 +376,9 @@ int main(int argc, char **argv) {
             js_free(ctx, buf);
         }
     }
+#ifdef QJS_REPL
+    if (!ret && (interactive || (!file && !expr))) ret = repl(ctx, interactive);
+#endif
     if (!ret) js_std_loop(ctx);
     js_std_free_handlers(rt);
     JS_FreeContext(ctx);

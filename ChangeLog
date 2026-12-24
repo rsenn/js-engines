@@ -311,4 +311,5 @@
 - qjs-jsc and qjs-v8: `WebAssembly.compile` and `WebAssembly.instantiate` settle (they are made over the synchronous constructors; the engines' own promises waited for tasks the runners do not run); qjs-jsc: `TextDecoder` and other readers of an ArrayBuffer accept the buffer of a `WebAssembly.Memory`
 
 - website docs: getting-started page, "How it works" pages (`docs/how/`) and a build and a wrapper page per runtime (`docs/runtimes/`)
+- qjs-v8, qjs-sm and qjs-jsc started without a script, or with `-i`, open the prompt of their engine's shell (`d8>`, `js>`, `>>>`) with its way of printing results and reading on (`qjs-api-wrap/qjs-repl.h`); before, they exited at once
 - website docs: the wrapper pages (`docs/runtimes/*-wrapper.md`) walk through each wrapper with code from the source; the build pages list requirements, engine and wrapper build, what gets deployed and troubleshooting; "How it works" tells where the project started and the gap table is corrected (N-API has no exotic classes, SpiderMonkey registers an interrupt handler but does not trigger it)

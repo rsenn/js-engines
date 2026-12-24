@@ -19,6 +19,23 @@ The whole flow (menu, sysroot, build, install, running, troubleshooting) is in [
 `INST_<engine>` with a command name and strip. Then `make all CONFIG=<config>` builds, `make install CONFIG=<config>` installs
 into `<prefix>/lib/js-engines/<engine>/` and links `<prefix>/bin/<name>`; `DESTDIR=` stages instead. `make help` lists the verbs.
 
+## Interactive prompt
+
+Without a FILE and `-e`, or with `-i`, each runner opens the prompt of its engine's own shell. The shells keep these in their
+programs, so `qjs-api-wrap/qjs-repl.h` redoes their behaviour on `JS_Eval`.
+
+| Runner | As | Prompt | Result printed as | Input over several lines | Line editing |
+|---|---|---|---|---|---|
+| `qjs-v8` | `d8` | `d8> ` | d8's `Stringify` | end a line with `\` | readline (`d8` has none) |
+| `qjs-sm` | `js` | `js> ` | source form, `({a:1})` | until the statement is complete | readline |
+| `qjs-jsc` | `jsc` | `>>> ` | `String(value)` | until complete, an empty line gives up | readline |
+
+`quit([status])` or Ctrl-D leaves at once. At a terminal, timers, servers and other handlers keep running while the prompt
+waits. With a piped stdin only promise jobs run between lines, timers run after the last one. As in `js`, `qjs-sm` runs a
+piped stdin as one script without prompts (`-i` prompts anyway). These are reimplementations: the result formats and error
+reports are close to the originals, not identical, and the shells' own extras (redeclaring `let` in `jsc`, resetting a
+failed `let` in `js`) are missing.
+
 ## What differs per engine
 
 - **SpiderMonkey, V8:** modules are the engine's own. The V8 build reads `icudtl.dat` from the directory of the library.
