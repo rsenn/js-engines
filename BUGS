@@ -58,3 +58,16 @@ qjs-sm-std-exit-crashes: `std.exit()` (and the exit after an unhandled
   helper threads still hold a mutex that a static destructor tears down.
   Repro: `echo "import * as std from 'std'; std.puts('hi\n'); std.exit(0);" > e.mjs;
   qjs-sm e.mjs`. A script that ends without `std.exit` is fine.
+
+emsh-qjsm-prints-nothing:
+`qjsm tests/wasm/emsh.mjs ~/Sources/shish/build/emscripten shish -c 'echo hi'`
+prints nothing and exits 0 (2026-12-27), so `tests/wasm/run.sh qjsm` reports
+the three Emscripten builds as failed; qjs-sm, qjs-v8 and qjs-jsc are fine.
+Not looked into.
+
+inspect-epoch-date-invalid:
+`console.log(new Date(0))` on qjsm prints `Invalid Date` (`new Date(1)` prints
+the ISO string). The value is fine: `+d` is 0. In qjs-modules, `inspect_date()`
+treats every time value <= 0 as invalid, so dates before 1970 too:
+`n <= 0` in `quickjs-inspect.c` (around line 579).
+  qjsm -e 'console.log(new Date(0), new Date(0).toISOString())'

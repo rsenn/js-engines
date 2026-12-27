@@ -1070,3 +1070,59 @@ yes, fix it in qjs-ffi, run the tests and reinstall
 ## 2026-12-27 21:46 - roman
 
 commit both and run make install in qjs-ffi
+
+## 2026-12-27 21:57 - roman
+
+Can we bring qjs-* native C modules compiled to WASM to the browser and let them be loaded by quickjs.wasm or would it be better to compile all in 1 wasm file?
+
+## 2026-12-27 22:07 - roman
+
+well, interesting would be to look at how ~/Sources/shish/web ~/Sources/rsenn/sites/shish/ back the filesystem of shish-web.wasm (i guess indexedDB?) ... then intercept the WASI calls when running in qjsm and let the backend be implemented.. (e.g. backed by ~/Sources/qjs-modules/lib/dbi.js for example)
+
+## 2026-12-27 22:14 - roman
+
+is IndexedDB sqlite compatible? please find out if there is any non-browser JS runtime that implements indexedDB
+
+## 2026-12-27 22:15 - roman
+
+indexeddbshim puts the IndexedDB API on top of SQLite (what runtime/sqlite-binding?)
+
+## 2026-12-27 22:17 - roman
+
+is there an indexedDB implementation that would run on top of bun:sqlite or some other module that runs within Bun?
+
+## 2026-12-27 22:23 - roman
+
+yes, write the v8 module in qjs-modules
+
+## 2026-12-27 22:27 - roman
+
+i think we have some serialization of Map and other things os.Workers postMessage or BJSON doesn't serialize in  ~/Sources/wild-beauty/lib/rpc.js  ... could we adopt this format? where in qjs-modules  would you put it?
+
+## 2026-12-27 22:30 - roman
+
+i want a codec that supports serialization of all builtin objects and custom objects (by a static [Symbol.<something>]() method) that are not serialized by the BJSON, postMessage (do other clients of the codec come to mind for you?)
+
+## 2026-12-27 22:35 - roman
+
+yes, switch lib/worker.js to the codec
+
+## 2026-12-27 22:37 - roman
+
+message the 'wild-beauty' session that its rpc.js should now use structured-data.js and drop its own codec in favor for it
+
+## 2026-12-27 22:39 - roman
+
+run make install in qjs-modules
+
+## 2026-12-27 22:45 - roman
+
+commit it in qjs-modules
+
+## 2026-12-27 22:50 - roman
+
+push the two commits
+
+## 2026-12-27 23:20 - roman
+
+commit the js-engines changes

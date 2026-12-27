@@ -787,3 +787,43 @@ refuses a module that NEEDs `libquickjs`.
   qjs-ffi `js-callback.c` was a process-global `static JSValue` (fixed 2026-12-27: 0 of 30 runs; plain `qjsm`
   crashed the same way, test `tests/test-js-callback-workers.js`). The shim
   with a trivial module: 0 of 10 crashed; stock `tjs` without the shim: 0 of 10.
+
+## Emscripten dynamic linking with the QuickJS fork (probed 2026-12-27, emsdk `/mnt/data/opt/emsdk`, Node)
+The fork's engine built with `-sMAIN_MODULE=1` `dlopen`ed a one-function module built with `-sSIDE_MODULE=1` and ran it
+(`add = 42`). `main.wasm` 1459 KB against 861 KB for the same program linked without it; the side module is 517 bytes.
+
+## shish.wasm file system backends under qjsm (verified 2026-12-27)
+
+- shish's `web/wasi-host.js` runs unmodified on `qjsm` (global `WebAssembly` is there): no own WASI host is needed, and
+  phalanx's `lib/wasm-bridge.js` has no files at all.
+- IndexedDB in the browser (`web/wasi-host-idb.js`) holds one snapshot of the in-memory tree, taken when the guest waits
+  for input and when it ends, and only if something changed.
+- `dbi.js` with SQLite: `db.exec()` runs the statement as soon as it is called, so saving works while the guest blocks the
+  thread (seen with `sqlite3` while an interactive shell was running; the data survived killing it). `await` between
+  statements would stall until the guest returns.
+- A save must not be a transaction of separate statements: `COMMIT` still runs after a failed `INSERT` and keeps the
+  `DELETE`. `vfs-store-dbi.mjs` writes a new revision in one `INSERT`, then deletes the older ones. A 5 MB file saves in
+  0.8 s (hex SQL text).
+- `db.quote()` turns an `ArrayBuffer` into `X'..'`, but a `Uint8Array` into a JSON object string: pass `u.slice().buffer`.
+- The 308 KB `build/wasm32-unknown-wasi/shish.wasm` has no `mkdir` builtin (`type mkdir`: not found), so `mkdir` fails
+  there under this host; the other two builds have it.
+
+
+## IndexedDB outside browsers (2026-12-27)
+
+- No `indexedDB` global on node 23.11.1, bun 1.4.2, deno 2.9.7, qjsm, qjs-sm, qjs-v8, qjs-jsc (probed).
+- Deno's request is open (https://github.com/denoland/deno/issues/1699, a maintainer wrote in May 2026 that there is a
+  "slim chance"), so is Bun's (oven-sh/bun#2659, seen in the issue list only). Polyfills: `indexeddbshim` (on SQLite),
+  `fake-indexeddb` (memory only). Neither tried on qjsm.
+- On Bun's `bun:sqlite`: `@b9g/indexeddb` 0.1.0 (bikeshaving/shovel), entry `@b9g/indexeddb/sqlite`, one file per
+  database; node 23.11.1 works too (`node:sqlite`). Put/getAll/index/abort and a `Uint8Array` survive two processes,
+  **only with a workaround**: reopening an existing database fails with "_open is not a function" (the synchronous
+  `getVersion()` runs before the driver is loaded, same code on upstream main). Call
+  `(await backend.open(name)).close()` once before `indexedDB.open()`.
+- From a CDN (esm.sh, jsdelivr `+esm`): works on deno 2.9.7 (`--allow-import`, SQLite backend persists too); node, bun
+  and qjsm do not import `https:` URLs.
+- `node:v8` `serialize`/`deserialize` is built into bun. On qjsm it is `lib/node/v8.js` of qjs-modules (over
+  `lib/structured-data.js`, uncommitted). A fresh build of that tree runs the SQLite backend from local
+  files and persists, with the package source unmodified and the reopen workaround above still in the calling script.
+- `bjson.write` alone rejects `Map`, `Set`, `RegExp`, `Error`, `DataView` and getters; the codec is why `node:v8`
+  keeps them.

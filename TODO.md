@@ -581,7 +581,7 @@ Asked: run shish's WASM builds (`~/Sources/shish/build/{emscripten,emscripten-al
   cannot be avoided without `VM::defaultMicrotaskQueue()` (not exported) or a synchronous module link of our own (jsc-qjs-glue.cpp)
 - [ ] 22.8 (2026-12-17) `wasi-tty/shish-web.wasm` (`wasi_tty` imports): runs through shish's JS host (`~/Sources/shish/web/wasi-host.js`) on bun, node, deno, qjsm, qjs-sm, qjs-v8, qjs-jsc
   with scripted keys (`tests/wasm/tty.mjs`, in `tests/wasm/run.sh`) and interactively on a terminal on qjsm, qjs-sm, qjs-v8, qjs-jsc, qjs-bun and node (`tests/wasm/shish-tty.mjs`, 2026-12-18; Deno untried).
-  Left: (c) the host's VFS is in memory: a VFS over the real file system (node:fs, QuickJS os) for `ls /`, `cat file`; (d) phalanx's `lib/wasm-bridge.js` (wasm.so's WASI object) has no
+  Left: (c) the host's VFS is in memory (persistence: section 26): a VFS over the real file system (node:fs, QuickJS os) for `ls /`, `cat file`; (d) phalanx's `lib/wasm-bridge.js` (wasm.so's WASI object) has no
   `wasi_tty` namespace (the installed wasm.so is the WAMR backend); (e) resize while the guest computes is seen only when it next reads or sleeps (no SIGWINCH without an event loop);
   the 5 ms poll of stdin keeps a core lightly busy while idle
 - [ ] 22.11 Bun: `os.dup2`, `os.Worker`, `os.waitpid` of a non-child and exit status of a signalled child are not provided or approximate (`matrix/shims/os.mjs`); `import.meta.resolve('quickjs:os')` returns the specifier unchanged on qjsm (qjs-modules)
@@ -638,3 +638,35 @@ in `build/`; qjs-ffi loads and `tests/test-c-function.js` passes (36 tests). See
 - [ ] 24.7 LLRT: the released musl `+crt-static` build cannot load a `.so`; a custom glibc build with rquickjs's
       native loader is unverified for 0.15. Javy and WasmEdge-QuickJS are wasm: static linking. Decide what is wanted.
 - [ ] 24.8 Matrix column and a `docs/runtimes/txiki-*.md` page once 24.2 is done.
+
+## 25. qjs-* native modules in the browser through quickjs.wasm (user 2026-12-27, question; nothing decided)
+
+- [ ] 25.1 Decide: one static `qjs.wasm` per module set (recommended default) or `MAIN_MODULE` plus side modules
+      for the large ones. `~/Sources/quickjs` sets `CONFIG_DLFCN` and `BUILD_SHARED` off for Emscripten today.
+      Probe result in `NOTES.md`. Not tried: a real qjs-* module, a browser (asynchronous loading), `MAIN_MODULE=2`.
+
+## 26. Backends for the file system of shish's WASM build (user 2026-12-27)
+
+The browser build does not have a live file system: `web/wasi-host.js` keeps a tree in memory and
+`web/wasi-host-idb.js` saves a snapshot of the whole tree to IndexedDB.
+
+- [x] 26.1 (2026-12-27) The same snapshot contract in SQLite through `dbi.js`: `tests/wasm/vfs-store-dbi.mjs`,
+      `tests/wasm/shish-tty.mjs --db=FILE`, a case in `tests/wasm/run.sh`.
+- [ ] 26.2 Decide (user): a live backend, one request per file operation. `createHost` does not call the methods of
+      `vfs`, it reads `vfs.tree` and the `entries`, `data` and `size` of its nodes, so it needs a node-level interface in
+      `~/Sources/shish/web/wasi-host.js` (a change in shish) and a synchronous driver (module `sqlite`; `dbi.js` is async
+      and nothing awaited runs while the guest does).
+- [ ] 26.3 A save rewrites every row and file content. Write only what changed once the tree is large enough to matter.
+- [ ] 26.4 MySQL and PostgreSQL: their `dbi.js` drivers make no progress while the guest runs; a save could be queued
+      and sent after `start()`, or go through a worker. Not tried, the column types differ too.
+
+
+## 27. `node:v8` and `structured-data` for qjsm (in ~/Sources/qjs-modules)
+
+- [x] 27.1 `lib/structured-data.js` (codec with `register()` for custom classes) and `lib/node/v8.js` over it; tests,
+  docs, ChangeLog; fresh build runs `@b9g/indexeddb` with its source unmodified. Installed 2026-12-27. Existing build dirs
+  cache `BUILTIN_MODULES`, so they need `cmake -UBUILTIN_MODULES .`.
+- [x] 27.2 `lib/worker.js` sends messages, `workerData` and environment data through the codec; worker, codec and
+  `node:v8` tests pass. Committed and pushed in qjs-modules (435d016e, 7e19539b).
+- [ ] 27.3 `~/Sources/wild-beauty/lib/rpc.js` to use the codec: handed to the `wild-beauty` session (2026-12-27), its
+  work now.
