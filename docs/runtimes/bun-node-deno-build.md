@@ -52,7 +52,7 @@ Node and Deno have no installed runner; use `matrix/bin/qjs-run` from the checko
 
 ## State
 
-All 51 prebuilt modules imported on Bun (2026-12-17). Node and Deno were last counted at 31 of 34.
+All 51 prebuilt modules import on Bun, Node 23.11.1 and Deno 2.9.7 (2026-12-24).
 
 ## Troubleshooting
 

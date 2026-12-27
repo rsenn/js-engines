@@ -44,7 +44,7 @@ struct Body {
 struct Box { int32_t pad; int32_t rc; Body b; };     /* b at offset 8 */
 
 struct Wrap { JSClassID id; void *opaque; };         /* napi_wrap payload */
-struct ClassInfo { std::string name; JSClassFinalizer *fin; JSValue proto; JSClassCall *call = nullptr; };   /* proto: owned reference, like QuickJS class_proto[] */
+struct ClassInfo { std::string name; JSClassFinalizer *fin; JSValue proto; JSClassCall *call = nullptr; const JSClassExoticMethods *exotic = nullptr; };   /* proto: owned reference, like QuickJS class_proto[] */
 struct FnRec { void *fp; int cproto; int length; int magic; std::vector<JSValue> data; bool wrapped = false; };   /* cproto 100: JS_NewCFunctionData; wrapped: called through the JS constructor wrapper, new_target is argv[0] */
 
 struct JSRuntime { void *opaque; };
@@ -253,7 +253,7 @@ extern "C" JSClassID JS_NewClassID(JSClassID *pid) {
 
 extern "C" int JS_NewClass(JSRuntime *, JSClassID id, const JSClassDef *def) {
     if (g_classes.size() <= id) g_classes.resize(id + 1);
-    g_classes[id] = ClassInfo{def->class_name, def->finalizer, JS_UNDEFINED, def->call};
+    g_classes[id] = ClassInfo{def->class_name, def->finalizer, JS_UNDEFINED, def->call, def->exotic};
     return 0;
 }
 
@@ -316,7 +316,259 @@ static napi_value class_call(napi_env env, napi_callback_info info) {
     return out;
 }
 
-static napi_value make_callable(napi_env env, JSClassID id) {
+/* -------------------------------------------------------- exotic classes */
+
+static JSAtom atom_str(const char *p, size_t n);
+static napi_value atom_key(napi_env env, JSAtom a);
+
+/* Node-API has no property interceptors: an instance is a Proxy over the
+   object, whose traps hand the lookup to the class hooks in the order of
+   quickjs.c. `target` gets the object back for JS_PROP_NO_EXOTIC */
+static const char g_exotic_js[] = R"js((function() {
+const targets = new WeakMap();
+const GOP = 1, NAMES = 2, DEL = 4, DEF = 8, HAS = 16, GET = 32, SET = 64;
+
+function make(t, mask, hook, call) {
+  let p;
+  const own = k => Reflect.getOwnPropertyDescriptor(t, k);
+  const virt = k => (mask & GOP ? hook(0, p, k) : undefined);
+  const h = {
+    getOwnPropertyDescriptor(t, k) {
+      let d = own(k);
+      if (d || !(d = virt(k))) return d;
+      d.configurable = true;          /* a Proxy may not invent a fixed one */
+      return d;
+    },
+    ownKeys(t) {
+      const keys = Reflect.ownKeys(t);
+      if (!(mask & NAMES)) return keys;
+      const set = new Set(keys);
+      for (const k of hook(1, p)) set.add(typeof k === 'symbol' ? k : String(k));
+      return [...set];                /* own keys first, as in QuickJS */
+    },
+    has(t, k) {
+      const d = own(k);
+      if (mask & HAS) return hook(4, p, k) || (!!d && !d.configurable);
+      return Reflect.has(t, k) || virt(k) !== undefined;
+    },
+    get(t, k, r) {
+      if (!own(k)) {
+        if (mask & GET) return hook(5, p, k, r);
+        const d = virt(k);
+        if (d) return 'value' in d ? d.value : d.get && Reflect.apply(d.get, r, []);
+      }
+      return Reflect.get(t, k, r);
+    },
+    set(t, k, v, r) {
+      if (!own(k)) {
+        if (mask & SET) return hook(6, p, k, v, r), true;   /* FALSE does not throw in QuickJS */
+        const d = virt(k);
+        if (d && !('value' in d)) return d.set ? (Reflect.apply(d.set, r, [v]), true) : false;
+        if (d) {
+          if (!d.writable) return false;
+          return Reflect.defineProperty(r, k, r === p ? { value: v } : { value: v, writable: true, enumerable: true, configurable: true });
+        }
+      }
+      return Reflect.set(t, k, v, r);
+    },
+    deleteProperty(t, k) {
+      if (!own(k) && mask & DEL) return hook(2, p, k);
+      return Reflect.deleteProperty(t, k);
+    },
+    defineProperty(t, k, d) {
+      if (!own(k) && mask & DEF) return hook(3, p, k, d);
+      return Reflect.defineProperty(t, k, d);
+    }
+  };
+  if (call) {
+    h.apply = (t, self, args) => call(p, self, undefined, args);
+    h.construct = (t, args, nt) => call(p, undefined, nt, args);
+  }
+  p = new Proxy(t, h);
+  targets.set(p, t);
+  return p;
+}
+return [make, o => targets.get(o) || o];
+})())js";
+
+static napi_ref g_exotic_make, g_exotic_target;
+
+/* the key a trap got, as an atom */
+static JSAtom atom_of_key(napi_env env, napi_value k) {
+    napi_valuetype t;
+    napi_typeof(env, k, &t);
+    if (t != napi_string) {
+        JSValue v = from_napi(env, k);
+        JSAtom a = JS_ValueToAtom(&g_ctx, v);
+        JS_FreeValue(&g_ctx, v);
+        return a;
+    }
+    size_t n;
+    napi_get_value_string_utf8(env, k, nullptr, 0, &n);
+    std::string s(n + 1, 0);
+    napi_get_value_string_utf8(env, k, &s[0], n + 1, &n);
+    return atom_str(s.data(), n);
+}
+
+/* what a get_own_property hook filled, as a descriptor object */
+static napi_value desc_object(napi_env env, JSPropertyDescriptor &d) {
+    napi_value o, b;
+    napi_create_object(env, &o);
+    auto flag = [&](const char *k, int bit) {
+        napi_get_boolean(env, d.flags & bit, &b);
+        napi_set_named_property(env, o, k, b);
+    };
+    flag("enumerable", JS_PROP_ENUMERABLE);
+    flag("configurable", JS_PROP_CONFIGURABLE);
+    if (d.flags & JS_PROP_GETSET) {
+        napi_set_named_property(env, o, "get", to_napi(env, d.getter));
+        napi_set_named_property(env, o, "set", to_napi(env, d.setter));
+    } else {
+        flag("writable", JS_PROP_WRITABLE);
+        napi_set_named_property(env, o, "value", to_napi(env, d.value));
+    }
+    JS_FreeValue(&g_ctx, d.value);
+    JS_FreeValue(&g_ctx, d.getter);
+    JS_FreeValue(&g_ctx, d.setter);
+    return o;
+}
+
+/* a field of the descriptor a defineProperty trap got, with its HAS_ flag */
+static JSValue desc_field(napi_env env, napi_value d, const char *name, int has, int *flags) {
+    bool present = false;
+    napi_value v;
+    napi_has_named_property(env, d, name, &present);
+    if (!present) return JS_UNDEFINED;
+    *flags |= has;
+    napi_get_named_property(env, d, name, &v);
+    return from_napi(env, v);
+}
+
+static int define_from_trap(napi_env env, const JSClassExoticMethods *em, JSValueConst self, JSAtom atom, napi_value d) {
+    int flags = 0;
+    auto bit = [&](const char *name, int has, int on) {
+        JSValue v = desc_field(env, d, name, has, &flags);
+        if (JS_ToBool(&g_ctx, v)) flags |= on;
+        JS_FreeValue(&g_ctx, v);
+    };
+    bit("configurable", JS_PROP_HAS_CONFIGURABLE, JS_PROP_CONFIGURABLE);
+    bit("enumerable", JS_PROP_HAS_ENUMERABLE, JS_PROP_ENUMERABLE);
+    bit("writable", JS_PROP_HAS_WRITABLE, JS_PROP_WRITABLE);
+    JSValue val = desc_field(env, d, "value", JS_PROP_HAS_VALUE, &flags),
+            get = desc_field(env, d, "get", JS_PROP_HAS_GET, &flags),
+            set = desc_field(env, d, "set", JS_PROP_HAS_SET, &flags);
+    int r = em->define_own_property(&g_ctx, self, atom, val, get, set, flags);
+    JS_FreeValue(&g_ctx, val);
+    JS_FreeValue(&g_ctx, get);
+    JS_FreeValue(&g_ctx, set);
+    return r;
+}
+
+/* hook(op, proxy, key, a, b): one class hook for a trap. op is 0 gop, 1
+   names, 2 delete, 3 define, 4 has, 5 get, 6 set */
+static napi_value exotic_hook(napi_env env, napi_callback_info info) {
+    g_env = env;
+    size_t argc = 5;
+    napi_value a[5], thisv, out = nullptr;
+    void *data;
+    napi_get_cb_info(env, info, &argc, a, &thisv, &data);
+    const JSClassExoticMethods *em = g_classes[(size_t)data].exotic;
+    int32_t op;
+    napi_get_value_int32(env, a[0], &op);
+
+    size_t mark = g_scoped.size();
+    napi_value saved_ctor_this = g_ctor_this;
+    g_ctor_this = nullptr;
+    JSValue self = from_napi(env, a[1]);
+    JSAtom atom = op == 1 ? 0 : atom_of_key(env, a[2]);
+    int r = 0;
+    bool boolean = false;
+
+    switch (op) {
+    case 0: {
+        JSPropertyDescriptor d = { 0, JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED };
+        r = em->get_own_property(&g_ctx, &d, self, atom);
+        if (r > 0) out = desc_object(env, d);
+        break;
+    }
+    case 1: {
+        JSPropertyEnum *tab = nullptr;
+        uint32_t len = 0;
+        r = em->get_own_property_names(&g_ctx, &tab, &len, self);
+        if (r < 0) break;
+        napi_create_array_with_length(env, len, &out);
+        for (uint32_t i = 0; i < len; i++) napi_set_element(env, out, i, atom_key(env, tab[i].atom));
+        JS_FreePropertyEnum(&g_ctx, tab, len);
+        break;
+    }
+    case 2: r = em->delete_property(&g_ctx, self, atom); boolean = true; break;
+    case 3: r = define_from_trap(env, em, self, atom, a[3]); boolean = true; break;
+    case 4: r = em->has_property(&g_ctx, self, atom); boolean = true; break;
+    case 5: {
+        JSValue receiver = from_napi(env, a[3]), v = em->get_property(&g_ctx, self, atom, receiver);
+        if (JS_IsException(v)) r = -1;
+        else out = to_napi(env, v);
+        JS_FreeValue(&g_ctx, v);
+        JS_FreeValue(&g_ctx, receiver);
+        break;
+    }
+    case 6: {
+        JSValue v = from_napi(env, a[3]), receiver = from_napi(env, a[4]);
+        r = em->set_property(&g_ctx, self, atom, v, receiver, 0);
+        boolean = true;
+        JS_FreeValue(&g_ctx, v);
+        JS_FreeValue(&g_ctx, receiver);
+        break;
+    }
+    }
+
+    bool pending;
+    napi_is_exception_pending(env, &pending);
+    if (pending) out = nullptr;
+    else if (r < 0) { napi_throw_error(env, nullptr, "exotic method failed"); out = nullptr; }
+    else if (boolean) napi_get_boolean(env, r, &out);
+    JS_FreeValue(&g_ctx, self);
+    g_ctor_this = saved_ctor_this;
+    scope_end(env, mark);
+    return out;
+}
+
+/* wraps `obj` of class `id` in its Proxy; `call` is the class_call native of
+   a callable class, else null. null on a pending exception */
+static napi_value make_exotic(napi_env env, JSClassID id, napi_value obj, napi_value call) {
+    napi_value f, undef, r;
+    if (!g_exotic_make) {
+        napi_value src, pair, target;
+        napi_create_string_utf8(env, g_exotic_js, NAPI_AUTO_LENGTH, &src);
+        if (napi_run_script(env, src, &pair) != napi_ok) return nullptr;
+        napi_get_element(env, pair, 0, &f);
+        napi_get_element(env, pair, 1, &target);
+        napi_create_reference(env, f, 1, &g_exotic_make);
+        napi_create_reference(env, target, 1, &g_exotic_target);
+    }
+    const JSClassExoticMethods *em = g_classes[id].exotic;
+    int mask = !!em->get_own_property * 1 | !!em->get_own_property_names * 2 | !!em->delete_property * 4 |
+               !!em->define_own_property * 8 | !!em->has_property * 16 | !!em->get_property * 32 | !!em->set_property * 64;
+    napi_value args[4] = { obj, nullptr, nullptr, call };
+    napi_create_int32(env, mask, &args[1]);
+    napi_create_function(env, "hook", NAPI_AUTO_LENGTH, exotic_hook, (void *)(size_t)id, &args[2]);
+    napi_get_reference_value(env, g_exotic_make, &f);
+    napi_get_undefined(env, &undef);
+    if (!args[3]) args[3] = undef;
+    return napi_call_function(env, undef, f, 4, args, &r) == napi_ok ? r : nullptr;
+}
+
+/* the object behind an exotic Proxy, any other object unchanged */
+static napi_value exotic_target(napi_env env, napi_value o) {
+    napi_value f, undef, r;
+    if (!g_exotic_target) return o;
+    napi_get_reference_value(env, g_exotic_target, &f);
+    napi_get_undefined(env, &undef);
+    return napi_call_function(env, undef, f, 1, &o, &r) == napi_ok ? r : o;
+}
+
+/* `h_out` receives the class_call native, which the exotic traps need too */
+static napi_value make_callable(napi_env env, JSClassID id, napi_value *h_out) {
     static napi_ref factory;
     napi_value g, Fn, args[2], f, h, r;
     if (!factory) {
@@ -331,6 +583,7 @@ static napi_value make_callable(napi_env env, JSClassID id) {
     napi_create_function(env, "call", NAPI_AUTO_LENGTH, class_call, (void *)(size_t)id, &h);
     napi_get_undefined(env, &g);
     napi_call_function(env, g, f, 1, &h, &r);
+    *h_out = h;
     return r;
 }
 
@@ -338,16 +591,19 @@ extern "C" JSValue JS_NewObjectProtoClass(JSContext *, JSValueConst proto, JSCla
     napi_env env = g_env;
     napi_value recv, res, arg = to_napi(env, proto);
     if (id < g_classes.size() && g_classes[id].call) {
-        res = make_callable(env, id);
+        napi_value call;
+        res = make_callable(env, id, &call);
         napi_value sp = js_global_fn(env, "Object", "setPrototypeOf", &recv), sa[2] = { res, arg }, ignored;
         napi_call_function(env, recv, sp, 2, sa, &ignored);
+        if (g_classes[id].exotic && !(res = make_exotic(env, id, res, call))) return JS_EXCEPTION;
         napi_wrap(env, res, new Wrap{id, nullptr}, wrap_finalize, nullptr, nullptr);
         return from_napi(env, res);
     }
     /* Bun and Deno ignore the object a constructor returns and keep the `this` they made
        (its prototype is new_target.prototype), so a class object built with that same
        prototype inside a constructor call has to BE that `this` */
-    if (g_ctor_this) {
+    bool exotic = id < g_classes.size() && g_classes[id].exotic;
+    if (g_ctor_this && !exotic) {      /* an exotic instance is a new Proxy */
         napi_value pf = js_global_fn(env, "Object", "getPrototypeOf", &recv), pr;
         bool same = false;
         if (napi_call_function(env, recv, pf, 1, &g_ctor_this, &pr) == napi_ok)
@@ -361,6 +617,7 @@ extern "C" JSValue JS_NewObjectProtoClass(JSContext *, JSValueConst proto, JSCla
     }
     napi_value f = js_global_fn(env, "Object", "create", &recv);
     if (napi_call_function(env, recv, f, 1, &arg, &res) != napi_ok) return JS_EXCEPTION;
+    if (exotic && !(res = make_exotic(env, id, res, nullptr))) return JS_EXCEPTION;
     Wrap *w = new Wrap{id, nullptr};
     napi_wrap(env, res, w, wrap_finalize, nullptr, nullptr);
     return from_napi(env, res);
@@ -645,7 +902,25 @@ static std::vector<AtomEnt> g_atoms(1);                     /* 0 = JS_ATOM_NULL 
 static std::unordered_map<std::string, JSAtom> g_atom_str;
 static std::unordered_map<uint32_t, JSAtom> g_atom_num;
 
+/* an array index below 2^31 is its own atom with bit 31 set, the form
+   quickjs.c uses and hooks test with `atom & (1 << 31)` */
+#define ATOM_INT 0x80000000u
+
+/* "7" -> 7; false for "07", "-1", "1.5" and indexes from 2^31 on */
+static bool atom_index(const char *p, size_t n, uint32_t *out) {
+    uint64_t v = 0;
+    if (!n || n > 10 || (n > 1 && p[0] == '0')) return false;
+    for (size_t i = 0; i < n; i++) {
+        if (p[i] < '0' || p[i] > '9') return false;
+        v = v * 10 + (p[i] - '0');
+    }
+    *out = (uint32_t)v;
+    return v < ATOM_INT;
+}
+
 static JSAtom atom_str(const char *p, size_t n) {
+    uint32_t idx;
+    if (atom_index(p, n, &idx)) return ATOM_INT | idx;
     std::string k(p, n);
     auto it = g_atom_str.find(k);
     if (it != g_atom_str.end()) return it->second;
@@ -653,6 +928,7 @@ static JSAtom atom_str(const char *p, size_t n) {
     return g_atom_str[k] = (JSAtom)(g_atoms.size() - 1);
 }
 static JSAtom atom_num(uint32_t n) {
+    if (n < ATOM_INT) return ATOM_INT | n;
     auto it = g_atom_num.find(n);
     if (it != g_atom_num.end()) return it->second;
     g_atoms.push_back(AtomEnt{true, std::string(), n});
@@ -660,9 +936,17 @@ static JSAtom atom_num(uint32_t n) {
 }
 static napi_value atom_key(napi_env env, JSAtom a) {
     napi_value k;
+    if (a & ATOM_INT) {             /* a string, as JS_AtomToValue gives it */
+        std::string s = std::to_string(a & ~ATOM_INT);
+        napi_create_string_utf8(env, s.data(), s.size(), &k);
+        return k;
+    }
     const AtomEnt &e = g_atoms[a < g_atoms.size() ? a : 0];
     if (e.sym) napi_get_reference_value(env, e.sym, &k);
-    else if (e.is_num) napi_create_uint32(env, e.n, &k);
+    else if (e.is_num) {
+        std::string s = std::to_string(e.n);
+        napi_create_string_utf8(env, s.data(), s.size(), &k);
+    }
     else napi_create_string_utf8(env, e.s.data(), e.s.size(), &k);
     return k;
 }
@@ -698,7 +982,7 @@ extern "C" JSAtom JS_ValueToAtom(JSContext *ctx, JSValueConst v) {
 }
 extern "C" const char *JS_AtomToCStringLen(JSContext *, size_t *plen, JSAtom a) {
     const AtomEnt &e = g_atoms[a < g_atoms.size() ? a : 0];
-    std::string t = e.is_num ? std::to_string(e.n) : e.s;
+    std::string t = a & ATOM_INT ? std::to_string(a & ~ATOM_INT) : e.is_num ? std::to_string(e.n) : e.s;
     if (plen) *plen = t.size();
     return strdup(t.c_str());
 }
@@ -763,10 +1047,44 @@ extern "C" int JS_DeleteProperty(JSContext *, JSValueConst obj, JSAtom prop, int
 static int define_value(JSValueConst obj, napi_value key, JSValue val, int flags) {
     napi_value o;
     bool ok = obj_of(g_env, obj, &o);
+    if (ok && (flags & JS_PROP_NO_EXOTIC)) o = exotic_target(g_env, o);
     if (ok) define_prop_key(g_env, o, key, to_napi(g_env, val), nullptr, nullptr, flags);
     JS_FreeValue(&g_ctx, val);
     bool pending; napi_is_exception_pending(g_env, &pending);
     return ok && !pending ? 1 : -1;
+}
+/* only the fields with a HAS_ flag, the values stay the caller's */
+extern "C" int JS_DefineProperty(JSContext *, JSValueConst obj, JSAtom prop, JSValueConst val, JSValueConst getter,
+                                 JSValueConst setter, int flags) {
+    napi_value o, d, b, f, recv, args[3], r;
+    if (!obj_of(g_env, obj, &o)) return -1;
+    if (flags & JS_PROP_NO_EXOTIC) o = exotic_target(g_env, o);
+    napi_create_object(g_env, &d);
+    auto field = [&](const char *name, int has, napi_value v) {
+        if (flags & has) napi_set_named_property(g_env, d, name, v);
+    };
+    auto flag = [&](const char *name, int has, int on) {
+        napi_get_boolean(g_env, flags & on, &b);
+        field(name, has, b);
+    };
+    flag("configurable", JS_PROP_HAS_CONFIGURABLE, JS_PROP_CONFIGURABLE);
+    flag("enumerable", JS_PROP_HAS_ENUMERABLE, JS_PROP_ENUMERABLE);
+    flag("writable", JS_PROP_HAS_WRITABLE, JS_PROP_WRITABLE);
+    field("value", JS_PROP_HAS_VALUE, to_napi(g_env, val));
+    field("get", JS_PROP_HAS_GET, to_napi(g_env, getter));
+    field("set", JS_PROP_HAS_SET, to_napi(g_env, setter));
+    args[0] = o;
+    args[1] = atom_key(g_env, prop);
+    args[2] = d;
+    f = js_global_fn(g_env, "Reflect", "defineProperty", &recv);
+    if (napi_call_function(g_env, recv, f, 3, args, &r) != napi_ok) return -1;
+    bool ok = false;
+    napi_get_value_bool(g_env, r, &ok);
+    if (!ok && (flags & (JS_PROP_THROW | JS_PROP_THROW_STRICT))) {
+        napi_throw_type_error(g_env, nullptr, "cannot define property");
+        return -1;
+    }
+    return ok;
 }
 extern "C" int JS_DefinePropertyValue(JSContext *, JSValueConst obj, JSAtom prop, JSValue val, int flags) {
     return define_value(obj, atom_key(g_env, prop), val, flags);
@@ -1263,6 +1581,7 @@ extern "C" JSValue JS_AtomToValue(JSContext *, JSAtom a) {
 extern "C" int JS_DefinePropertyGetSet(JSContext *, JSValueConst obj, JSAtom prop, JSValue getter, JSValue setter, int flags) {
     napi_value o;
     bool ok = obj_of(g_env, obj, &o);
+    if (ok && (flags & JS_PROP_NO_EXOTIC)) o = exotic_target(g_env, o);
     if (ok) {
         napi_value g = JS_IsUndefined(getter) ? nullptr : to_napi(g_env, getter);
         napi_value st = JS_IsUndefined(setter) ? nullptr : to_napi(g_env, setter);

@@ -68,6 +68,32 @@ class finalizer with a stack box:
 A class with a `call` hook needs callable instances, so its object is made as a JavaScript function whose
 prototype is then set to the class prototype.
 
+## Exotic classes
+
+Node-API has no property interceptors. An instance of a class with `JSClassExoticMethods` is therefore a `Proxy`
+over the object, and the opaque pointer is attached to the proxy. Each trap asks the object first or the hook first
+in the order of QuickJS. The `get` trap:
+
+```js
+get(t, k, r) {
+  if (!own(k)) {
+    if (mask & GET) return hook(5, p, k, r);
+    const d = virt(k);
+    if (d) return 'value' in d ? d.value : d.get && Reflect.apply(d.get, r, []);
+  }
+  return Reflect.get(t, k, r);
+},
+```
+
+`hook` is one native function that calls the C hook. `get_own_property`, `get_own_property_names`,
+`delete_property`, `define_own_property`, `has_property`, `get_property` and `set_property` are served; the
+prototype and extensibility hooks are not. `tests/adapter/exotic.mjs` prints the same lines on qjsm, Node, Bun and
+Deno.
+
+Every property access on such an object goes through a trap. Differences from QuickJS come from the rules of
+`Proxy`, among them: a virtual property is always reported as configurable, accepting `configurable: false` for
+one in `define_own_property` throws, and after `Object.preventExtensions` listing the keys throws a `TypeError`.
+
 ## Modules
 
 The host runtime owns ES modules, so the adapter does not load them. A generated shim loads one `.so` and
@@ -95,7 +121,7 @@ Of the module API, `JS_LoadModule` works through a JavaScript helper that uses `
 
 - `JS_Eval` runs a script (`napi_run_script`); it cannot evaluate a module.
 - No bytecode and no object serialization.
-- No exotic classes (`JSClassExoticMethods` are not implemented).
+- Exotic classes without the prototype and extensibility hooks (see above).
 - No interrupt handler and no memory statistics: these symbols are missing, so a module that uses them does not
   load.
 - Bigints are limited to 64 bits.

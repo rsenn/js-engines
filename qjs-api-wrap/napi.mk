@@ -43,6 +43,10 @@ $(OUT)/qjs-napi.node: $(HERE)napi-qjs-wrap.cpp
 	$(CC) $(FLAGS) -c $(QJS)/libunicode.c -o $(OUT)/libunicode.o
 	$(CXX) -std=c++17 $(FLAGS) -I$(NAPI_INC) -DQJS_LOADER -shared -Wl,-soname,$(LOADER_SONAME) $< $(OUT)/cutils.o $(OUT)/libregexp.o $(OUT)/libunicode.o -ldl -lm -o $@
 loader: $(OUT)/qjs-napi.node
+# the module of tests/adapter/exotic.mjs; NEEDED libquickjs.so.1.4, like a prebuilt module
+$(OUT)/exotic.so: $(ROOT)/tests/adapter/exotic.c $(OUT)/qjs-napi.node
+	$(CC) $(FLAGS) -DJS_SHARED_LIBRARY -shared $< $(OUT)/qjs-napi.node -o $@
+exotic: $(OUT)/exotic.so
 clean:
-	rm -f $(OUT)/qjs-napi.node $(OUT)/point.node $(OUT)/point.o $(OUT)/napi-qjs-wrap.o $(OUT)/test_point_napi.mjs
-.PHONY: all check test clean loader
+	rm -f $(OUT)/qjs-napi.node $(OUT)/point.node $(OUT)/point.o $(OUT)/napi-qjs-wrap.o $(OUT)/test_point_napi.mjs $(OUT)/exotic.so
+.PHONY: all check test clean loader exotic

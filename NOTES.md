@@ -744,3 +744,11 @@ Interactive on a terminal: `<runner> tests/wasm/shish-tty.mjs [-c CMD]` (qjsm, q
 - JSC: `JSObjectGetArrayBufferBytesPtr` gives no pointer for the buffer of a `WebAssembly.Memory`, so `TextDecoder.decode(new Uint8Array(memory.buffer))` threw `not an ArrayBuffer`: `JS_GetArrayBuffer` falls back to a typed array over it (`jsc-qjs-wrap.cpp`).
 - The earlier doc `shish/doc/wasm-runtimes.md` (2026-12-10) says wasm3 is qjsm's default and fails with `unknown memory`: the installed wasm.so is WAMR 2.4.3 (`import('wasm').backend`).
 
+
+## Exotic classes on N-API: a Proxy can carry them (probed 2026-12-24)
+
+Node-API has no property interceptors. Probed with a small addon on Node 23.11.1, Bun 1.4.2 and Deno: a `Proxy` can
+serve computed and virtual properties; `napi_unwrap` of the proxy does not see what was `napi_wrap`ped on its target,
+but `napi_wrap` on the proxy itself works on all three. Implemented the same day;
+`make -f qjs-api-wrap/napi.mk loader exotic && tests/adapter/run.sh` compares a module with exotic classes on qjsm,
+Node, Bun and Deno. QuickJS throws on `Object.freeze` of such an instance too.

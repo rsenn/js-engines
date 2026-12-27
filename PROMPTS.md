@@ -1030,3 +1030,11 @@ Track the work in blume
 ## 2026-12-24 15:01 - roman
 
 > commit the docs
+
+## 2026-12-24 15:06 - roman
+
+> fix those 2:  unix-socket-write-lost-on-exit & ctl-silent-exit-without-model   ... for the 1st one you message the 'qjs-lws' session it should investigate and fix it
+
+## 2026-12-24 15:07 - roman
+
+> implement exotic classes on N-API
