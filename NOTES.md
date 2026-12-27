@@ -752,3 +752,38 @@ serve computed and virtual properties; `napi_unwrap` of the proxy does not see w
 but `napi_wrap` on the proxy itself works on all three. Implemented the same day;
 `make -f qjs-api-wrap/napi.mk loader exotic && tests/adapter/run.sh` compares a module with exotic classes on qjsm,
 Node, Bun and Deno. QuickJS throws on `Object.freeze` of such an instance too.
+
+## txiki.js and other QuickJS-based runtimes (2026-12-27)
+txiki.js 84ab142 (`~/Sources/txiki.js`, engine quickjs-ng 0.17.0 in `deps/quickjs`):
+- Stock: no native modules. `tjs` exports 0 `JS_*` symbols (measured, `nm -D`); by reading `src/modules.c`, every
+  non-`tjs:`, non-http import is read as a file (a stock `.so` import was not run). `tjs:ffi` calls C functions only.
+- `patches/txiki-native-modules.patch` (a `.so` branch for local files with `uv_dlopen`, `ENABLE_EXPORTS` on `tjs-cli`,
+  `BUILDING_QJS_SHARED` on `qjs` (without it `JS_EXTERN` is empty and the symbols stay hidden). 250 `JS_*` exported.
+- Build: `git submodule update --init` plus `git -C deps/mbedtls submodule update --init --recursive` (else configure
+  fails on `mbedtls_framework`); `cmake -S . -B build && cmake --build build --target tjs-cli -j6`.
+- A module is built with `-DJS_SHARED_LIBRARY -I deps/quickjs` and no `-lqjs` (a second engine copy otherwise).
+  qjs-ffi: `cc -shared -fPIC ... -Icmake *.c -lffi`; all engine symbols resolve, `test-c-function.js` 36 ok,
+  a `dlopen('libc.so.6')` call works.
+- No `std`/`os` modules in tjs (measured; a `threadsafe: true` JSCallback fails for that reason). quickjs-libc keeps its state apart from the runtime opaque (`js_std_cmd`), which tjs
+  uses itself, but tjs never runs `js_std_loop`.
+Other runtimes, source read only (nothing built or run):
+- njs: `load_js_native_module` in `nginx/ngx_js.c` dlopens a module and calls `js_init_module`; `auto/quickjs` probes
+  both QuickJS and quickjs-ng.
+- LLRT: Rust on rquickjs 0.15, release targets are musl with `+crt-static`, no native loader found in the tree.
+- Javy (wasm32-wasip1/p2) and WasmEdge-QuickJS (last commit 2024-10): wasm, static linking only.
+
+Patched `tjs`, measured 2026-12-27: `ENABLE_EXPORTS` exports 3413 symbols (936 mbedtls, 515 wasm, 315 uv, 261
+sqlite3, 250 `JS_`); `file://` and worker imports of `ffi.so` work.
+
+Unpatched `tjs` (84ab142, 0 exported `JS_` symbols), 2026-12-27: `qjs-txiki` (`qjs-api-wrap/txiki.mk`, `docs/runtimes/txiki-wrapper.md`) loads `ffi.so` through `tjs:ffi`;
+`test-c-function.js` 36/36, 20000 dlopen/close rounds with forced GC and 3 workers pass. A second engine copy built
+without `-DNDEBUG` segfaults in `js_alloc_string` (debug builds add a list link to strings).
+`load(path, 'ffi')` in a `--preload` file (before `run`) makes the unmodified `qjs-ffi/tests/test-c-function.js`
+pass; 60 worker start/terminate rounds load without a conflicting closure. Relative `import('./ffi.so')` matches only
+when the script was started by absolute path. Official release binaries, macOS and aarch64 are untested.
+The installed `/usr/local/lib/x86_64-linux-gnu/quickjs` modules are fork builds: in the shim they segfault, so it
+refuses a module that NEEDs `libquickjs`.
+- Workers (2026-12-27): 8 parallel workers importing `ffi`, 20 rounds, crashed 12 of 20 runs: `js_callback_proto` in
+  qjs-ffi `js-callback.c` was a process-global `static JSValue` (fixed 2026-12-27: 0 of 30 runs; plain `qjsm`
+  crashed the same way, test `tests/test-js-callback-workers.js`). The shim
+  with a trivial module: 0 of 10 crashed; stock `tjs` without the shim: 0 of 10.

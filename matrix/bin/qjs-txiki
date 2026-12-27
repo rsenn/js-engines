@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# txiki.js with the QuickJS native modules of its module path: `qjs-txiki script.js [args...]`, `qjs-txiki -e CODE`,
+# without arguments the REPL. QJS_TXIKI_MODULE_PATH replaces the path (default: modules/ of this installation),
+# QJS_TXIKI_MODULES=a,b loads only those. The modules must be built against the quickjs-ng of this tjs.
+M="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+case ${1-} in
+  '') exec "$M/tjs" --preload "$M/preload.js" ;;
+  -e) shift; exec "$M/tjs" --preload "$M/preload.js" eval "$@" ;;
+  *) exec "$M/tjs" --preload "$M/preload.js" run "$@" ;;
+esac

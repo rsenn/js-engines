@@ -11,6 +11,8 @@
 # strips with that tool (llvm-strip for another architecture).
 # bun is no engine: it installs matrix/bin/qjs-bun with its plugin, run-script.mjs, the adapter and the generated ESM shims to
 # PREFIX/lib/js-engines/bun/ (the shims find the adapter next to themselves) and links PREFIX/bin/qjs-bun; needs `bun` at run time.
+# txiki is a runtime of its own: it installs what qjs-api-wrap/txiki.mk made (tjs, shim, launcher, modules) to
+# PREFIX/lib/js-engines/txiki/ and links PREFIX/bin/qjs-txiki.
 # Exit 0: installed, 3: that engine has no runner yet, anything else: failed.
 # Called by `make stack STACKFLAGS=--install` for the INST_<engine> symbols of Config.engines.in.
 set -eu
@@ -39,6 +41,29 @@ if [ "$e" = bun ]; then
   : "${name:=qjs-bun}"
   ln -sf "$(realpath -m --relative-to="$prefix/bin" "$dest/bin/qjs-bun")" "$prefix/bin/$name"
   echo "install-engine: bun -> $dest, command $prefix/bin/$name"
+  exit 0
+fi
+
+if [ "$e" = txiki ]; then
+  src=$out/txiki
+  for f in tjs qjsx.so load.js preload.js bin/qjs-txiki; do
+    [ -f "$src/$f" ] || { echo "install-engine: $src/$f is missing: build it first (make stack with WRAP_txiki, or make -f qjs-api-wrap/txiki.mk)" >&2; exit 1; }
+  done
+  # no rm -rf: modules/ may hold modules that were put there by hand
+  dest=$prefix/lib/js-engines/txiki
+  mkdir -p "$dest/bin" "$dest/modules" "$prefix/bin"
+  install -m 755 "$src/tjs" "$src/qjsx.so" "$dest/"
+  install -m 755 "$src/bin/qjs-txiki" "$dest/bin/"
+  install -m 644 "$src/load.js" "$src/preload.js" "$dest/"
+  bins="$dest/tjs $dest/qjsx.so"
+  for f in "$src"/modules/*.so; do
+    [ -f "$f" ] || continue
+    install -m 755 "$f" "$dest/modules/"; bins="$bins $dest/modules/$(basename "$f")"
+  done
+  [ "$strip" = 1 ] && "$stripbin" --strip-unneeded $bins
+  : "${name:=qjs-txiki}"
+  ln -sf "$(realpath -m --relative-to="$prefix/bin" "$dest/bin/qjs-txiki")" "$prefix/bin/$name"
+  echo "install-engine: txiki -> $dest, command $prefix/bin/$name"
   exit 0
 fi
 

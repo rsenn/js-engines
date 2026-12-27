@@ -43,6 +43,15 @@ config ENG_jsc__CXX
 	string "CXX (empty: clang++)"
 endif
 
+config ENG_txiki
+	bool "txiki.js, a quickjs-ng runtime (build-txiki.sh)"
+if ENG_txiki
+config ENG_txiki__SRC
+	string "SRC: source tree, cloned when missing (empty: txiki.js/)"
+config ENG_txiki__BUILD
+	string "BUILD: build directory (empty: build/txiki)"
+endif
+
 endmenu
 
 menu "QuickJS API wrappers"
@@ -73,10 +82,27 @@ config WRAP_jsc__CHECK
 	bool "only the syntax check (make check)"
 endif
 
+endmenu
+
+menu "Adapters"
+
+# a runtime that is used as it is, plus what makes it load the QuickJS modules
+
 config WRAP_bun
 	bool "N-API adapter and ESM shims for Bun (qjs-api-wrap/bun.mk)"
 	help
 	  Bun needs no engine build: this makes build/qjs-api-wrap/qjs-napi.node and build/matrix/esm, which qjs-bun uses.
+
+config WRAP_txiki
+	bool "qjs-txiki: QuickJS modules in an unpatched txiki.js (qjs-api-wrap/txiki.mk)"
+	help
+	  Needs txiki.js built (ENG_txiki, here or earlier). Makes build/qjs-api-wrap/txiki/: tjs, a shim with a
+	  second copy of its quickjs-ng, the qjs-txiki launcher and modules/ (ffi.so when qjs-ffi is found).
+	  Modules must be built against txiki.js's quickjs-ng; those built for the QuickJS fork do not load.
+if WRAP_txiki
+config WRAP_txiki__FFI
+	string "FFI: qjs-ffi checkout (empty: ~/Sources/qjs-ffi)"
+endif
 
 endmenu
 
@@ -129,6 +155,16 @@ config INST_bun__NAME
 	string "NAME: command name (empty: qjs-bun)"
 config INST_bun__STRIP
 	bool "STRIP: strip the installed adapter"
+	default y
+endif
+
+config INST_txiki
+	bool "install qjs-txiki (needs WRAP_txiki built)"
+if INST_txiki
+config INST_txiki__NAME
+	string "NAME: command name (empty: qjs-txiki)"
+config INST_txiki__STRIP
+	bool "STRIP: strip the installed binaries"
 	default y
 endif
 

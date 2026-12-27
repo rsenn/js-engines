@@ -145,7 +145,7 @@ for e in $(printf '%s\n' "$wrap_items" | awk 'NF == 1'); do
     else sets "$m" "$v" || { echo "  STALE      wrapper $e: $v is in the menu, $e.mk does not assign it"; bad=$((bad + 1)); }; fi
   done
   # the engine directory knob the wrapper receives (config2cmake.sh: BUILD -> JSC, OUT -> V8OUT, OBJ -> SMOBJ)
-  case $e in jsc) ev=BUILD; mv=JSC ;; v8) ev=OUT; mv=V8OUT ;; spidermonkey) ev=OBJ; mv=SMOBJ ;; *) ev=; mv= ;; esac
+  case $e in jsc) ev=BUILD; mv=JSC ;; v8) ev=OUT; mv=V8OUT ;; spidermonkey) ev=OBJ; mv=SMOBJ ;; txiki) ev=BUILD; mv=TXBUILD ;; *) ev=; mv= ;; esac
   if [ -n "$mv" ]; then
     sets "$m" "$mv" || { echo "  STALE      wrapper $e: $e.mk does not assign $mv, where the engine's $ev goes"; bad=$((bad + 1)); }
     reads "$top/build-$e.sh" "$ev" || { echo "  STALE      engine $e: build-$e.sh does not read $ev"; bad=$((bad + 1)); }

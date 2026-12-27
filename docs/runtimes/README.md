@@ -11,3 +11,4 @@ code from the source.
 | SpiderMonkey | [build](spidermonkey-build.md) | [wrapper](spidermonkey-wrapper.md) |
 | V8 | [build](v8-build.md) | [wrapper](v8-wrapper.md) |
 | JavaScriptCore | [build](jsc-build.md) | [wrapper](jsc-wrapper.md) |
+| txiki.js (unpatched) | `build-txiki.sh` | [qjs-txiki](txiki-wrapper.md) |

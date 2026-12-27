@@ -600,3 +600,41 @@ Asked: run shish's WASM builds (`~/Sources/shish/build/{emscripten,emscripten-al
 - [ ] publish: commit and push these docs before syncing the site, the pages link to them on GitHub
 - [x] exotic classes on the N-API adapter (`tests/adapter/exotic.mjs`); not done: the `get_prototype`,
       `set_prototype`, `is_extensible` and `prevent_extensions` hooks; none of the users found (qjs-glfw, qjs-lws, qjs-modules, qjs-sound) sets them
+
+## 24. qjs-* modules on txiki.js and other QuickJS-based runtimes (user 2026-12-27, txiki.js proof of concept works)
+
+State: `~/Sources/txiki.js` (84ab142) carries `patches/txiki-native-modules.patch` (not committed there) and is built
+in `build/`; qjs-ffi loads and `tests/test-c-function.js` passes (36 tests). See `NOTES.md`.
+
+- [ ] 24.1 `std` / `os`: `test-dlopen-symbols.js` and `test-ffitype.js` of qjs-ffi fail with `could not load 'os'` /
+      `'std'`. Decide: shim modules over `tjs.*`, or keep tests and `lib/*.js` runtime-neutral.
+- [ ] 24.2 Build each qjs-* module against `deps/quickjs` (quickjs-ng 0.17.0, the local ng tree is 0.18.0), without
+      linking `libqjs`, and run its tests. Only qjs-ffi was built. Expected by `grep` for `os`/`std` imports and
+      `js_std_*`, not yet proven:
+      rebuild only (no hit in shipped code): flow, imgui, ort, rgfw, glfw (`test.js`), sound (demos, tools);
+      shipped JS needs a shim: nanovg (`lib/canvas2d.js`), opencv (`js/cvThreadPool*.js`, `cv-worker.js`), debugger
+      (most of the tool).
+- [ ] 24.3 Need an event-loop bridge (tjs runs libuv, not quickjs-libc's loop): qjs-ffi `js-callback-thread.c`
+      (measured: `new JSCallback(..., {threadsafe: true})` throws "threadsafe needs os.setReadHandler"), qjs-lws
+      `iohandler.c` and `lib/*.js`, qjs-modules `src/qjsm.c`, `src/utils.c` and `lib/*.js`.
+- [ ] 24.4 Offer the loader upstream (saghul/txiki.js). Ask first in an issue: saghul preferred FFI over native
+      modules (txiki.js #279 2022, #180 2024). Before a PR (2026-12-27):
+      - `ENABLE_EXPORTS` exports 3413 symbols (mbedtls, wasm, uv, sqlite3, not only 250 `JS_*`), so a module linking
+        its own copy of one of those libraries can bind to the host's. It can also affect libraries
+        `tjs:ffi` loads (risk, not reproduced). Replace `ENABLE_EXPORTS` with `--dynamic-list` for `JS_*`/`js_*`
+        (macOS `-exported_symbols_list`), then check size.
+      - build option, a CMake-built test fixture in `tests/`, `website/docs/guides/modules.md`, macOS; Windows out
+        of scope or separate.
+      - say in the issue: a `.so` is tied to the bundled quickjs-ng version; qjs-ffi is a weak demo (overlaps
+        `tjs:ffi`). Untested: txiki's test suite, `tjs compile` executables, macOS, any other module.
+      - works already: `file://` specifier, 5 worker start/terminate rounds importing `ffi.so`.
+- [ ] 24.9 `qjs-txiki` is built and installed (2026-12-27). Left: modules other than qjs-ffi (a build recipe per
+      project with txiki's quickjs-ng, then list them in `txiki.mk` or through the project steps of `make stack`),
+      lazy loading instead of all at start-up, aarch64/macOS (the shim reads `/proc/self/maps`), a better way to get
+      `ctx` than scanning for the closure (in traces the callback address was the closure struct itself, so
+      reading it directly could replace the scan of memory other threads may unmap).
+- [ ] 24.5 njs/nginx has `load_js_native_module`: try qjs-ffi there (check how `JS_*` resolves with `RTLD_LOCAL`).
+- [ ] 24.6 nx.js, QuickBEAM, RongJS (from the quickjs-ng projects page): not inspected.
+- [ ] 24.7 LLRT: the released musl `+crt-static` build cannot load a `.so`; a custom glibc build with rquickjs's
+      native loader is unverified for 0.15. Javy and WasmEdge-QuickJS are wasm: static linking. Decide what is wanted.
+- [ ] 24.8 Matrix column and a `docs/runtimes/txiki-*.md` page once 24.2 is done.

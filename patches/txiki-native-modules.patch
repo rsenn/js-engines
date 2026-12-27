@@ -1,0 +1,71 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d365dfd..3b730c3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -224,6 +224,9 @@ if(BUILD_WITH_STRIP AND CMAKE_STRIP)
+     )
+ endif()
+ 
++# native modules resolve the JS_* API from the executable
++set_target_properties(tjs-cli PROPERTIES ENABLE_EXPORTS ON)
++
+ if(BUILD_WITH_GC_SECTIONS)
+     if(MSVC)
+         target_link_options(tjs-cli PRIVATE /OPT:REF /OPT:ICF)
+@@ -243,6 +246,8 @@ add_executable(tjsc EXCLUDE_FROM_ALL
+ ###
+ 
+ add_subdirectory(deps/quickjs EXCLUDE_FROM_ALL)
++# JS_EXTERN is empty in a static build, keep the public API visible for native modules
++target_compile_definitions(qjs PRIVATE BUILDING_QJS_SHARED)
+ target_link_libraries(tjs PUBLIC qjs)
+ target_link_libraries(tjsc qjs)
+ 
+diff --git a/src/modules.c b/src/modules.c
+index 784bd4d..22cd16d 100644
+--- a/src/modules.c
++++ b/src/modules.c
+@@ -133,6 +133,28 @@ int tjs_module_attr_checker(JSContext *ctx, void *opaque, JSValueConst attribute
+     return ret;
+ }
+ 
++#if !defined(_WIN32)
++/* native module: a .so exporting js_init_module(), the QuickJS C module ABI */
++static JSModuleDef *load_native_module(JSContext *ctx, const char *module_name) {
++    typedef JSModuleDef *(*init_func)(JSContext *, const char *);
++    char path[TJS_PATH_MAX + 2];
++    uv_lib_t lib;
++    void *sym;
++
++    /* dlopen() searches the system paths for a name without a slash */
++    snprintf(path, sizeof(path), "%s%s", strchr(module_name, '/') ? "" : "./", module_name);
++
++    if (uv_dlopen(path, &lib) != 0 || uv_dlsym(&lib, "js_init_module", &sym) != 0) {
++        JS_ThrowReferenceError(ctx, "could not load '%s': %s", module_name, uv_dlerror(&lib));
++        uv_dlclose(&lib);
++        return NULL;
++    }
++
++    /* never closed: the module's functions live as long as the runtime */
++    return ((init_func) sym)(ctx, module_name);
++}
++#endif
++
+ JSModuleDef *tjs_module_loader(JSContext *ctx, const char *module_name, void *opaque, JSValueConst attributes) {
+     static const char http[] = "http://";
+     static const char https[] = "https://";
+@@ -167,6 +189,14 @@ JSModuleDef *tjs_module_loader(JSContext *ctx, const char *module_name, void *op
+         return NULL;
+     }
+ 
++#if !defined(_WIN32)
++    /* local files only, and not for `with { type: ... }` imports */
++    if (type == JS_IMPORT_TYPE_JS && has_suffix(module_name, ".so") && strncmp(http, module_name, strlen(http)) != 0 &&
++        strncmp(https, module_name, strlen(https)) != 0) {
++        return load_native_module(ctx, module_name);
++    }
++#endif
++
+     tbuf_init(ctx, &dbuf);
+ 
+     if (strncmp(http, module_name, strlen(http)) == 0 || strncmp(https, module_name, strlen(https)) == 0) {

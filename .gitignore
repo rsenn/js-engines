@@ -1,5 +1,7 @@
 # build output and generated state
 /build/
+# cloned by build-txiki.sh
+/txiki.js/
 /.gclient
 /.gclient_entries
 /.gclient_previous_sync_commits

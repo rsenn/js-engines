@@ -1038,3 +1038,35 @@ Track the work in blume
 ## 2026-12-24 15:07 - roman
 
 > implement exotic classes on N-API
+
+## 2026-12-27 20:35 - roman
+
+> Could we also bring our qjs-* modules to txiki.js and other quickjs based runtimes (search for a few other significant ones)
+
+## 2026-12-27 20:42 - roman
+
+> You can clone txiki.is into ~/Sources/ and use it from there
+
+## 2026-12-27 20:57 - roman
+
+> Is ths patch generic enough and useful for others so we could propose a PR to saghul (txiki author)
+
+## 2026-12-27 21:03 - roman
+
+And there is no chance a vanilla txiki could work, but via a wrapper (qjs-txiki)?
+
+## 2026-12-27 21:03 - roman
+
+Ah yeah.. ffi could call the js_init_module fn
+
+## 2026-12-27 21:11 - roman
+
+Make me a qjs-txiki wrapper first that also is installed... also wire txiki as possible quickjs runtime into menuconfig and add the qjs-txiki option under adapters
+
+## 2026-12-27 21:37 - roman
+
+yes, fix it in qjs-ffi, run the tests and reinstall
+
+## 2026-12-27 21:46 - roman
+
+commit both and run make install in qjs-ffi

@@ -47,12 +47,12 @@ k ~ /__/ { split(k, p, "__"); if (v == "y") glob = glob " -D" p[1] "=" p[2]; nex
 v == "y" { glob = glob " -D" k "=ON"; next }
 v != "" { glob = glob " -D" k "=" v }
 END {
-  mapv["jsc"] = "BUILD JSC"; mapv["v8"] = "OUT V8OUT"; mapv["spidermonkey"] = "OBJ SMOBJ"
+  mapv["jsc"] = "BUILD JSC"; mapv["v8"] = "OUT V8OUT"; mapv["spidermonkey"] = "OBJ SMOBJ"; mapv["txiki"] = "BUILD TXBUILD SRC TXIKI"
   if (drv != "") print "driver" drv
   print "global" glob
   for (i = 1; i <= n; i++) {
     k = order[i]; line = a[k]
-    if (k ~ /^wrap-/) { e = substr(k, 6); if (e in mapv) { split(mapv[e], m, " "); if (val[e, m[1]] != "") line = " " m[2] "=" val[e, m[1]] line } }
+    if (k ~ /^wrap-/) { e = substr(k, 6); if (e in mapv) { c = split(mapv[e], m, " "); for (j = 1; j < c; j += 2) if (val[e, m[j]] != "") line = " " m[j + 1] "=" val[e, m[j]] line } }
     print k line
   }
 }' "${1:-.config}"
