@@ -1,12 +1,14 @@
 // shish (the wasi-tty build, build/wasi-tty/shish-web.wasm) on a real terminal: the JS host of shish (web/wasi-host.js) with
 // the terminal as its input and output.
-//   <runner> tests/wasm/shish-tty.mjs [-c CMD | ARGS...]      SHISH=dir (default ~/Sources/shish)
+//   <runner> tests/wasm/shish-tty.mjs [--db=FILE] [-c CMD | ARGS...]      SHISH=dir (default ~/Sources/shish)
+// --db=FILE keeps the file system in an SQLite file, see vfs-store-dbi.mjs, qjsm only: saved whenever the shell waits
+// for a key and when it ends
 // Runners: qjsm, qjs-sm, qjs-v8, qjs-jsc, qjs-bun (quickjs:os and misc), Node (node:fs and process.stdin).
 // The host's tty is a line discipline written in JS, so the real terminal is raw and every key goes to the guest. The guest
 // runs on the main thread and blocks, so there is no event loop to wait for keys: input is read non-blocking and polled
 // every 5 ms, a changed window size is sent as the ESC [ 8 ; rows ; cols t report the host expects, and Ctrl-C while the
 // guest computes (its interrupted() asks the host) is found by looking at the keys waiting on stdin. The file system is
-// the host's in-memory VFS (empty): `ls /`, `cat file` of the real file system need a VFS over it (TODO.md 22.8).
+// the host's in-memory VFS (empty without --db): `ls /`, `cat file` of the real file system need a VFS over it (TODO.md 22.8).
 const home = (globalThis.process?.env ?? {}).HOME;
 const shish = (globalThis.process?.env ?? {}).SHISH ?? `${home}/Sources/shish`;
 const { createVfs, createHost } = await import(`${shish}/web/wasi-host.js`);
@@ -145,10 +147,15 @@ const input = {
 };
 
 const args = globalThis.scriptArgs?.slice(1) ?? process.argv.slice(2);
+const db = args[0]?.startsWith('--db=') ? args.shift().slice(5) : null;
+const store = db && (await (await import('./vfs-store-dbi.mjs')).dbiStore(db));
+const vfs = createVfs({});
+const snap = await store?.load();
+if(snap) vfs.restore(snap);
 const { readFileSync } = await import(globalThis.process?.versions?.node && !globalThis.Bun ? 'node:fs' : 'fs');
 const wasm = readFileSync(`${shish}/build/wasi-tty/shish-web.wasm`);
 const mod = new WebAssembly.Module(new Uint8Array(wasm.buffer ?? wasm, wasm.byteOffset ?? 0, wasm.byteLength));
-const host = createHost({ vfs: createVfs({}), input, onStdout: (b) => T.write(b), onStderr: (b) => T.write(b) });
+const host = createHost({ vfs, onPersist: store?.save, input, onStdout: (b) => T.write(b), onStderr: (b) => T.write(b) });
 const inst = await host.spawn(mod, { args: ['shish', ...(args.length ? args : ['-i'])], tty: T.tty, env: { PATH: '/bin', HOME: '/', PWD: '/', TERM: globalThis.process?.env?.TERM ?? 'xterm' } });
 let rc = 1;
 T.raw();
@@ -156,5 +163,6 @@ try {
   rc = inst.start();
 } finally {
   T.restore();
+  await store?.close();
 }
 globalThis.process ? process.exit(rc) : (await import('std')).exit(rc);

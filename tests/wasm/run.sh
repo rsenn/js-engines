@@ -16,6 +16,17 @@ tty_check() {
   got=$(bounded "$cmd" "$here/tty.mjs" </dev/null | tail -1)
   case $got in 'rc 0 '*'hi\r\nhi'*) echo "ok   $1 wasi-tty/shish-web.wasm (wasi-host.js)" ;; *) echo "FAIL $1 wasi-tty/shish-web.wasm: $got"; fails=$((fails + 1)) ;; esac
 }
+# the same build with its VFS kept in an SQLite file (shish-tty.mjs --db): written by one run, read by the next; needs
+# the dbi and sqlite modules of qjs-modules, so QuickJS runners only
+db_check() {
+  [ -f "$shish/build/wasi-tty/shish-web.wasm" ] || return
+  d=$(mktemp -d)
+  bounded "$1" "$here/shish-tty.mjs" --db="$d/fs.db" -c 'echo one >keep; echo two >gone' </dev/null
+  bounded "$1" "$here/shish-tty.mjs" --db="$d/fs.db" -c 'rm gone' </dev/null
+  got=$(bounded "$1" "$here/shish-tty.mjs" --db="$d/fs.db" -c 'while read l; do echo "$l"; done <keep; [ -e gone ] || echo removed' </dev/null | tr -d '\r' | tr '\n' ' ')
+  rm -rf "$d"
+  if [ "$got" = 'one removed ' ]; then echo "ok   $1 wasi-tty/shish-web.wasm (VFS in SQLite)"; else echo "FAIL $1 wasi-tty/shish-web.wasm (VFS in SQLite): $got"; fails=$((fails + 1)); fi
+}
 bounded() { timeout 60 systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 "$@" 2>/dev/null; }
 for r in "$@"; do
   for b in emscripten emscripten-all emscripten-shutil; do
@@ -48,5 +59,6 @@ for r in "$@"; do
     done
   fi
   tty_check "$r"
+  db_check "$r"
 done
 [ "$fails" -eq 0 ] && echo "wasm: all ok" || { echo "wasm: $fails failed"; exit 1; }
