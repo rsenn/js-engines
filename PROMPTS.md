@@ -1173,3 +1173,12 @@ make: *** [Makefile:106: stack] Error 1
 ## 2026-12-28 14:20 - roman
 
 let the qjs-modules session do the porting of those files in ~/Sources/qjs-modules to WASI
+
+## 2026-12-28 14:25 - roman
+
+when the target is wasi, then those menuconfig top-level menu's don't make any sense:
+
+   JS engines  --->
+   QuickJS API wrappers  --->
+   Adapters  --->
+   Install the engines as script runners  --->

@@ -9,6 +9,9 @@
 # OBJ -> SMOBJ), so it is set once. An engine build takes tens of minutes to hours: `make stack`
 # only runs it with --engines.
 
+# engines, wrappers, adapters and their installs are native builds: a WASI build has no use for them
+if !MENU_TARGET__WASI
+
 menu "JS engines"
 
 config DRIVER_JOBS
@@ -169,3 +172,5 @@ config INST_txiki__STRIP
 endif
 
 endmenu
+
+endif
