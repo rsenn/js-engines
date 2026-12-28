@@ -57,7 +57,7 @@ config PROJ_modules__MODULE_GPIO
 	default y if MENU_TARGET__AARCH64
 config PROJ_modules__MODULE_WASM
 	bool "wasm: WebAssembly runtime"
-	default n if MENU_TARGET__WASI
+	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
 	default y
 endif
 

@@ -1182,3 +1182,7 @@ when the target is wasi, then those menuconfig top-level menu's don't make any s
    QuickJS API wrappers  --->
    Adapters  --->
    Install the engines as script runners  --->
+
+## 2026-12-28 14:30 - roman
+
+message qjs-module session: when the target is WASI or emscripten, then MODULE_WASM must be OFF
