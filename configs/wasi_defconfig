@@ -1,5 +1,82 @@
-MENU_TARGET__WASI=y
+#
+# Automatically generated file; DO NOT EDIT.
+# js-engines configuration
+#
+
+#
+# QuickJS source
+#
+QUICKJS_ENGINE__vanilla=y
+# QUICKJS_ENGINE__ng is not set
+# BUILD_QUICKJS__AUTO is not set
 BUILD_QUICKJS__ON=y
+# BUILD_QUICKJS__OFF is not set
+QUICKJS_GIT_URL=""
+QUICKJS_SOURCES_ROOT=""
+
+#
+# Target
+#
+# MENU_TARGET__HOST is not set
+# MENU_TARGET__MUSL is not set
+# MENU_TARGET__DIET is not set
+# MENU_TARGET__MINGW is not set
+# MENU_TARGET__TERMUX is not set
+# MENU_TARGET__ANDROID is not set
+# MENU_TARGET__ANDROIDAPP is not set
+# MENU_TARGET__AARCH64 is not set
+# MENU_TARGET__EMSCRIPTEN is not set
+MENU_TARGET__WASI=y
+DRIVER_CONFIGURE="cfg-wasi"
+DRIVER_TOOLCHAIN=""
+DRIVER_PACKAGE=""
+DRIVER_FIND_ROOT=""
 MENU_STATIC=y
-# PROJ_modules__MODULE_WASM is not set
+TOOLCHAIN_PREFIX=""
+
+#
+# Dependencies
+#
+DEPS_BUILD__REQUESTED=y
+# DEPS_BUILD__NONE is not set
+# DEPS_BUILD__CMAKE is not set
+# DEPS_BUILD__ALL is not set
+DEPS_MISSING__FAIL=y
+# DEPS_MISSING__DISABLE is not set
+
+#
+# Projects
+#
+PROJ_modules=y
+PROJ_modules__SOURCE_DIR=""
+PROJ_modules__LINK_STATIC=y
+# PROJ_modules__MODULE_ARCHIVE is not set
+# PROJ_modules__MODULE_MAGIC is not set
+# PROJ_modules__MODULE_MYSQL is not set
+# PROJ_modules__MODULE_PGSQL is not set
+# PROJ_modules__MODULE_SQLITE is not set
+PROJ_modules__MODULE_BCRYPT=y
+PROJ_modules__MODULE_DIGEST=y
 # PROJ_modules__MODULE_SERIAL is not set
+# PROJ_modules__MODULE_GPIO is not set
+PROJ_modules__MODULE_WASM=y
+# PROJ_ffi is not set
+# PROJ_lws is not set
+PROJ_sound=y
+PROJ_sound__SOURCE_DIR=""
+PROJ_sound__MODULE_LABSOUND=y
+PROJ_sound__MODULE_STK=y
+# PROJ_sound__MODULE_PORTAUDIO is not set
+PROJ_sound__MODULE_AUBIO=y
+# PROJ_sound__MODULE_PORTMIDI is not set
+# PROJ_sound__MODULE_SNDFILE is not set
+# PROJ_sound__MODULE_SAMPLERATE is not set
+# PROJ_sound__MODULE_SOUNDTOUCH is not set
+# PROJ_sound__MODULE_RUBBERBAND is not set
+PROJ_sound__BUILD_RUBBERBAND__AUTO=y
+# PROJ_sound__BUILD_RUBBERBAND__ON is not set
+# PROJ_sound__BUILD_RUBBERBAND__OFF is not set
+PROJ_sound__MODULE_SNDOBJ=y
+# PROJ_ort is not set
+# PROJ_nanovg is not set
+# PROJ_debugger is not set
