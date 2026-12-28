@@ -320,3 +320,4 @@
 - `make toolchain-files` writes the cmake files (and clang wrappers) of all detected toolchains into `build/toolchains/`, so `build/` can be deleted and restored; `clang-debian-<suite>` is no longer listed twice
 - `make stack` no longer stops with "see make toolchains" for a gcc cross toolchain that has no `<triple>-pkg-config`
 - `make toolchains` shows the sysroot before the compiler; on a terminal no line wraps: the compiler column is left out when the table is too wide, and longer lines are cut
+- `make toolchains` lists the native gcc too (`x86_64-linux-gnu`, and `i686-linux-gnu` as native 32 bit); a triple that only has a versioned `<triple>-gcc-N` is listed as well

@@ -10,14 +10,15 @@
 #   env ID         print shell assignments (TOOLCHAIN=, PKG_CONFIG=, prefix=, builddir=) for `make stack`
 #
 # Kinds and what is searched:
-#   gcc    <triple>-gcc in PATH, not the host's; sysroot = first of /usr/T/sysroot /opt/T/sysroot /usr/T /opt/T with include/ or usr/lib, used as CMAKE_FIND_ROOT_PATH (aarch64-linux-gnu, i686-linux-gnu, mingw-w64, diet, musl)
+#   gcc    <triple>-gcc in PATH; without <triple>-gcc the newest <triple>-gcc-N is taken; the native ones (the host's, and i686 on x86_64 with
+#          /usr/lib/i386-linux-gnu) have no sysroot and no find root; else sysroot = first of /usr/T/sysroot /opt/T/sysroot /usr/T /opt/T with include/ or usr/lib, used as CMAKE_FIND_ROOT_PATH (aarch64-linux-gnu, i686-linux-gnu, mingw-w64, diet, musl)
 #   clang  a sysroot directory (SYSROOTS, default ~/sysroots/*, and /opt/debian-* (or $DEBIAN_SYSROOT_DIR/debian-*) from tools/sysroot/debian-sysroot.sh) with usr/lib, built with the host clang --target and lld;
 #          the triple comes from usr/lib/<triple>/ (the Pi copy of tools/sysroot/sysroot.sh)
 #   ndk    Android NDKs with build/cmake/android.toolchain.cmake (r18+; NDK_DIRS, default /opt/*ndk*, SDK ndk/*, $ANDROID_NDK_HOME); older ones (r6b, r10e, r11c here) have no cmake toolchain and are skipped: one entry per ABI at API ANDROID_API (24)
 #   emscripten  $EMSDK, /opt/emsdk: Emscripten.cmake
 #   wasi   WASI_SDK (default /opt/wasi-sdk): wasi-sdk-p1.cmake (preview 1, the default) and the others
 #   musl   musl-gcc in PATH (host architecture, static)
-# The host's own gcc/clang is not listed: a host build needs no toolchain file.
+# The host's clang is not listed on its own.
 #
 # Not detected (no way to tell): a Termux sysroot is bionic and needs an NDK compiler; use the `ndk` entries with
 # CMAKE_FIND_ROOT_PATH of that sysroot (see the remote-targets skill, cfg-termux). CROSS_FIND_ROOT (DRIVER_FIND_ROOT in the menu) is appended to the
@@ -31,17 +32,28 @@ host=$(gcc -dumpmachine 2>/dev/null || echo x86_64-linux-gnu)
 api=${ANDROID_API:-24}
 sysroots=${SYSROOTS:-$HOME/sysroots}
 
+# built and run on this machine: the host itself, and 32 bit x86 when its multiarch libraries are there
+native() { [ "$1" = "$host" ] || { [ "$1" = i686-linux-gnu ] && [ "${host%%-*}" = x86_64 ] && [ -d /usr/lib/i386-linux-gnu ]; }; }
+
+# the unversioned gcc of every triple, else its newest versioned one
+gccs() {
+  { ls /usr/bin/*-gcc /usr/local/bin/*-gcc 2>/dev/null
+    ls /usr/bin/*-linux-gnu*-gcc-[0-9]* /usr/local/bin/*-linux-gnu*-gcc-[0-9]* 2>/dev/null | sort -rV
+  } | awk '{ t = $0; sub(/.*\//, "", t); sub(/-gcc(-[0-9.]+)?$/, "", t) } !seen[t]++'
+}
+
 row() { printf '%s\t%s\t%s\t%s\t%s\n' "$@"; }
 
 list() {
   # gcc cross compilers
-  for c in /usr/bin/*-gcc /usr/local/bin/*-gcc; do
+  for c in $(gccs); do
     [ -x "$c" ] || continue
-    t=$(basename "$c" -gcc)
-    case $t in $host|*-posix|*-win32|"") continue ;; esac
+    t=$(basename "$c"); t=${t%-gcc*}
+    case $t in *-posix|*-win32|"") continue ;; esac
     case $t in *-*) ;; *) continue ;; esac
     sr=-
     for d in /usr/$t/sysroot /opt/$t/sysroot /usr/$t /opt/$t; do [ -d "$d/include" ] || [ -d "$d/usr/include" ] || [ -d "$d/usr/lib" ] && { sr=$d; break; }; done
+    ! native "$t" || sr=-
     row "$t" gcc "$t" "$c" "$sr"
   done | sort -u
   # clang against a sysroot copy
@@ -87,10 +99,29 @@ gen() {
     gcc)
       arch=${triple%%-*}; os=Linux
       case $triple in *mingw*) os=Windows ;; esac
+      # g++ with the same prefix and version suffix as gcc
+      cxx=${cc%-gcc*}-g++${cc##*-gcc}
+      if native "$triple"; then
+        { if [ "$triple" != "$host" ]; then
+            echo "set(CMAKE_SYSTEM_NAME Linux)"
+            echo "set(CMAKE_SYSTEM_PROCESSOR $arch)"
+            echo "set(CMAKE_LIBRARY_ARCHITECTURE i386-linux-gnu)"
+          fi
+          echo "set(CMAKE_C_COMPILER $cc)"
+          # named even when missing: cmake must not fall back to the g++ of another architecture
+          echo "set(CMAKE_CXX_COMPILER $cxx)"
+          # a 32 bit gcc links with the 64 bit ld, which cannot load the compiler's 32 bit LTO plugin
+          if [ "$triple" != "$host" ] && [ "$(od -An -j4 -N1 -tu1 "$(readlink -f "$cc")" | tr -d ' ')" = 1 ]; then
+            for k in EXE SHARED MODULE; do echo "set(CMAKE_${k}_LINKER_FLAGS_INIT \"-fno-use-linker-plugin\")"; done
+          fi
+          [ -z "${CROSS_FIND_ROOT:-}" ] || echo "list(APPEND CMAKE_PREFIX_PATH $CROSS_FIND_ROOT)"
+        } >"$out"
+        echo "$out"; return
+      fi
       { echo "set(CMAKE_SYSTEM_NAME $os)"
         echo "set(CMAKE_SYSTEM_PROCESSOR $arch)"
         echo "set(CMAKE_C_COMPILER $cc)"
-        [ -x "${cc%-gcc}-g++" ] && echo "set(CMAKE_CXX_COMPILER ${cc%-gcc}-g++)"
+        [ -x "$cxx" ] && echo "set(CMAKE_CXX_COMPILER $cxx)"
         [ "$os" = Windows ] && [ -x "${cc%-gcc}-windres" ] && echo "set(CMAKE_RC_COMPILER ${cc%-gcc}-windres)"
         [ "$sr" != - ] && echo "set(CMAKE_FIND_ROOT_PATH $sr${CROSS_FIND_ROOT:+;$CROSS_FIND_ROOT})"
         echo "set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)"

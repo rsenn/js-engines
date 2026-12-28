@@ -1136,3 +1136,7 @@ because  ~/Sources/js-engines/build/ is for generated files only, i removed the 
 ## 2026-12-28 11:37 - roman
 
 [Image #1] on this make toolchains , swap colunms 4 & 5 ... don't show column 5 if terminal width is too small (when it would wrap) ... never let it wrap when outputting to a terminal
+
+## 2026-12-28 11:41 - roman
+
+'make toolchains'  doesn't show my native x86_64-linux-gnu and i686-linux-gnu toolchains.. it should list them too

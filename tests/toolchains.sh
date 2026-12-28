@@ -9,6 +9,19 @@ TOOLCHAIN_DIR=$tmp bash "$top/tools/kconfig/toolchains.sh" gen-all >/dev/null
 for id in $ids; do
   [ -s "$tmp/$id.cmake" ] || { echo "FAIL: no $id.cmake" >&2; exit 1; }
 done
+host=$(gcc -dumpmachine)
+if [ -x "/usr/bin/$host-gcc" ]; then
+  [ -s "$tmp/$host.cmake" ] || { echo "FAIL: native $host not listed" >&2; exit 1; }
+  ! grep -q CMAKE_SYSTEM_NAME "$tmp/$host.cmake" || { echo "FAIL: native file cross compiles" >&2; exit 1; }
+  mkdir "$tmp/p"; printf 'cmake_minimum_required(VERSION 3.16)\nproject(p C CXX)\n' >"$tmp/p/CMakeLists.txt"
+  cmake -S "$tmp/p" -B "$tmp/p/b" -DCMAKE_TOOLCHAIN_FILE="$tmp/$host.cmake" >/dev/null || { echo "FAIL: native configure" >&2; exit 1; }
+fi
+if [ -d /usr/lib/i386-linux-gnu ] && ids_has=$(echo "$ids" | grep -x i686-linux-gnu); then
+  mkdir "$tmp/m"; printf 'cmake_minimum_required(VERSION 3.16)\nproject(m C)\nadd_executable(m m.c)\n' >"$tmp/m/CMakeLists.txt"
+  echo 'int main(void) { return sizeof(void*) != 4; }' >"$tmp/m/m.c"
+  { cmake -S "$tmp/m" -B "$tmp/m/b" -DCMAKE_TOOLCHAIN_FILE="$tmp/$ids_has.cmake" && cmake --build "$tmp/m/b" && "$tmp/m/b/m"; } >/dev/null ||
+    { echo "FAIL: i686 build" >&2; exit 1; }
+fi
 echo "ok: toolchain files"
 
 # `show` swaps the last two columns and, on a terminal, never prints a line wider than it
