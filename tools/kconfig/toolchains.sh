@@ -1,9 +1,10 @@
 #!/bin/bash
-# toolchains.sh list | gen ID [OUTFILE] | env ID - find the cross compilers and sysroots on this machine and
+# toolchains.sh list | gen ID [OUTFILE] | gen-all | env ID - find the cross compilers and sysroots on this machine and
 # write a cmake toolchain file for one of them.
 #
 #   list           one line per toolchain found: ID, KIND, TRIPLE, COMPILER, SYSROOT (tab separated, - for none)
 #   gen ID [FILE]  write the cmake toolchain file of ID (default build/toolchains/ID.cmake), print its path
+#   gen-all        write the files of every detected toolchain (with the clang compiler and pkg-config wrappers)
 #   env ID         print shell assignments (TOOLCHAIN=, PKG_CONFIG=, prefix=, builddir=) for `make stack`
 #
 # Kinds and what is searched:
@@ -48,7 +49,7 @@ list() {
       t=$(ls "$s/usr/lib" 2>/dev/null | grep -E -- '-linux-gnu(eabihf)?$' | head -1)
       [ -n "$t" ] || continue
       row "clang-$(basename "$s")" clang "$t" "$(command -v clang)" "$s"
-    done
+    done | awk '!seen[$0]++'
   fi
   # android NDKs
   for n in ${ANDROID_NDK_HOME:-} ${NDK_DIRS:-/opt/*ndk* /opt/*/ndk/* /opt/*/Sdk/ndk/* ${ANDROID_SDK_ROOT:+$ANDROID_SDK_ROOT/ndk/*} $HOME/Android/Sdk/ndk/*}; do
@@ -174,8 +175,17 @@ envs() {
   esac
 }
 
+# everything under build/ may be deleted at any time: this puts all toolchain files back
+genall() {
+  list | cut -f1 | while read -r id; do
+    envs "$id" >/dev/null || exit 1
+    echo "$outdir/$id.cmake"
+  done
+}
+
 case ${1:-} in
   list) list ;;
+  gen-all) genall ;;
   gen) [ $# -ge 2 ] || { echo "usage: $0 gen ID [FILE]" >&2; exit 2; }; shift; gen "$@" ;;
   env) [ $# -ge 2 ] || { echo "usage: $0 env ID" >&2; exit 2; }; envs "$2" ;;
   *) sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;

@@ -35,7 +35,7 @@ After a change of the menu itself run `make check-config`. A named configuration
 
 A sysroot with glibc 2.31 (`/opt/debian-bullseye`) keeps the modules free of newer glibc symbols. `make toolchains` lists it as
 `clang-debian-bullseye` (host clang with `--target`, `--sysroot` and lld). Set `DRIVER_TOOLCHAIN` to that id; `make stack` writes
-`build/toolchains/<id>.cmake` and a pkg-config that only looks into the sysroot.
+`build/toolchains/<id>.cmake` and a pkg-config that only looks into the sysroot. `make toolchain-files` writes the files of all toolchains again, for example after `build/` was deleted.
 
 1. `make sysroot-bullseye` (debootstrap, needs root, run it yourself) creates `/opt/debian-bullseye` with the `-dev` packages of the stack.
 2. `bash tools/sysroot/debian-sysroot.sh -u` installs the package list into an existing sysroot (apt in a chroot, then chown and relink). The list

@@ -73,9 +73,11 @@ check-config:
 apk:
 	@bash android-app/build-apk.sh
 
-.PHONY: toolchains toolchain-file
+.PHONY: toolchains toolchain-file toolchain-files
 toolchains:
 	@bash $(KCONFIG_DIR)/toolchains.sh list | column -t -s '	'
+toolchain-files:
+	@bash $(KCONFIG_DIR)/toolchains.sh gen-all
 toolchain-file:
 	@bash $(KCONFIG_DIR)/toolchains.sh gen $(TC)
 

@@ -1126,3 +1126,9 @@ push the two commits
 ## 2026-12-27 23:20 - roman
 
 commit the js-engines changes
+
+## 2026-12-28 11:34 - roman
+
+we are missing ~/Sources/js-engines/build/toolchains/clang-debian-bullseye.cmake  and some others (clang-pi.cmake  i think)
+
+because  ~/Sources/js-engines/build/ is for generated files only, i removed the  ~/Sources/js-engines/build/toolchains/ direectory....  js-engines's cmake toolchain files must not be in ./build/toolchains/ , they should be in another directory ... OR we should have a generator that makes them and puts them into  ~/Sources/js-engines/build/toolchains/
