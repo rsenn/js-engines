@@ -827,3 +827,13 @@ The fork's engine built with `-sMAIN_MODULE=1` `dlopen`ed a one-function module 
   files and persists, with the package source unmodified and the reopen workaround above still in the calling script.
 - `bjson.write` alone rejects `Map`, `Set`, `RegExp`, `Error`, `DataView` and getters; the codec is why `node:v8`
   keeps them.
+
+## Cosmopolitan builds stall: Wine takes the APE binaries (2026-12-28)
+
+- Symptom: `cmake` (or `make`) with cosmocc hangs; `ps` shows `start.exe /exec .../cosmocc/bin/fixupobj`.
+- Cause: APE files start with `MZ`, so the `wine` binfmt handler matches them too. The handler registered last wins,
+  and `binfmt-support.service` registers `wine` after `systemd-binfmt.service` has registered `APE`.
+- Fix (installed on this machine): `/etc/systemd/system/binfmt-support.service.d/ape-after-wine.conf` with
+  `ExecStartPost=/usr/lib/systemd/systemd-binfmt /etc/binfmt.d/APE.conf`.
+- Check: `ls -U /proc/sys/fs/binfmt_misc | grep -x -e APE -e wine` must list `APE` first. A wine package upgrade
+  re-registers `wine` and breaks the order: `sudo systemctl restart binfmt-support`.

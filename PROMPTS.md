@@ -1190,3 +1190,9 @@ message qjs-module session: when the target is WASI or emscripten, then MODULE_W
 ## 2026-12-28 14:35 - roman
 
 fix  builddir=$PWD/build/wasi make stack STACKFLAGS="--build" 2>&1 |tee stack.log   [Image #6]  for txiki.js
+
+## 2026-12-28 15:00 - roman
+
+roman@gniltag:(~/Sources/js-engines) $ pgrep -af cmake.*cosmo
+2180218 cmake build/cosmopolitan
+  cosmopolitan builds often stall during cmake, please investigate and fix
