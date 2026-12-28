@@ -5,6 +5,9 @@ compatibility layer (`qjs-api-wrap/`), and on Bun, Node and Deno through an N-AP
 the engine build scripts (`build-*.sh`), the runtime/module matrix (`matrix/`, `docs/`) and the `make menuconfig` stack
 configuration (`Config.in`, `tools/kconfig/`).
 
+Read `INDEX.md` first to find code. Update the indexes (`INDEX.md`, `*/INDEX.md`) when you add, move or remove a
+file they name.
+
 Where things are written down:
 
 | File | Holds |

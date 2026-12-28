@@ -331,3 +331,4 @@
 - host setup: cosmocc builds no longer stall in cmake on this workstation (Wine claimed the APE toolchain binaries); cause and fix in `NOTES.md`
 - `builddir=DIR make stack` configures each project into `DIR/qjs-<name>`: all of them went into `DIR` itself and the second stopped with "does not match the source"; `build` and `host` from your shell are ignored
 - `make menuconfig`, WASI target: "link qjs-sound's labsound, stk and sndobj into qjsm" (on by default when qjs-sound is enabled); `make stack --build` builds qjs-sound first and `qjsm.wasm` can import the three modules (about 19.8 MB instead of 2.7 MB). A C++ exception thrown inside them ends `qjsm` instead of raising a JavaScript exception
+- the source tree is indexed: `INDEX.md` (and one in `qjs-api-wrap/`, `tools/`, `tests/`, `docs/`) leads to files by task and symbol; `README.md` is shorter, says how the parts fit together and no longer claims that the wrappers do not compile

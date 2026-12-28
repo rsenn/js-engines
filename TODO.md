@@ -595,7 +595,7 @@ Asked: run shish's WASM builds (`~/Sources/shish/build/{emscripten,emscripten-al
 - [ ] `docs/script-runners.md` says 93 wrapper checks, `ChangeLog` says 99: re-run and correct
 - [ ] performance page: measure QuickJS against each engine, including the cost of a native call; until then the
       site says "JIT engines", not "faster"
-- [ ] `README.md` still says the wrappers do not compile; update it
+- [x] `README.md` still says the wrappers do not compile; update it
 - [ ] run the wrapper tests (`qjs-api-wrap/*.mk test`); Node and Deno import 51/51 modules (2026-12-24)
 - [ ] publish: commit and push these docs before syncing the site, the pages link to them on GitHub
 - [x] exotic classes on the N-API adapter (`tests/adapter/exotic.mjs`); not done: the `get_prototype`,
