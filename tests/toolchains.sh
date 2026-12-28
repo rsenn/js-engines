@@ -16,9 +16,10 @@ if [ -x "/usr/bin/$host-gcc" ]; then
   mkdir "$tmp/p"; printf 'cmake_minimum_required(VERSION 3.16)\nproject(p C CXX)\n' >"$tmp/p/CMakeLists.txt"
   cmake -S "$tmp/p" -B "$tmp/p/b" -DCMAKE_TOOLCHAIN_FILE="$tmp/$host.cmake" >/dev/null || { echo "FAIL: native configure" >&2; exit 1; }
 fi
-if [ -d /usr/lib/i386-linux-gnu ] && ids_has=$(echo "$ids" | grep -x i686-linux-gnu); then
-  mkdir "$tmp/m"; printf 'cmake_minimum_required(VERSION 3.16)\nproject(m C)\nadd_executable(m m.c)\n' >"$tmp/m/CMakeLists.txt"
+if [ -d /usr/lib/i386-linux-gnu ] && ids_has=$(echo "$ids" | grep -x i686-linux-gnu) && ls /usr/bin/i686-linux-gnu-g++* >/dev/null 2>&1; then
+  mkdir "$tmp/m"; printf 'cmake_minimum_required(VERSION 3.16)\nproject(m C CXX)\nadd_executable(m m.c x.cpp)\n' >"$tmp/m/CMakeLists.txt"
   echo 'int main(void) { return sizeof(void*) != 4; }' >"$tmp/m/m.c"
+  printf '#include <string>\nstd::string x("x");\n' >"$tmp/m/x.cpp"
   { cmake -S "$tmp/m" -B "$tmp/m/b" -DCMAKE_TOOLCHAIN_FILE="$tmp/$ids_has.cmake" && cmake --build "$tmp/m/b" && "$tmp/m/b/m"; } >/dev/null ||
     { echo "FAIL: i686 build" >&2; exit 1; }
 fi

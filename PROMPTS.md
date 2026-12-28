@@ -1140,3 +1140,7 @@ because  ~/Sources/js-engines/build/ is for generated files only, i removed the 
 ## 2026-12-28 11:41 - roman
 
 'make toolchains'  doesn't show my native x86_64-linux-gnu and i686-linux-gnu toolchains.. it should list them too
+
+## 2026-12-28 11:48 - roman
+
+sudo apt install g++-16-i686-linux-gnu:i386

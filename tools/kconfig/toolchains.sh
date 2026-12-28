@@ -101,6 +101,11 @@ gen() {
       case $triple in *mingw*) os=Windows ;; esac
       # g++ with the same prefix and version suffix as gcc
       cxx=${cc%-gcc*}-g++${cc##*-gcc}
+      if [ ! -x "$cxx" ]; then
+        # only g++-N installed: N is the version the gcc link points to
+        real=$(readlink -f "$cc")
+        [ -x "${cc%-gcc*}-g++${real##*-gcc}" ] && cxx=${cc%-gcc*}-g++${real##*-gcc}
+      fi
       if native "$triple"; then
         { if [ "$triple" != "$host" ]; then
             echo "set(CMAKE_SYSTEM_NAME Linux)"
