@@ -676,7 +676,7 @@ The browser build does not have a live file system: `web/wasi-host.js` keeps a t
 - [ ] Targets `emscripten` and `wasi` of the menu: build quickjs and every enabled qjs-* statically (`.a` / objects)
   and link them into one `qjsm.wasm` (or `qjs.wasm`) in a final step of `make stack --build`. Notes: the shared cmake
   `QuickJSModule.cmake` already forces static modules for WASI/Emscripten; see `quickjs-native-bindings/build.md`.
-- [ ] `configs/wasi_defconfig`: the configuration and its dry run are fine, but the build fails in
+- [ ] (delegated 2026-12-28 to the `qjs-modules` session: WASI port) `configs/wasi_defconfig`: the configuration and its dry run are fine, but the build fails in
   qjs-modules (2026-12-28): `src/buffer-utils.c:597` uses `mmap`, `src/child-process.c` includes `sys/wait.h`,
   `src/compat/glob.c:369` calls `getuid`; more may follow (`cmake --build ... -- -k`). With `MODULE_WASM` on, `wasm3`
   also fails to link (`clock` undefined, needs `-lwasi-emulated-process-clocks`).

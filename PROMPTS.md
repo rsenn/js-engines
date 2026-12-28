@@ -1169,3 +1169,7 @@ please fix:
 --- stack
 qjs-modules: configured, but no build directory found
 make: *** [Makefile:106: stack] Error 1
+
+## 2026-12-28 14:20 - roman
+
+let the qjs-modules session do the porting of those files in ~/Sources/qjs-modules to WASI
