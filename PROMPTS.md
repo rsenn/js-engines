@@ -1144,3 +1144,19 @@ because  ~/Sources/js-engines/build/ is for generated files only, i removed the 
 ## 2026-12-28 11:48 - roman
 
 sudo apt install g++-16-i686-linux-gnu:i386
+
+## 2026-12-28 13:49 - roman
+
+quickjs and qjs-* modules can be compiled to WASM and then be linked into a qjs.wasm or qjsm.wasm binary .... for this a big static link across projects has to be done (look in /home/roman/Sources/rsenn/skills/quickjs-native-bindings/ , there should be some info) .... if we select "emscripten" or "wasi" under "Taregt" in menuconfig, then we should build quickjs and all qjs-* statically  (so we get .a or .obj) in the end we link them to one big .wasm)
+
+## 2026-12-28 13:50 - roman
+
+make me a configs/wasi_defconfig for WASI
+
+## 2026-12-28 13:52 - roman
+
+everything under Projects in menuconfig (qjs-*) needs a "existing <name> source directory" option
+
+## 2026-12-28 13:55 - roman
+
+and there is a wrong directory  /home/roman/Sources/quickjs/qjs-modules  [Image #2] assume project-directories are siblings of /home/roman/Sources/js-engines

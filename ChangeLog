@@ -321,3 +321,6 @@
 - `make stack` no longer stops with "see make toolchains" for a gcc cross toolchain that has no `<triple>-pkg-config`
 - `make toolchains` shows the sysroot before the compiler; on a terminal no line wraps: the compiler column is left out when the table is too wide, and longer lines are cut
 - `make toolchains` lists the native gcc too (`x86_64-linux-gnu`, and `i686-linux-gnu` as native 32 bit); a triple that only has a versioned `<triple>-gcc-N` is listed as well
+- `make menuconfig`: every qjs-* project has an "existing qjs-<name> source directory" option (`PROJ_<p>__SOURCE_DIR`)
+- `make stack`, `make check-config` and the Termux bundle script look for the qjs-* sources in `~/Sources` by default (was `~/Sources/quickjs`); `QJS_SRC` still overrides
+- `configs/wasi_defconfig` (`make wasi_defconfig`): a static WASI build of qjs-modules

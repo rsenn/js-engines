@@ -6,6 +6,7 @@
 #   wrap-v8 V8OUT=/x check                           make -f qjs-api-wrap/v8.mk with these arguments
 #   install-spidermonkey NAME=x STRIP=1              tools/kconfig/install-engine.sh with these arguments (prefix: `driver install_prefix=`)
 #   qjs-<p> -DWITH_SSL=ON ...                        only to that project's cmake call
+#   source qjs-<p> DIR                               PROJ_<p>__SOURCE_DIR: the existing source directory of that project
 # The steps come in the order of the menu: engines, wrappers, installs of the engines, projects.
 # Naming (see README.md): a plain bool is -DNAME=ON, a string keeps its value, NAME__VALUE in a
 # choice is -DNAME=VALUE, PROJ_<p> switches a project on, PROJ_<p>__<VAR> is -D<VAR> for it,
@@ -40,6 +41,7 @@ k ~ /^INST_/ {
 k ~ /^PROJ_[a-z0-9]+$/ { if (v == "y") step("qjs-" substr(k, 6)); next }
 k ~ /^PROJ_/ {
   n3 = split(substr(k, 6), p, "__"); e = p[1]; var = p[2]
+  if (var == "SOURCE_DIR") { if (v != "") srcdir["qjs-" e] = v; next }
   if (n3 == 3) { if (v == "y" && p[3] != "AUTO") arg("qjs-" e, "-D" var "=" p[3]); next }  # choice member: AUTO is the default
   if (v == "y") arg("qjs-" e, "-D" var "=ON"); else if (v != "") arg("qjs-" e, "-D" var "=" v)
   next }
@@ -54,5 +56,6 @@ END {
     k = order[i]; line = a[k]
     if (k ~ /^wrap-/) { e = substr(k, 6); if (e in mapv) { c = split(mapv[e], m, " "); for (j = 1; j < c; j += 2) if (val[e, m[j]] != "") line = " " m[j + 1] "=" val[e, m[j]] line } }
     print k line
+    if (k in srcdir) print "source " k " " srcdir[k]
   }
 }' "${1:-.config}"

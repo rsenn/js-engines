@@ -13,7 +13,7 @@ Facts and the traps found on the way: `NOTES.md` ("Termux stack, cross build fro
 | Termux sysroot copy | `~/sysroots/termux/usr` (`make sysroot-termux`, refresh by hand after `pkg upgrade` on the phone) |
 | OpenCV 5.1 for Termux | staged in `/opt/opencv-5.1.0-aarch64-termux-stage` (`build-opencv.sh termux-cross` in qjs-opencv) |
 | `cfg-termux` | `~/Sources/c-utils/cfg.sh` |
-| qjs-* checkouts | `~/Sources/quickjs/qjs-*` |
+| qjs-* checkouts | `~/Sources/qjs-*` |
 
 ## Build
 
@@ -26,7 +26,7 @@ make all                               # configure + build each project, build/t
 make install DESTDIR=build/stage-termux    # also install into DESTDIR (no root needed)
 ```
 
-Result: ELF aarch64 `.so` files with RUNPATH `/data/data/com.termux/files/usr/lib` in `~/Sources/quickjs/qjs-*/build/termux`.
+Result: ELF aarch64 `.so` files with RUNPATH `/data/data/com.termux/files/usr/lib` in `~/Sources/qjs-*/build/termux`.
 Run the long steps under a memory limit (CLAUDE.md, "Running things safely").
 
 ## What the Termux config models

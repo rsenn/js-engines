@@ -12,7 +12,7 @@
 #
 # Result: build/android-app/qjs-app.apk (signed with a debug key, debuggable).
 #
-#   NDK=/opt/android-ndk-r27c   ANDROID_API=24   ANDROID_SDK_ROOT=/opt/Android/Sdk   JAVA_HOME=...   QJS_SRC=~/Sources/quickjs
+#   NDK=/opt/android-ndk-r27c   ANDROID_API=24   ANDROID_SDK_ROOT=/opt/Android/Sdk   JAVA_HOME=...   QJS_SRC=~/Sources
 #   TARGET_SDK=30               the targetSdkVersion of the manifest
 #   CONFIG=file                 the menu config whose enabled projects are packed (default .config)
 #   build-apk.sh BUILD_DIR...   use these build directories instead

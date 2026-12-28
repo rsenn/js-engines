@@ -670,3 +670,14 @@ The browser build does not have a live file system: `web/wasi-host.js` keeps a t
   `node:v8` tests pass. Committed and pushed in qjs-modules (435d016e, 7e19539b).
 - [ ] 27.3 `~/Sources/wild-beauty/lib/rpc.js` to use the codec: handed to the `wild-beauty` session (2026-12-27), its
   work now.
+
+## 27. WASM: one static qjs.wasm / qjsm.wasm (user 2026-12-28)
+
+- [ ] Targets `emscripten` and `wasi` of the menu: build quickjs and every enabled qjs-* statically (`.a` / objects)
+  and link them into one `qjsm.wasm` (or `qjs.wasm`) in a final step of `make stack --build`. Notes: the shared cmake
+  `QuickJSModule.cmake` already forces static modules for WASI/Emscripten; see `quickjs-native-bindings/build.md`.
+- [ ] `configs/wasi_defconfig`: the configuration and its dry run are fine, but no finished build yet:
+  `make wasi_defconfig && make stack STACKFLAGS=--build`.
+- [ ] `make menuconfig BR2_CONFIG=file` is silently ignored: the `Makefile` always uses `.config` (user hit it
+  2026-12-28).
+- [ ] `make check-config` reports STALE `QUICKJS_GIT_URL` (seen 2026-12-28).

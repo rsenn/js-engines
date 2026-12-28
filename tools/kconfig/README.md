@@ -59,7 +59,7 @@ How the selectors map to what the projects accept (checked with `make check-conf
 ## The driver (`make stack`)
 
 Plan -> commands: `make cmake-args` is the plan, `stack.sh` executes it in menu order and stops at the first
-failure. `QJS_SRC` (default `~/Sources/quickjs`) holds the `qjs-<name>` directories, `CFG_SH` the files that define
+failure. `QJS_SRC` (default `~/Sources`) holds the `qjs-<name>` directories, each project's "existing source directory" option (`PROJ_<p>__SOURCE_DIR`) overrides it, `CFG_SH` the files that define
 the helpers (default `~/Sources/c-utils/cfg.sh`, then `~/Sources/shish/cfg-cmake.sh`; the first one that defines the
 helper is used). The helper configures into `build/<host>` of the project and prints `builddir=...`, which `--build`
 and `--install` use. Limits: a -D value with a space does not work (arguments are split at spaces); a project that

@@ -7,7 +7,7 @@
 #   --stack      first run the stack for Termux: make termux_defconfig, make stack --build --only opencv,sound, then put the
 #                host .config back (the file is saved to .config.keep during the run)
 #   --modules    the module names to bundle (default "opencv aubio"); each is looked up as build/termux/<name>.so in the qjs-*
-#                project that makes it (QJS_SRC, default ~/Sources/quickjs)
+#                project that makes it (QJS_SRC, default ~/Sources)
 #   --adapter    a directory with libqjs-sm.so and qjs-sm for aarch64 Android (spidermonkey.mk, built natively on the phone
 #                or cross with the NDK): then the bundle is packed too (make-bundle.sh)
 #   --out, --name  where (default build/bundle) and what (default qjs-sm-termux-stack) the bundle is called
@@ -20,7 +20,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
-src=${QJS_SRC:-$HOME/Sources/quickjs}
+src=${QJS_SRC:-$HOME/Sources}
 ocv=${OPENCV_STAGE:-/opt/opencv-5.1.0-aarch64-termux-stage/data/data/com.termux/files/usr/opt/opencv-5.1.0}
 dry=0; stack=0; modules="opencv aubio"; adapter=; out=$top/build/bundle; name=qjs-sm-termux-stack
 while [ $# -gt 0 ]; do

@@ -18,14 +18,14 @@
 # fails on unmodelled switches. Variables defined by an include() of a file outside
 # CMakeLists.txt and cmake/ are not seen.
 #
-# QJS_SRC    (default ~/Sources/quickjs) holds the qjs-<name> directories
+# QJS_SRC    (default ~/Sources) holds the qjs-<name> directories
 # QJS_CANON  (default ~/Sources/rsenn/skills/quickjs-native-bindings/cmake) canonical cmake files
 # tools/kconfig/check-options.ignore: lines "<qjs-name|*> NAME  # reason" silence a finding.
 
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
-src=${QJS_SRC:-$HOME/Sources/quickjs}
+src=${QJS_SRC:-$HOME/Sources}
 canon=${QJS_CANON:-$HOME/Sources/rsenn/skills/quickjs-native-bindings/cmake}
 menu=$top/Config.qjs-projects.in
 glob=$top/Config.in
@@ -69,7 +69,7 @@ ignored() {  # ignored PROJECT NAME
 
 menu_items=$(awk '
   /^config PROJ_[a-z0-9]+$/ { sub(/^config PROJ_/, ""); print $0 }
-  /^config PROJ_[a-z0-9]+__/ { s = $2; sub(/^PROJ_/, "", s); split(s, a, "__"); print a[1], a[2] }' "$menu")
+  /^config PROJ_[a-z0-9]+__/ { s = $2; sub(/^PROJ_/, "", s); split(s, a, "__"); if (a[2] != "SOURCE_DIR") print a[1], a[2] }' "$menu")
 # projects that depend on MENU_BLACKLISTED are switched off for now: not checked
 blacklisted=$(awk '/^config / { cur = $2 } /depends on MENU_BLACKLISTED/ && cur ~ /^PROJ_[a-z0-9]+$/ { print substr(cur, 6) }' "$menu")
 menu_items=$(printf '%s\n' "$menu_items" | awk -v bl="$blacklisted" 'BEGIN { n = split(bl, a, "\n"); for (i = 1; i <= n; i++) skip[a[i]] = 1 } !($1 in skip)')

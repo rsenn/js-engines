@@ -16,6 +16,10 @@ config PROJ_modules
 	bool "qjs-modules"
 	default y
 if PROJ_modules
+config PROJ_modules__SOURCE_DIR
+	string "existing qjs-modules source directory"
+	help
+	  Empty: qjs-modules in $QJS_SRC (default ~/Sources).
 config PROJ_modules__LINK_STATIC
 	bool "LINK_STATIC: link statically"
 	default y if MENU_STATIC
@@ -59,6 +63,10 @@ endif
 config PROJ_ffi
 	bool "qjs-ffi"
 if PROJ_ffi
+config PROJ_ffi__SOURCE_DIR
+	string "existing qjs-ffi source directory"
+	help
+	  Empty: qjs-ffi in $QJS_SRC (default ~/Sources).
 config PROJ_ffi__ENABLE_TCC
 	bool "ENABLE_TCC: compile C from JS with the embedded TinyCC"
 endif
@@ -67,6 +75,10 @@ config PROJ_lws
 	bool "qjs-lws"
 	select PROJ_modules
 if PROJ_lws
+config PROJ_lws__SOURCE_DIR
+	string "existing qjs-lws source directory"
+	help
+	  Empty: qjs-lws in $QJS_SRC (default ~/Sources).
 config PROJ_lws__BUILD_STATIC
 	bool "BUILD_STATIC: build static libraries"
 	default y if MENU_STATIC
@@ -91,6 +103,10 @@ config PROJ_opencv
 	bool "qjs-opencv"
 	depends on !MENU_TARGET__WASI
 if PROJ_opencv
+config PROJ_opencv__SOURCE_DIR
+	string "existing qjs-opencv source directory"
+	help
+	  Empty: qjs-opencv in $QJS_SRC (default ~/Sources).
 config PROJ_opencv__OPENCV_PREFIX
 	string "OPENCV_PREFIX: OpenCV install prefix"
 	help
@@ -167,6 +183,10 @@ config PROJ_sound
 	bool "qjs-sound"
 	select PROJ_modules
 if PROJ_sound
+config PROJ_sound__SOURCE_DIR
+	string "existing qjs-sound source directory"
+	help
+	  Empty: qjs-sound in $QJS_SRC (default ~/Sources).
 # MODULE_<NAME>: ON builds the module, and its library when that is missing (a configure error when it
 # cannot); OFF drops it. Always passed on explicitly, never chosen by which libraries are installed.
 # Where a library comes from is BUILD_<LIB> (AUTO/ON/OFF, made at configure time, not modelled).
@@ -216,6 +236,10 @@ config PROJ_ort
 	bool "qjs-ort"
 	select PROJ_modules
 if PROJ_ort
+config PROJ_ort__SOURCE_DIR
+	string "existing qjs-ort source directory"
+	help
+	  Empty: qjs-ort in $QJS_SRC (default ~/Sources).
 # ONNX Runtime: cmake/FindONNXRuntime.cmake looks at ORT_PREFIX, then pkg-config, then
 # third_party/onnxruntime-* of the project, which tools/fetch-onnxruntime.sh fills.
 config PROJ_ort__ORT_PREFIX
@@ -227,11 +251,21 @@ endif
 
 config PROJ_nanovg
 	bool "qjs-nanovg"
+if PROJ_nanovg
+config PROJ_nanovg__SOURCE_DIR
+	string "existing qjs-nanovg source directory"
+	help
+	  Empty: qjs-nanovg in $QJS_SRC (default ~/Sources).
+endif
 
 config PROJ_glfw
 	bool "qjs-glfw"
 	depends on !MENU_TARGET__WASI
 if PROJ_glfw
+config PROJ_glfw__SOURCE_DIR
+	string "existing qjs-glfw source directory"
+	help
+	  Empty: qjs-glfw in $QJS_SRC (default ~/Sources).
 config PROJ_glfw__BUILD_GLFW
 	bool "BUILD_GLFW: build GLFW from source"
 config PROJ_glfw__USE_GL3W
@@ -243,11 +277,29 @@ config PROJ_imgui
 	depends on MENU_BLACKLISTED
 	depends on !MENU_TARGET__WASI
 	select PROJ_glfw
+if PROJ_imgui
+config PROJ_imgui__SOURCE_DIR
+	string "existing qjs-imgui source directory"
+	help
+	  Empty: qjs-imgui in $QJS_SRC (default ~/Sources).
+endif
 
 config PROJ_rgfw
 	bool "qjs-rgfw"
 	depends on MENU_BLACKLISTED
+if PROJ_rgfw
+config PROJ_rgfw__SOURCE_DIR
+	string "existing qjs-rgfw source directory"
+	help
+	  Empty: qjs-rgfw in $QJS_SRC (default ~/Sources).
+endif
 
 config PROJ_debugger
 	bool "qjs-debugger"
 	select PROJ_modules
+if PROJ_debugger
+config PROJ_debugger__SOURCE_DIR
+	string "existing qjs-debugger source directory"
+	help
+	  Empty: qjs-debugger in $QJS_SRC (default ~/Sources).
+endif

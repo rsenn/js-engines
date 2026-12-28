@@ -23,7 +23,7 @@
 #   driver package=apk   (the Android app target) after the projects, with --build: android-app/build-apk.sh packs them into build/android-app/qjs-app.apk
 #   --only a,b      only these steps: names without the prefix (v8 is the engine and its wrapper, lws a project)
 #
-# QJS_SRC  (default ~/Sources/quickjs) holds the qjs-<name> directories
+# QJS_SRC  (default ~/Sources) holds the qjs-<name> directories; PROJ_<p>__SOURCE_DIR of the menu names one of them
 # CFG_SH   colon separated files that define the helpers (default: c-utils/cfg.sh, then
 #          shish/cfg-cmake.sh); the first one that defines the helper is used. The helper runs in a child bash.
 #
@@ -37,7 +37,7 @@
 set -u -o pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
-src=${QJS_SRC:-$HOME/Sources/quickjs}
+src=${QJS_SRC:-$HOME/Sources}
 cfgfiles=${CFG_SH:-$HOME/Sources/c-utils/cfg.sh:$HOME/Sources/shish/cfg-cmake.sh}
 dry=0; build=0; install=0; stage=; engines=0; only=; clean=0; conf=$top/.config
 
@@ -193,9 +193,10 @@ while IFS= read -r line; do
 
     qjs-*)
       dir=$src/$name
-      # QJS_SRC unset: the qjs-* checkouts may sit beside quickjs/ in ~/Sources instead of inside it
-      [ -d "$dir" ] || [ -n "${QJS_SRC:-}" ] || ! [ -d "$HOME/Sources/$name" ] || dir=$HOME/Sources/$name
-      if [ ! -d "$dir" ]; then echo "$name: $dir is missing" >&2; summary="$summary$name: MISSING"$'\n'; failed=1; break; fi
+      # an existing source directory chosen in the menu (a `source` line of the plan) wins
+      own=$(printf '%s\n' "$plan" | sed -n "s|^source $name ||p")
+      [ -z "$own" ] || { dir=${own/#\~/$HOME}; case $dir in /*) ;; *) dir=$top/$dir ;; esac; }
+      if [ ! -f "$dir/CMakeLists.txt" ]; then echo "$name: $dir has no CMakeLists.txt" >&2; summary="$summary$name: MISSING"$'\n'; failed=1; break; fi
       state=$top/build/stack/$name.builddir
       if [ "$clean" = 1 ]; then
         old=$(cat "$state" 2>/dev/null)
