@@ -1225,3 +1225,7 @@ CMake Error at cmake/deps/BuildQuickJS.cmake:352 (message):
 qjs-modules: configure FAILED (1)
 make: *** [Makefile:106: stack] Error 1
 ```
+
+## 2026-12-28 16:24 - roman
+
+we must configure the qjs-modules project as such that it takes the statically linked labsound, sndobj and stk modules from qjs-sound and links it into the qjsm.wasm

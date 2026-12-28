@@ -59,6 +59,8 @@ How the selectors map to what the projects accept (checked with `make check-conf
 ## The driver (`make stack`)
 
 Plan -> commands: `make cmake-args` is the plan, `stack.sh` executes it in menu order and stops at the first
+
+qjs-sound inside `qjsm.wasm`: with `PROJ_modules__QJSM_SOUND` (WASI only) the plan builds qjs-sound before qjs-modules and passes `-DEXTERNAL_MODULES=@qjs-sound@/quickjs-<m>.module.cmake;...`; `stack.sh` replaces `@qjs-<p>@` by the build directory of that project. Test: `tests/kconfig/qjsm-sound.sh [qjsm.wasm]`.
 failure. `QJS_SRC` (default `~/Sources`) holds the `qjs-<name>` directories, each project's "existing source directory" option (`PROJ_<p>__SOURCE_DIR`) overrides it, `CFG_SH` the files that define
 the helpers (default `~/Sources/c-utils/cfg.sh`, then `~/Sources/shish/cfg-cmake.sh`; the first one that defines the
 helper is used). The helper configures into `build/<host>` of the project and prints `builddir=...`, which `--build`

@@ -59,6 +59,14 @@ config PROJ_modules__MODULE_WASM
 	bool "wasm: WebAssembly runtime"
 	default n if MENU_TARGET__WASI || MENU_TARGET__EMSCRIPTEN
 	default y
+config PROJ_modules__QJSM_SOUND
+	bool "link qjs-sound's labsound, stk and sndobj into qjsm"
+	depends on PROJ_sound && MENU_TARGET__WASI
+	default y
+	help
+	  Builds qjs-sound before qjs-modules and passes the module files of
+	  those of the three that are switched on to EXTERNAL_MODULES. Needs
+	  make stack --build: qjsm links the static libraries of qjs-sound.
 endif
 
 config PROJ_ffi

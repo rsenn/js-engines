@@ -18,6 +18,7 @@ awk -F= '
 function step(k) { if (!(k in seen)) { seen[k] = 1; order[++n] = k } }
 function arg(k, s) { a[k] = a[k] " " s }
 /^# PROJ_[a-z0-9]+__(MODULE_[A-Z0-9_]+|USE_EXIV2|ENABLE_TCC) is not set$/ { nm = $0; sub(/^# PROJ_/, "", nm); sub(/ is not set$/, "", nm); split(nm, q, "__"); arg("qjs-" q[1], "-D" q[2] "=OFF"); next }  # an unset MODULE_ bool (and USE_EXIV2, ENABLE_TCC) is OFF (the cmake default is ON)
+/^# PROJ_modules__QJSM_SOUND is not set$/ { arg("qjs-modules", "-DEXTERNAL_MODULES="); next }  # drops a cached list
 /^#/ || /^$/ { next }
 { k = $1; v = $2; sub(/^"/, "", v); sub(/"$/, "", v) }
 k ~ /^MENU_/ { next }
@@ -42,6 +43,7 @@ k ~ /^PROJ_[a-z0-9]+$/ { if (v == "y") step("qjs-" substr(k, 6)); next }
 k ~ /^PROJ_/ {
   n3 = split(substr(k, 6), p, "__"); e = p[1]; var = p[2]
   if (var == "SOURCE_DIR") { if (v != "") srcdir["qjs-" e] = v; next }
+  if (var == "QJSM_SOUND") { if (v == "y") qjsm_sound = 1; next }  # not a cmake option, see END
   if (n3 == 3) { if (v == "y" && p[3] != "AUTO") arg("qjs-" e, "-D" var "=" p[3]); next }  # choice member: AUTO is the default
   if (v == "y") arg("qjs-" e, "-D" var "=ON"); else if (v != "") arg("qjs-" e, "-D" var "=" v)
   next }
@@ -52,6 +54,22 @@ END {
   mapv["jsc"] = "BUILD JSC"; mapv["v8"] = "OUT V8OUT"; mapv["spidermonkey"] = "OBJ SMOBJ"; mapv["txiki"] = "BUILD TXBUILD SRC TXIKI"
   if (drv != "") print "driver" drv
   print "global" glob
+  # qjsm links the static modules of qjs-sound: build that first; stack.sh puts its build directory for @qjs-sound@
+  if (qjsm_sound && ("qjs-sound" in seen)) {
+    mods = ""
+    c = split("labsound stk sndobj", m, " ")
+    for (j = 1; j <= c; j++)
+      if (index(a["qjs-sound"] " ", "-DMODULE_" toupper(m[j]) "=ON ")) mods = mods (mods == "" ? "" : ";") "@qjs-sound@/quickjs-" m[j] ".module.cmake"
+    if (mods != "") {
+      arg("qjs-modules", "-DEXTERNAL_MODULES=" mods)
+      j = 0
+      for (i = 1; i <= n; i++) if (order[i] != "qjs-sound") {
+        if (order[i] == "qjs-modules") sorted[++j] = "qjs-sound"
+        sorted[++j] = order[i]
+      }
+      for (i = 1; i <= j; i++) order[i] = sorted[i]
+    }
+  }
   for (i = 1; i <= n; i++) {
     k = order[i]; line = a[k]
     if (k ~ /^wrap-/) { e = substr(k, 6); if (e in mapv) { c = split(mapv[e], m, " "); for (j = 1; j < c; j += 2) if (val[e, m[j]] != "") line = " " m[j + 1] "=" val[e, m[j]] line } }

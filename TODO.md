@@ -682,3 +682,10 @@ The browser build does not have a live file system: `web/wasi-host.js` keeps a t
 - [ ] `make menuconfig BR2_CONFIG=file` is silently ignored: the `Makefile` always uses `.config` (user hit it
   2026-12-28).
 - [ ] `make check-config` reports STALE `QUICKJS_GIT_URL` (seen 2026-12-28).
+
+## 28. labsound, stk, sndobj of qjs-sound inside `qjsm.wasm` (done 2026-12-28)
+
+Menu option `PROJ_modules__QJSM_SOUND`; test `tests/kconfig/qjsm-sound.sh`.
+
+- [ ] C++ throws in LabSound/STK abort (`qjs-sound/wasi-cxa-abort.c`): catching them needs a wasm
+  exception-handling build of the libraries, the bindings and the runtime.

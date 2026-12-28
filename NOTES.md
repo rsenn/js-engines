@@ -837,3 +837,15 @@ The fork's engine built with `-sMAIN_MODULE=1` `dlopen`ed a one-function module 
   `ExecStartPost=/usr/lib/systemd/systemd-binfmt /etc/binfmt.d/APE.conf`.
 - Check: `ls -U /proc/sys/fs/binfmt_misc | grep -x -e APE -e wine` must list `APE` first. A wine package upgrade
   re-registers `wine` and breaks the order: `sudo systemctl restart binfmt-support`.
+
+## qjs-sound's C++ modules linked statically into `qjsm.wasm` (2026-12-28)
+
+Recipe: `make menuconfig` (WASI target, qjs-sound on), `make stack STACKFLAGS=--build`. Verified with
+`tests/kconfig/qjsm-sound.sh <qjsm.wasm>` (wasmer): `qjsm.wasm` 19.8 MB against 2.7 MB without them. Traps met:
+
+- LabSound picks no FFT for WASI (undefined `lab::FFTFrame`): `qjs-sound/patches/labsound-fft-wasi.patch` uses kissfft.
+- The `LabSound` target alone does not build `liblibnyquist.a`: the non-realtime build names `nyquist` too.
+- wasi-sdk has no `__cxa_throw` without wasm exceptions: `qjs-sound/wasi-cxa-abort.c` aborts.
+- No `objcopy` localizing on WASI: helpers with the same name in two archives are duplicate symbols.
+- `BUILTIN_MODULES=*` is not "the default plus everything": on WASI it drops `mmap` and `globals` fails to
+  load. External modules go into `EXTERNAL_MODULES`, which leaves the builtins alone.

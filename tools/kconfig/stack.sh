@@ -236,6 +236,12 @@ while IFS= read -r line; do
         echo "$name: remove CMakeCache.txt, CMakeFiles and the generated Makefile there, then run again" >&2
         summary="$summary$name: in-source CMakeCache.txt"$'\n'; failed=1; break
       fi
+      # @qjs-<p>@ in an argument: the build directory that project got
+      while [[ $args =~ @(qjs-[a-z0-9]+)@ ]]; do
+        dep=${BASH_REMATCH[1]}
+        depdir=$(cat "$top/build/stack/$dep.builddir" 2>/dev/null) || die "$name needs the build directory of $dep: run it too"
+        args=${args//@$dep@/$depdir}
+      done
       log=$(mktemp)
       [ -z "$base" ] || export builddir=$base/$name
       set -f; set -- $global $args; set +f
