@@ -325,5 +325,6 @@
 - `make stack`, `make check-config` and the Termux bundle script look for the qjs-* sources in `~/Sources` by default (was `~/Sources/quickjs`); `QJS_SRC` still overrides
 - `configs/wasi_defconfig` (`make wasi_defconfig`): a static WASI build of qjs-modules
 - `make stack --build` finds the build directory of helpers that do not print `builddir=` (`cfg-wasi`): it stopped with "configured, but no build directory found"
+- `build-txiki.sh` configures `build/txiki` again when `SRC` names another source tree (cmake stopped with "does not match the source")
 - `make menuconfig`: with the WASI target the menus of the engines, wrappers, adapters and runner installs are hidden
 - `MODULE_WASM` is off by default for WASI and emscripten

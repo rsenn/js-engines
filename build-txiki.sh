@@ -29,6 +29,15 @@ if [[ ! -f "${SRC}/CMakeLists.txt" ]]; then
     git -C "${SRC}" submodule update --init --recursive --depth 1
 fi
 
+# cmake refuses a build directory configured from another source tree (SRC changed): start that cache over
+if [[ -f "${BUILD}/CMakeCache.txt" ]]; then
+    old="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "${BUILD}/CMakeCache.txt")"
+    if [[ "$(realpath -m "${old}")" != "$(realpath -m "${SRC}")" ]]; then
+        echo "${BUILD} was configured from ${old}: configuring it again"
+        rm -rf "${BUILD}/CMakeCache.txt" "${BUILD}/CMakeFiles"
+    fi
+fi
+
 # txiki.mk reads the engine's compile flags from the Makefile generator's flags.make
 cmake -S "${SRC}" -B "${BUILD}" -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
 cmake --build "${BUILD}" -j "${JOBS}"
