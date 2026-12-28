@@ -676,10 +676,9 @@ The browser build does not have a live file system: `web/wasi-host.js` keeps a t
 - [ ] Targets `emscripten` and `wasi` of the menu: build quickjs and every enabled qjs-* statically (`.a` / objects)
   and link them into one `qjsm.wasm` (or `qjs.wasm`) in a final step of `make stack --build`. Notes: the shared cmake
   `QuickJSModule.cmake` already forces static modules for WASI/Emscripten; see `quickjs-native-bindings/build.md`.
-- [ ] (delegated 2026-12-28 to the `qjs-modules` session: WASI port) `configs/wasi_defconfig`: the configuration and its dry run are fine, but the build fails in
-  qjs-modules (2026-12-28): `src/buffer-utils.c:597` uses `mmap`, `src/child-process.c` includes `sys/wait.h`,
-  `src/compat/glob.c:369` calls `getuid`; more may follow (`cmake --build ... -- -k`). With `MODULE_WASM` on, `wasm3`
-  also fails to link (`clock` undefined, needs `-lwasi-emulated-process-clocks`).
+- [ ] WASI: `qjs-modules` builds through `make stack` and `qjsm.wasm` runs (`wasmer run --volume DIR:/w`), verified
+  2026-12-28 with qjs-modules 750fedc8. `qjs-sound` (enabled by the user in `configs/wasi_defconfig`) fails to
+  configure: `emscripten/emscripten.h` and `netdb.h` not found.
 - [ ] `make menuconfig BR2_CONFIG=file` is silently ignored: the `Makefile` always uses `.config` (user hit it
   2026-12-28).
 - [ ] `make check-config` reports STALE `QUICKJS_GIT_URL` (seen 2026-12-28).
