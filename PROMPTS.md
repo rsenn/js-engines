@@ -1210,3 +1210,18 @@ qjs-modules: built (/home/roman/Sources/js-engines/build/wasi)
 qjs-sound: configure FAILED (1)
 make: *** [Makefile:106: stack] Error 1
 ```
+
+## 2026-12-28 15:48 - roman
+
+fix this: 
+
+```
+-- Configuring quickjs: /home/roman/Sources/quickjs -> /home/roman/Sources/qjs-modules/build/wasi/quickjs-build
+CMake Error at cmake/deps/BuildQuickJS.cmake:352 (message):
+  CMake Error: The source "/home/roman/Sources/quickjs/CMakeLists.txt" does
+  not match the source
+  "/home/roman/Sources/qjs-modules/third_party/quickjs/CMakeLists.txt" used
+  to generate cache.
+qjs-modules: configure FAILED (1)
+make: *** [Makefile:106: stack] Error 1
+```
