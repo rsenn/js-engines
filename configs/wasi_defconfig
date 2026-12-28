@@ -1,4 +1,5 @@
 MENU_TARGET__WASI=y
 BUILD_QUICKJS__ON=y
 MENU_STATIC=y
+# PROJ_modules__MODULE_WASM is not set
 # PROJ_modules__MODULE_SERIAL is not set

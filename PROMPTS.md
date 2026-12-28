@@ -1160,3 +1160,12 @@ everything under Projects in menuconfig (qjs-*) needs a "existing <name> source 
 ## 2026-12-28 13:55 - roman
 
 and there is a wrong directory  /home/roman/Sources/quickjs/qjs-modules  [Image #2] assume project-directories are siblings of /home/roman/Sources/js-engines
+
+## 2026-12-28 14:15 - roman
+
+please fix:
+
+-- Build files have been written to: /home/roman/Sources/qjs-modules/build/wasi
+--- stack
+qjs-modules: configured, but no build directory found
+make: *** [Makefile:106: stack] Error 1

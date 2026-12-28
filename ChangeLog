@@ -324,3 +324,5 @@
 - `make menuconfig`: every qjs-* project has an "existing qjs-<name> source directory" option (`PROJ_<p>__SOURCE_DIR`)
 - `make stack`, `make check-config` and the Termux bundle script look for the qjs-* sources in `~/Sources` by default (was `~/Sources/quickjs`); `QJS_SRC` still overrides
 - `configs/wasi_defconfig` (`make wasi_defconfig`): a static WASI build of qjs-modules
+- `make stack --build` finds the build directory of helpers that do not print `builddir=` (`cfg-wasi`): it stopped with "configured, but no build directory found"
+- `MODULE_WASM` is off by default for WASI (`wasm3` does not link there)

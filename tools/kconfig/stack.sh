@@ -237,15 +237,19 @@ while IFS= read -r line; do
       # must not share a shell with this script
       (cd "$dir" && bash -c 'set -o pipefail; _stk_f=$1; _stk_h=$2; shift 2; . "$_stk_f"; "$_stk_h" "$@"' stack "$found" "$helper" "$@") 2>&1 | tee "$log"
       rc=${PIPESTATUS[0]}
-      bd=$(sed -n 's/^builddir=//p' "$log" | tail -1); rm -f "$log"
+      bd=$(sed -n 's/^builddir=//p' "$log" | tail -1)
+      # not every helper prints builddir= (cfg-wasi of shish/cfg-cmake.sh): cmake names the directory itself
+      [ -n "$bd" ] || bd=$(sed -n 's/^-- Build files have been written to: //p' "$log" | tail -1)
+      rm -f "$log"
       if [ "$rc" != 0 ]; then summary="$summary$name: configure FAILED ($rc)"$'\n'; failed=1; break; fi
-      mkdir -p "$top/build/stack" && printf '%s\n' "$dir/$bd" >"$top/build/stack/$name.builddir"
+      case $bd in /*) bdir=$bd ;; *) bdir=$dir/$bd ;; esac
+      mkdir -p "$top/build/stack" && printf '%s\n' "$bdir" >"$top/build/stack/$name.builddir"
       st="configured ($bd)"
       if [ "$build" = 1 ]; then
-        if [ -z "$bd" ] || [ ! -f "$dir/$bd/CMakeCache.txt" ]; then st="configured, but no build directory found"; failed=1
-        elif ! cmake --build "$dir/$bd" -j"${jobs:-$(nproc)}"; then st="build FAILED"; failed=1
-        elif [ "$install" = 1 ] && ! env ${stage:+DESTDIR="$stage"} cmake --install "$dir/$bd"; then st="install FAILED"; failed=1
-        else st="built ($bd)"; [ "$install" = 1 ] && st="built, installed ($bd)"; builtdirs="$builtdirs $dir/$bd"; fi
+        if [ -z "$bd" ] || [ ! -f "$bdir/CMakeCache.txt" ]; then st="configured, but no build directory found"; failed=1
+        elif ! cmake --build "$bdir" -j"${jobs:-$(nproc)}"; then st="build FAILED"; failed=1
+        elif [ "$install" = 1 ] && ! env ${stage:+DESTDIR="$stage"} cmake --install "$bdir"; then st="install FAILED"; failed=1
+        else st="built ($bd)"; [ "$install" = 1 ] && st="built, installed ($bd)"; builtdirs="$builtdirs $bdir"; fi
       fi
       summary="$summary$name: $st"$'\n'
       [ "$failed" = 0 ] || break
