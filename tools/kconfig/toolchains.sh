@@ -171,7 +171,7 @@ envs() {
       echo "ENGINE_CXX=$(dirname "$f")/$id-c++" ;;
     gcc)
       p=${f%/*}; c=$(field "$id" 4)
-      [ -x "${c%-gcc}-pkg-config" ] && echo "PKG_CONFIG=${c%-gcc}-pkg-config" ;;
+      if [ -x "${c%-gcc}-pkg-config" ]; then echo "PKG_CONFIG=${c%-gcc}-pkg-config"; fi ;;
   esac
 }
 

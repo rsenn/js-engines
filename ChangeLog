@@ -318,3 +318,4 @@
 - `qjs-txiki`: an unpatched txiki.js that imports QuickJS native modules by name (tried with qjs-ffi). `make menuconfig` has txiki.js under the engines, a new "Adapters" menu with the Bun and txiki.js adapters, and an install entry; `build-txiki.sh`, `docs/runtimes/txiki-wrapper.md`
 - `tests/wasm/shish-tty.mjs --db=FILE` keeps the files of shish's WASM shell in an SQLite database (`tests/wasm/vfs-store-dbi.mjs`, through `dbi.js` of qjs-modules), saved whenever the shell waits for a key and when it ends
 - `make toolchain-files` writes the cmake files (and clang wrappers) of all detected toolchains into `build/toolchains/`, so `build/` can be deleted and restored; `clang-debian-<suite>` is no longer listed twice
+- `make stack` no longer stops with "see make toolchains" for a gcc cross toolchain that has no `<triple>-pkg-config`
