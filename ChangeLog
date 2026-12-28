@@ -319,3 +319,4 @@
 - `tests/wasm/shish-tty.mjs --db=FILE` keeps the files of shish's WASM shell in an SQLite database (`tests/wasm/vfs-store-dbi.mjs`, through `dbi.js` of qjs-modules), saved whenever the shell waits for a key and when it ends
 - `make toolchain-files` writes the cmake files (and clang wrappers) of all detected toolchains into `build/toolchains/`, so `build/` can be deleted and restored; `clang-debian-<suite>` is no longer listed twice
 - `make stack` no longer stops with "see make toolchains" for a gcc cross toolchain that has no `<triple>-pkg-config`
+- `make toolchains` shows the sysroot before the compiler; on a terminal no line wraps: the compiler column is left out when the table is too wide, and longer lines are cut

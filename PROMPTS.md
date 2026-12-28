@@ -1132,3 +1132,7 @@ commit the js-engines changes
 we are missing ~/Sources/js-engines/build/toolchains/clang-debian-bullseye.cmake  and some others (clang-pi.cmake  i think)
 
 because  ~/Sources/js-engines/build/ is for generated files only, i removed the  ~/Sources/js-engines/build/toolchains/ direectory....  js-engines's cmake toolchain files must not be in ./build/toolchains/ , they should be in another directory ... OR we should have a generator that makes them and puts them into  ~/Sources/js-engines/build/toolchains/
+
+## 2026-12-28 11:37 - roman
+
+[Image #1] on this make toolchains , swap colunms 4 & 5 ... don't show column 5 if terminal width is too small (when it would wrap) ... never let it wrap when outputting to a terminal

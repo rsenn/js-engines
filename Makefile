@@ -75,7 +75,7 @@ apk:
 
 .PHONY: toolchains toolchain-file toolchain-files
 toolchains:
-	@bash $(KCONFIG_DIR)/toolchains.sh list | column -t -s '	'
+	@bash $(KCONFIG_DIR)/toolchains.sh show
 toolchain-files:
 	@bash $(KCONFIG_DIR)/toolchains.sh gen-all
 toolchain-file:

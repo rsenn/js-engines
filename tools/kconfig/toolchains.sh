@@ -1,8 +1,10 @@
 #!/bin/bash
-# toolchains.sh list | gen ID [OUTFILE] | gen-all | env ID - find the cross compilers and sysroots on this machine and
+# toolchains.sh list | show | gen ID [OUTFILE] | gen-all | env ID - find the cross compilers and sysroots on this machine and
 # write a cmake toolchain file for one of them.
 #
 #   list           one line per toolchain found: ID, KIND, TRIPLE, COMPILER, SYSROOT (tab separated, - for none)
+#   show           list as an aligned table: ID, KIND, TRIPLE, SYSROOT, COMPILER; on a terminal no line wraps: COMPILER
+#                  is left out when the table is too wide, and what is still too long is cut
 #   gen ID [FILE]  write the cmake toolchain file of ID (default build/toolchains/ID.cmake), print its path
 #   gen-all        write the files of every detected toolchain (with the clang compiler and pkg-config wrappers)
 #   env ID         print shell assignments (TOOLCHAIN=, PKG_CONFIG=, prefix=, builddir=) for `make stack`
@@ -183,8 +185,24 @@ genall() {
   done
 }
 
+# the table for people; `list` stays the tab separated form that scripts read
+show() {
+  tab=$(printf '\t')
+  rows=$(list | awk -F'\t' -v OFS='\t' '{ print $1, $2, $3, $5, $4 }')
+  table=$(printf '%s\n' "$rows" | column -t -s "$tab")
+  if [ ! -t 1 ]; then printf '%s\n' "$table"; return; fi
+  exec 3>&1 # inside $( ) fd 1 is a pipe, fd 3 stays the terminal
+  cols=$(stty size <&3 2>/dev/null | cut -d' ' -f2)
+  [ "${cols:-0}" -gt 0 ] || cols=80
+  if printf '%s\n' "$table" | awk -v w="$cols" 'length > w { wide = 1 } END { exit !wide }'; then
+    table=$(printf '%s\n' "$rows" | cut -f1-4 | column -t -s "$tab")
+  fi
+  printf '%s\n' "$table" | cut -c "1-$cols"
+}
+
 case ${1:-} in
   list) list ;;
+  show) show ;;
   gen-all) genall ;;
   gen) [ $# -ge 2 ] || { echo "usage: $0 gen ID [FILE]" >&2; exit 2; }; shift; gen "$@" ;;
   env) [ $# -ge 2 ] || { echo "usage: $0 env ID" >&2; exit 2; }; envs "$2" ;;
