@@ -1233,3 +1233,7 @@ we must configure the qjs-modules project as such that it takes the statically l
 ## 2026-12-28 16:57 - roman
 
 /source-index
+
+## 2026-12-28 17:14 - roman
+
+commit and push
