@@ -329,3 +329,4 @@
 - `make menuconfig`: with the WASI target the menus of the engines, wrappers, adapters and runner installs are hidden
 - `MODULE_WASM` is off by default for WASI and emscripten
 - host setup: cosmocc builds no longer stall in cmake on this workstation (Wine claimed the APE toolchain binaries); cause and fix in `NOTES.md`
+- `builddir=DIR make stack` configures each project into `DIR/qjs-<name>`: all of them went into `DIR` itself and the second stopped with "does not match the source"; `build` and `host` from your shell are ignored

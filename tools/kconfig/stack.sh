@@ -23,6 +23,7 @@
 #   driver package=apk   (the Android app target) after the projects, with --build: android-app/build-apk.sh packs them into build/android-app/qjs-app.apk
 #   --only a,b      only these steps: names without the prefix (v8 is the engine and its wrapper, lws a project)
 #
+# builddir (of the environment) collects the build directories: each project is configured into $builddir/qjs-<name>
 # QJS_SRC  (default ~/Sources) holds the qjs-<name> directories; PROJ_<p>__SOURCE_DIR of the menu names one of them
 # CFG_SH   colon separated files that define the helpers (default: c-utils/cfg.sh, then
 #          shish/cfg-cmake.sh); the first one that defines the helper is used. The helper runs in a child bash.
@@ -39,6 +40,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
 src=${QJS_SRC:-$HOME/Sources}
 cfgfiles=${CFG_SH:-$HOME/Sources/c-utils/cfg.sh:$HOME/Sources/shish/cfg-cmake.sh}
+# the helpers keep a builddir, build or host they find set: a builddir of the caller is the parent of the projects' build
+# directories, the others are dropped (build is also a variable of this script, exported if the caller exported it)
+base=${builddir:-}
+unset builddir build host relsrcdir
 dry=0; build=0; install=0; stage=; engines=0; only=; clean=0; conf=$top/.config
 
 die() { echo "stack.sh: $*" >&2; exit 1; }
@@ -200,7 +205,7 @@ while IFS= read -r line; do
       state=$top/build/stack/$name.builddir
       if [ "$clean" = 1 ]; then
         old=$(cat "$state" 2>/dev/null)
-        if [ -n "$old" ] && [ -d "$old" ] && case $old in "$dir"/build/*) true ;; *) false ;; esac; then
+        if [ -n "$old" ] && [ -d "$old" ] && case $old in "$dir"/build/*|"$top"/build/*/"$name") true ;; *) false ;; esac; then
           echo "$name: remove $old"; [ "$dry" = 1 ] || rm -rf "$old"
         fi
         [ "$dry" = 1 ] || rm -f "$state"
@@ -232,6 +237,7 @@ while IFS= read -r line; do
         summary="$summary$name: in-source CMakeCache.txt"$'\n'; failed=1; break
       fi
       log=$(mktemp)
+      [ -z "$base" ] || export builddir=$base/$name
       set -f; set -- $global $args; set +f
       # a child bash: the helpers use plain variable names (build, host, prefix, ...) and read unset ones, so they
       # must not share a shell with this script

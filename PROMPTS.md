@@ -1196,3 +1196,17 @@ fix  builddir=$PWD/build/wasi make stack STACKFLAGS="--build" 2>&1 |tee stack.lo
 roman@gniltag:(~/Sources/js-engines) $ pgrep -af cmake.*cosmo
 2180218 cmake build/cosmopolitan
   cosmopolitan builds often stall during cmake, please investigate and fix
+
+## 2026-12-28 15:06 - roman
+
+fix this:
+
+```
+gmake[1]: Leaving directory '/mnt/data/Projects/js-engines/build/wasi'
+=== qjs-sound
+CMake Error: The source "/home/roman/Sources/qjs-sound/CMakeLists.txt" does not match the source "/home/roman/Sources/qjs-modules/CMakeLists.txt" used to generate cache.  Re-run cmake with a different source directory.
+--- stack
+qjs-modules: built (/home/roman/Sources/js-engines/build/wasi)
+qjs-sound: configure FAILED (1)
+make: *** [Makefile:106: stack] Error 1
+```

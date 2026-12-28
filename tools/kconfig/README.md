@@ -63,7 +63,8 @@ failure. `QJS_SRC` (default `~/Sources`) holds the `qjs-<name>` directories, eac
 the helpers (default `~/Sources/c-utils/cfg.sh`, then `~/Sources/shish/cfg-cmake.sh`; the first one that defines the
 helper is used). The helper configures into `build/<host>` of the project and prints `builddir=...`, which `--build`
 and `--install` use. Limits: a -D value with a space does not work (arguments are split at spaces); a project that
-needs an installed copy of another project is not checked, only the order is.
+needs an installed copy of another project is not checked, only the order is. With `builddir=DIR make stack`
+each project is configured into `DIR/qjs-<name>` instead.
 
 Engines and wrappers: the engine build scripts (V8, JSC, SpiderMonkey, txiki.js) and the wrapper makefiles take environment variables and make variables, not `-D` options, so the menu models them with `ENG_*` and `WRAP_*` (`Config.engines.in`). The runtime adapters (Bun, `qjs-txiki`) are in the "Adapters" menu. Selecting an engine does not build it: `make stack` lists it as skipped unless `--engines` is given, because a build takes tens of minutes to hours. The target (`DRIVER_CONFIGURE`) applies to the qjs-* projects only; engines and wrappers are host builds. `make check-config` checks every `ENG_`/`WRAP_` knob against the script or makefile that is supposed to read it.
 
